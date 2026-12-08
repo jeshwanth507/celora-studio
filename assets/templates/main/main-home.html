@@ -1754,6 +1754,67 @@
       border-radius: 10px;
     }
 
+  
+    /* Account Side Menu Drawer */
+    .acc-drawer-backdrop {
+      position: fixed; inset: 0; z-index: 110;
+      background: rgba(3, 6, 12, 0.68); backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none; transition: opacity 0.24s ease;
+    }
+    .acc-drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .acc-drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; z-index: 115;
+      width: min(360px, 90vw);
+      background: linear-gradient(180deg, #0f1520 0%, #090d14 100%);
+      border-left: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: -20px 0 50px rgba(0, 0, 0, 0.55);
+      transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column; padding: 24px 22px; gap: 18px;
+      overflow-y: auto;
+    }
+    .acc-drawer.open { transform: translateX(0); }
+    .acc-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 16px; }
+    .acc-user { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .acc-avatar {
+      width: 42px; height: 42px; border-radius: 999px; flex-shrink: 0;
+      background: linear-gradient(135deg, #ff5a3c, #d93b21);
+      color: #fff; font-weight: 700; font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .acc-name { font-weight: 600; font-size: 15px; color: #f4f7fb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acc-email { font-size: 12.5px; color: #9eb0c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acc-close { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #f4f7fb; width: 34px; height: 34px; border-radius: 10px; font-size: 20px; cursor: pointer; }
+    .acc-menu-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 15px; border-radius: 12px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
+      color: #f4f7fb; font-size: 14px; font-weight: 500; cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .acc-menu-btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
+    .acc-settings-box {
+      display: none; flex-direction: column; gap: 10px;
+      padding: 14px; border-radius: 12px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .acc-settings-box.open { display: flex; }
+    .acc-input {
+      width: 100%; padding: 10px 12px; border-radius: 10px; box-sizing: border-box;
+      background: #0b0f17; border: 1px solid rgba(255,255,255,0.14); color: #f4f7fb; font-size: 13px;
+    }
+    .acc-save-btn {
+      padding: 10px 14px; border-radius: 10px; border: none;
+      background: #ff5a3c; color: #fff; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .acc-logout-btn {
+      margin-top: auto; width: 100%; padding: 13px 15px; border-radius: 12px;
+      background: rgba(255, 90, 60, 0.12); border: 1px solid rgba(255, 90, 60, 0.35);
+      color: #ff7b63; font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: background 0.16s ease;
+    }
+    .acc-logout-btn:hover { background: rgba(255, 90, 60, 0.22); }
+    .acc-status-msg { font-size: 12px; color: #7ee2b8; min-height: 16px; }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1775,6 +1836,7 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary">
+        <a href="#home" class="is-active">Home</a>
         <a href="#workspace">Workspace</a>
         <a href="#styles">Styles</a>
         <a href="#pipeline">Pipeline</a>
@@ -1791,12 +1853,45 @@
     </div>
   </header>
   <div class="mobile-drawer" id="mobileDrawer">
+    <a href="#home">Home</a>
     <a href="#workspace">Workspace</a>
     <a href="#styles">Styles</a>
     <a href="#pipeline">Pipeline</a>
     <a href="#download-app">Get App</a>
     <button type="button" id="mobileCreationsBtn" style="display:none;">My Creations</button>
   </div>
+  
+  <div class="acc-drawer-backdrop" id="accDrawerBackdrop"></div>
+  <aside class="acc-drawer" id="accDrawer" aria-label="Account Menu">
+    <div class="acc-head">
+      <div class="acc-user">
+        <div class="acc-avatar" id="accAvatar">C</div>
+        <div style="min-width:0;">
+          <div class="acc-name" id="accName">Creator</div>
+          <div class="acc-email" id="accEmail"></div>
+        </div>
+      </div>
+      <button type="button" class="acc-close" id="accCloseBtn" aria-label="Close">&times;</button>
+    </div>
+
+    <button type="button" class="acc-menu-btn" id="drawerCreationsBtn">
+      <span>My Creations</span><span style="color:#9eb0c4;">&rarr;</span>
+    </button>
+
+    <button type="button" class="acc-menu-btn" id="drawerSettingsToggle">
+      <span>Settings</span><span style="color:#9eb0c4;">&#9881;</span>
+    </button>
+
+    <div class="acc-settings-box" id="drawerSettingsBox">
+      <label for="webHfTokenInput" style="font-size:12px;color:#c2cedb;">Personal Hugging Face Token (Optional)</label>
+      <input type="password" class="acc-input" id="webHfTokenInput" placeholder="hf_... (stored in your browser)">
+      <button type="button" class="acc-save-btn" id="webSaveSettingsBtn">Save Settings</button>
+      <div class="acc-status-msg" id="webSettingsMsg"></div>
+    </div>
+
+    <button type="button" class="acc-logout-btn" id="drawerLogoutBtn">Sign Out / Logout</button>
+  </aside>
+
   <div class="creations-modal-bg" id="creationsModal">
     <div class="creations-card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1814,7 +1909,7 @@
 
   <main>
     <!-- Editorial Hero -->
-    <section class="hero">
+    <section class="hero" id="home">
       <div class="container hero-grid">
         <div>
           <div class="eyebrow hero-fade">
@@ -2874,12 +2969,7 @@
       if (trigger && modal) {
         trigger.addEventListener('click', () => {
           if (localStorage.getItem('celora_token')) {
-            if (confirm('Sign out of Celora Studio?')) {
-              fetch('/api/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + localStorage.getItem('celora_token') } }).catch(() => {});
-              localStorage.removeItem('celora_token');
-              localStorage.removeItem('celora_user');
-              trigger.textContent = 'Sign In';
-            }
+            if (window.openAccountSideMenu) window.openAccountSideMenu();
             return;
           }
           modal.classList.add('open');
@@ -3214,20 +3304,135 @@
         }
       });
       if (navCtrl) {
-        const sectionIds = ['workspace', 'styles', 'pipeline', 'architecture', 'download-app'];
-        const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
-        if ('IntersectionObserver' in window && sections.length) {
-          const spy = new IntersectionObserver((entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                const idx = sectionIds.indexOf(entry.target.id);
-                if (idx >= 0) navCtrl.moveTo(idx, { fromSpy: true });
-              }
-            });
-          }, { threshold: 0.25, rootMargin: '-15% 0px -55% 0px' });
-          sections.forEach((s) => spy.observe(s));
+        const sectionIds = ['home', 'workspace', 'styles', 'pipeline', 'architecture', 'download-app'];
+        let spyTicking = false;
+        function updateNavFromScroll() {
+          spyTicking = false;
+          if (window.scrollY < 140) { navCtrl.moveTo(0, { fromSpy: true }); return; }
+          let activeIdx = 0;
+          const threshold = 180;
+          for (let i = 0; i < sectionIds.length; i++) {
+            const sec = document.getElementById(sectionIds[i]);
+            if (!sec) continue;
+            if (sec.getBoundingClientRect().top <= threshold) activeIdx = i;
+          }
+          navCtrl.moveTo(activeIdx, { fromSpy: true });
+        }
+        window.addEventListener('scroll', () => {
+          if (!spyTicking) { spyTicking = true; requestAnimationFrame(updateNavFromScroll); }
+        }, { passive: true });
+        updateNavFromScroll();
+      }
+
+      // 3. Wire Account Side Menu + My Creations Modal + Settings + Logout
+      const accDrawer = document.getElementById('accDrawer');
+      const accBackdrop = document.getElementById('accDrawerBackdrop');
+      const accCloseBtn = document.getElementById('accCloseBtn');
+      const creationsModal = document.getElementById('creationsModal');
+      const creationsGrid = document.getElementById('creationsGrid');
+      const creationsEmpty = document.getElementById('creationsEmpty');
+
+      function closeAccountSideMenu() {
+        if (accDrawer) accDrawer.classList.remove('open');
+        if (accBackdrop) accBackdrop.classList.remove('open');
+      }
+      window.openAccountSideMenu = function () {
+        try {
+          const u = JSON.parse(localStorage.getItem('celora_user') || '{}');
+          const name = u.fullname || (u.email ? u.email.split('@')[0] : 'Creator');
+          if (document.getElementById('accName')) document.getElementById('accName').textContent = name;
+          if (document.getElementById('accEmail')) document.getElementById('accEmail').textContent = u.email || '';
+          if (document.getElementById('accAvatar')) document.getElementById('accAvatar').textContent = (name[0] || 'C').toUpperCase();
+        } catch (_) {}
+        const hfInp = document.getElementById('webHfTokenInput');
+        if (hfInp) hfInp.value = localStorage.getItem('celora_hf_token') || '';
+        if (accDrawer) accDrawer.classList.add('open');
+        if (accBackdrop) accBackdrop.classList.add('open');
+      };
+      if (accCloseBtn) accCloseBtn.addEventListener('click', closeAccountSideMenu);
+      if (accBackdrop) accBackdrop.addEventListener('click', closeAccountSideMenu);
+
+      async function openMyCreationsModal() {
+        closeAccountSideMenu();
+        if (!creationsModal) return;
+        creationsModal.classList.add('open');
+        const tok = localStorage.getItem('celora_token') || '';
+        if (!tok) {
+          if (creationsGrid) creationsGrid.innerHTML = '';
+          if (creationsEmpty) { creationsEmpty.textContent = 'Sign in to view your creations.'; creationsEmpty.style.display = 'block'; }
+          return;
+        }
+        if (creationsEmpty) { creationsEmpty.textContent = 'Loading your creations...'; creationsEmpty.style.display = 'block'; }
+        if (creationsGrid) creationsGrid.innerHTML = '';
+        try {
+          const r = await fetch('/api/history', { headers: { 'Authorization': 'Bearer ' + tok } });
+          const d = await r.json();
+          if (r.ok && d.ok && Array.isArray(d.items) && d.items.length) {
+            if (creationsEmpty) creationsEmpty.style.display = 'none';
+            if (creationsGrid) {
+              creationsGrid.innerHTML = d.items.map((it) => `
+                <div class="creation-tile">
+                  <img src="${it.output_url}" alt="${it.style}" onclick="window.openCeloraLightbox && window.openCeloraLightbox('${it.output_url}')">
+                  <div class="ct-meta"><span>${it.style}</span><a href="${it.download_url || it.output_url}" download="${it.filename || 'celora.png'}" style="color:#ff5a3c;text-decoration:none;font-weight:600;">Save</a></div>
+                </div>`).join('');
+            }
+          } else {
+            if (creationsEmpty) { creationsEmpty.textContent = 'No creations yet. Stylize a photo, video, or GIF to see it here.'; creationsEmpty.style.display = 'block'; }
+          }
+        } catch (_) {
+          if (creationsEmpty) { creationsEmpty.textContent = 'Could not load creations right now.'; creationsEmpty.style.display = 'block'; }
         }
       }
+
+      const myCreationsBtn = document.getElementById('myCreationsBtn');
+      const mobileCreationsBtn = document.getElementById('mobileCreationsBtn');
+      const drawerCreationsBtn = document.getElementById('drawerCreationsBtn');
+      const closeCreationsBtn = document.getElementById('closeCreationsBtn');
+      if (myCreationsBtn) myCreationsBtn.addEventListener('click', openMyCreationsModal);
+      if (mobileCreationsBtn) mobileCreationsBtn.addEventListener('click', openMyCreationsModal);
+      if (drawerCreationsBtn) drawerCreationsBtn.addEventListener('click', openMyCreationsModal);
+      if (closeCreationsBtn && creationsModal) closeCreationsBtn.addEventListener('click', () => creationsModal.classList.remove('open'));
+      if (creationsModal) creationsModal.addEventListener('click', (e) => { if (e.target === creationsModal) creationsModal.classList.remove('open'); });
+
+      const settingsToggle = document.getElementById('drawerSettingsToggle');
+      const settingsBox = document.getElementById('drawerSettingsBox');
+      if (settingsToggle && settingsBox) {
+        settingsToggle.addEventListener('click', () => settingsBox.classList.toggle('open'));
+      }
+      const saveSettingsBtn = document.getElementById('webSaveSettingsBtn');
+      if (saveSettingsBtn) {
+        saveSettingsBtn.addEventListener('click', () => {
+          const val = (document.getElementById('webHfTokenInput').value || '').trim();
+          if (val) localStorage.setItem('celora_hf_token', val);
+          else localStorage.removeItem('celora_hf_token');
+          const msg = document.getElementById('webSettingsMsg');
+          if (msg) { msg.textContent = 'Settings saved ✓'; setTimeout(() => { msg.textContent = ''; }, 2500); }
+        });
+      }
+
+      const drawerLogoutBtn = document.getElementById('drawerLogoutBtn');
+      if (drawerLogoutBtn) {
+        drawerLogoutBtn.addEventListener('click', () => {
+          const tok = localStorage.getItem('celora_token');
+          if (tok) fetch('/api/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok } }).catch(() => {});
+          localStorage.removeItem('celora_token');
+          localStorage.removeItem('celora_user');
+          const trig = document.getElementById('webAuthTrigger');
+          if (trig) trig.textContent = 'Sign In';
+          closeAccountSideMenu();
+        });
+      }
+
+      const webLightbox = document.getElementById('webLightbox');
+      const lightboxImg = document.getElementById('lightboxImg');
+      const closeLightboxBtn = document.getElementById('closeLightboxBtn');
+      window.openCeloraLightbox = function (src) {
+        if (!webLightbox || !lightboxImg || !src) return;
+        lightboxImg.src = src;
+        webLightbox.classList.add('open');
+      };
+      if (closeLightboxBtn && webLightbox) closeLightboxBtn.addEventListener('click', () => webLightbox.classList.remove('open'));
+      if (webLightbox) webLightbox.addEventListener('click', (e) => { if (e.target === webLightbox) webLightbox.classList.remove('open'); });
 
       const modeTrack = document.querySelector('.mode-tabs');
       attachRubber(modeTrack, '.tab-pill', 'active', (btn) => btn.click());
