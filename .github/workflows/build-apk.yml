@@ -43,7 +43,7 @@ jobs:
           VER_CODE=$((10 + ${{ github.run_number }}))
           VER_NAME="1.1.${{ github.run_number }}"
           sed -i "s/versionCode [0-9]\+/versionCode ${VER_CODE}/" android/app/build.gradle
-          sed -i "s/versionName "[^"]*"/versionName "${VER_NAME}"/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${VER_NAME}\"/" android/app/build.gradle
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if grep -q "usesCleartextTraffic" "$MANIFEST"; then
             sed -i 's/android:usesCleartextTraffic="true"/android:usesCleartextTraffic="false"/g' "$MANIFEST"
