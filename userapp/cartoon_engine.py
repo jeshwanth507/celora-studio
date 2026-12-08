@@ -52,28 +52,28 @@ _SPACE_HOST_CACHE: Dict[str, str] = {}
 CLOUD_STYLES = [
     {
         "id": "cloud_ghibli",
-        "title": "Studio Ghibli HD",
+        "title": "Painted Anime HD",
         "subtitle": "Hand-painted anime film look via FLUX.1 Kontext (Cloud ZeroGPU)",
         "badge": "Cloud HD",
         "accent": "#10b981",
         "type": "cloud",
         "filename": HF_KONTEXT_SPACE,
         "prompt": (
-            "Transform this photo into a lush, hand-painted Studio Ghibli anime film still "
+            "Transform this photo into a lush, hand-painted pastoral watercolor anime film still "
             "with warm natural lighting, soft cel shading, expressive anime features, and "
             "painterly background details while preserving the exact person, pose, clothing, and composition."
         ),
     },
     {
         "id": "cloud_pixar",
-        "title": "Pixar 3D Animation",
+        "title": "Stylized 3D HD",
         "subtitle": "3D animated movie character render via FLUX.1 Kontext (Cloud ZeroGPU)",
         "badge": "Cloud HD",
         "accent": "#6366f1",
         "type": "cloud",
         "filename": HF_KONTEXT_SPACE,
         "prompt": (
-            "Transform this photo into a high-budget Pixar and Disney 3D animated movie render "
+            "Transform this photo into a high-budget stylized 3D animated movie render "
             "with expressive stylized eyes, smooth 3D character shading, cinematic rim lighting, "
             "and rich depth while preserving the exact person, expression, clothing, and background."
         ),
@@ -117,7 +117,7 @@ STYLE_METADATA = {
         "accent": "#f59e0b",
     },
     "hayao": {
-        "title": "Hayao Ghibli (Local)",
+        "title": "Pastoral Anime (Local)",
         "subtitle": "Fast local AnimeGANv3 painterly style (great for video/GIF)",
         "badge": "Local ONNX",
         "accent": "#10b981",

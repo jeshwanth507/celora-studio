@@ -637,6 +637,14 @@
       transform: translateX(-50%) translateY(0);
     }
 
+      /* v1.2 Legibility, Cancel Job, Retry & Fullscreen Viewer */
+    :root { --muted: #b0bcc9; }
+    .cancel-job-btn { margin-top: 12px; padding: 8px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); color: #f3f6f4; font-size: 13px; cursor: pointer; }
+    .retry-pill { margin-left: 8px; padding: 4px 10px; border-radius: 999px; border: 1px solid #ff5a3c; background: rgba(255,90,60,0.2); color: #fff; font-size: 12px; cursor: pointer; }
+    .fs-viewer { position: fixed; inset: 0; z-index: 99; background: rgba(3,5,8,0.96); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .fs-viewer.open { display: flex; }
+    .fs-viewer img { max-width: 100%; max-height: 90vh; object-fit: contain; border-radius: 10px; }
+    .fs-close { position: fixed; top: calc(16px + env(safe-area-inset-top)); right: 16px; width: 40px; height: 40px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); background: rgba(20,25,34,0.85); color: #fff; font-size: 22px; }
   </style>
 </head>
 <body>
@@ -647,8 +655,8 @@
          ================================================================ -->
     <section class="onboard-layer" id="onboardLayer">
       <div class="rem-hero">
-        <img id="remBefore" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/0.jpg" alt="Original portrait">
-        <img id="remAfter" class="rem-after" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/1.jpg" alt="Studio Ghibli HD">
+        <img id="remBefore" src="samples/sample_orig.jpg" alt="Original portrait">
+        <img id="remAfter" class="rem-after" src="samples/sample_painted_anime.jpg" alt="Painted Anime HD">
         <div class="rem-laser" id="remLaser"></div>
         <div class="rem-laser-knob" id="remKnob">&#8596;</div>
         <div class="rem-vignette"></div>
@@ -665,7 +673,7 @@
 
         <div class="rem-split-tags">
           <span class="rem-tag">Before</span>
-          <span class="rem-tag hi" id="remAfterTag">After · Ghibli HD</span>
+          <span class="rem-tag hi" id="remAfterTag">After · Painted Anime HD</span>
         </div>
       </div>
 
@@ -674,7 +682,7 @@
           <i class="on"></i><i></i><i></i>
         </div>
         <h1 class="rem-title" id="remTitle">Turn Every Photo<br>Into Living Art.</h1>
-        <p class="rem-sub" id="remSub">Studio Ghibli, Pixar 3D, Anime Cinema &amp; Video with audio — private studio for family &amp; friends.</p>
+        <p class="rem-sub" id="remSub">Studio Painted Anime, Stylized 3D HD, Anime Cinema &amp; Video with audio — private studio for family &amp; friends.</p>
 
         <button type="button" class="pill-cta-white" id="getStartedBtn">
           Get Started
@@ -821,8 +829,8 @@
 
     <main class="stage-area">
       <div class="canvas-view" id="canvasView" style="--split: 50%;">
-        <img id="origImg" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/0.jpg" alt="Original">
-        <img id="afterImg" class="canvas-after" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/1.jpg" alt="Stylized">
+        <img id="origImg" src="samples/sample_orig.jpg" alt="Original">
+        <img id="afterImg" class="canvas-after" src="samples/sample_painted_anime.jpg" alt="Stylized">
         <div class="split-line"></div>
         <div class="split-knob">&#8596;</div>
         <input type="range" min="4" max="96" value="50" class="split-range" id="splitRange" aria-label="Compare slider">
@@ -830,7 +838,7 @@
 
       <div class="stage-pill-top" id="stagePill">
         <span class="tag-red" id="stageEngineTag">CLOUD HD</span>
-        <span id="stageStyleName">Ghibli HD</span>
+        <span id="stageStyleName">Painted Anime HD</span>
       </div>
 
       <div class="peek-hint" id="peekHint">Drag to compare</div>
@@ -850,6 +858,7 @@
       </div>
 
       <!-- Live Detailed Progress Overlay -->
+      <div class="fs-viewer" id="fsViewer"><button type="button" class="fs-close" id="fsClose">&times;</button><img id="fsImg" alt="Full screen result"></div>
       <div class="proc-veil" id="procVeil">
         <div class="proc-card">
           <div class="proc-top">
@@ -921,6 +930,8 @@
         <label class="opt-row" id="rowBright"><span>Auto-Brightness</span><input type="checkbox" id="optBright"></label>
         <label class="opt-row" id="rowAudio" style="display:none;"><span>Preserve Audio (FFmpeg)</span><input type="checkbox" id="optAudio" checked></label>
         <label class="opt-row" id="rowExportGif" style="display:none;"><span>Also Export GIF</span><input type="checkbox" id="optExportGif"></label>
+        <label class="opt-row" id="rowGifFps" style="display:none;"><span>GIF Speed (FPS)</span><select id="optGifFps" style="background:#141a24;color:#f3f6f4;border:1px solid rgba(255,255,255,0.16);border-radius:8px;padding:4px 8px;"><option value="8">8 fps</option><option value="10" selected>10 fps</option><option value="15">15 fps</option></select></label>
+        <label class="opt-row" id="rowGifWidth" style="display:none;"><span>GIF Width</span><select id="optGifWidth" style="background:#141a24;color:#f3f6f4;border:1px solid rgba(255,255,255,0.16);border-radius:8px;padding:4px 8px;"><option value="360">360px</option><option value="480" selected>480px</option><option value="640">640px</option></select></label>
       </div>
     </div>
 
@@ -932,9 +943,9 @@
           <h2 id="profileHeading">Account &amp; Settings</h2>
           <button type="button" class="sheet-x" data-close="settingsSheet">&times;</button>
         </div>
-        <div>
-          <label class="inp-label" for="serverInput">Backend Server URL (Render / Tunnel)</label>
-          <input class="inp-box" type="url" id="serverInput" placeholder="https://cartoonify-studio.onrender.com">
+        <div id="devServerRow" style="display:none;">
+          <label class="inp-label" for="serverInput">Custom Server URL (Developer)</label>
+          <input class="inp-box" type="url" id="serverInput" placeholder="https://celora-studio.onrender.com">
         </div>
         <div>
           <label class="inp-label" for="tokenInput">Your Personal HF Token (Optional)</label>
@@ -943,6 +954,7 @@
         <button type="button" class="pill-cta-red" id="saveSettingsBtn">Save Settings</button>
         <button type="button" class="signout-btn" id="signOutBtn">Sign Out</button>
         <button type="button" class="signout-btn" id="deleteAccBtn" style="opacity:0.75;margin-top:-4px;">Delete Account</button>
+        <div id="appVersionTap" style="text-align:center;font-size:11px;color:#8c9aaa;margin-top:4px;cursor:pointer;">Celora v1.2</div>
       </div>
     </div>
   </div>
@@ -956,24 +968,24 @@
 
       const ONBOARD_SLIDES = [
         {
-          before: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/0.jpg',
-          after: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/1.jpg',
+          before: 'samples/sample_orig.jpg',
+          after: 'samples/sample_painted_anime.jpg',
           chip: 'FLUX.1 · GHIBLI HD',
-          afterTag: 'After · Ghibli HD',
+          afterTag: 'After · Painted Anime HD',
           title: 'Turn Every Photo<br>Into Living Art.',
-          sub: 'Studio Ghibli, Pixar 3D, Anime Cinema & Video with audio — private studio for family & friends.'
+          sub: 'Studio Painted Anime, Stylized 3D HD, Anime Cinema & Video with audio — private studio for family & friends.'
         },
         {
-          before: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/2.jpg',
-          after: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/3.jpg',
+          before: 'samples/sample_orig.jpg',
+          after: 'samples/sample_comic.jpg',
           chip: 'FLUX.1 · COMIC HD',
           afterTag: 'After · Graphic Novel',
           title: 'Cinema Ink &amp;<br>3D Animation.',
-          sub: 'Crisp bold ink contours, halftone shadows, and expressive Pixar-style lighting in one tap.'
+          sub: 'Crisp bold ink contours, halftone shadows, and expressive Stylized 3D-style lighting in one tap.'
         },
         {
-          before: 'https://tryjuice.ai/api/photos/71dd4bfe-f351-460d-8be3-b5369ebf6de4/2.jpg',
-          after: 'https://tryjuice.ai/api/photos/71dd4bfe-f351-460d-8be3-b5369ebf6de4/4.jpg',
+          before: 'samples/sample_orig.jpg',
+          after: 'samples/sample_painted_anime.jpg',
           chip: 'ONNX · REAL-TIME',
           afterTag: 'After · Anime Cinema',
           title: 'Videos &amp; GIFs<br>With Full Audio.',
@@ -982,13 +994,13 @@
       ];
 
       const STYLES = [
-        { id: 'cloud_ghibli', name: 'Ghibli HD', cat: 'cloud', thumb: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/4.jpg', preview: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/1.jpg', css: 'saturate(1.22) contrast(1.06) sepia(0.12)' },
-        { id: 'cloud_pixar', name: 'Pixar 3D', cat: 'cloud', thumb: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/5.jpg', preview: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/5.jpg', css: 'saturate(1.38) contrast(1.12) brightness(1.04)' },
-        { id: 'cloud_anime_hd', name: 'Anime HD', cat: 'cloud', thumb: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/6.jpg', preview: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/6.jpg', css: 'saturate(1.28) contrast(1.16) hue-rotate(-6deg)' },
-        { id: 'cloud_comic', name: 'Comic HD', cat: 'cloud', thumb: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/7.jpg', preview: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/3.jpg', css: 'contrast(1.55) saturate(0.85)' },
-        { id: 'AnimeGANv3_Hayao_36', name: 'Hayao ONNX', cat: 'local', thumb: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/8.jpg', preview: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/8.jpg', css: 'saturate(1.25) contrast(1.08) sepia(0.08)' },
-        { id: 'face_paint_512_v2_0', name: 'Portrait v2', cat: 'local', thumb: 'https://tryjuice.ai/api/photos/71dd4bfe-f351-460d-8be3-b5369ebf6de4/4.jpg', preview: 'https://tryjuice.ai/api/photos/71dd4bfe-f351-460d-8be3-b5369ebf6de4/4.jpg', css: 'saturate(1.18) brightness(1.06) contrast(1.05)' },
-        { id: 'opencv_comic', name: 'Comic Ink', cat: 'local', thumb: 'https://tryjuice.ai/api/photos/71dd4bfe-f351-460d-8be3-b5369ebf6de4/10.jpg', preview: 'https://tryjuice.ai/api/photos/71dd4bfe-f351-460d-8be3-b5369ebf6de4/10.jpg', css: 'contrast(1.6) grayscale(0.25)' }
+        { id: 'cloud_ghibli', name: 'Painted Anime HD', cat: 'cloud', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.22) contrast(1.06) sepia(0.12)' },
+        { id: 'cloud_pixar', name: 'Stylized 3D HD', cat: 'cloud', thumb: 'samples/sample_stylized_3d.jpg', preview: 'samples/sample_stylized_3d.jpg', css: 'saturate(1.38) contrast(1.12) brightness(1.04)' },
+        { id: 'cloud_anime_hd', name: 'Anime HD', cat: 'cloud', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.28) contrast(1.16) hue-rotate(-6deg)' },
+        { id: 'cloud_comic', name: 'Comic HD', cat: 'cloud', thumb: 'samples/sample_comic.jpg', preview: 'samples/sample_comic.jpg', css: 'contrast(1.55) saturate(0.85)' },
+        { id: 'AnimeGANv3_Hayao_36', name: 'Hayao ONNX', cat: 'local', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.25) contrast(1.08) sepia(0.08)' },
+        { id: 'face_paint_512_v2_0', name: 'Portrait v2', cat: 'local', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.18) brightness(1.06) contrast(1.05)' },
+        { id: 'opencv_comic', name: 'Comic Ink', cat: 'local', thumb: 'samples/sample_comic.jpg', preview: 'samples/sample_comic.jpg', css: 'contrast(1.6) grayscale(0.25)' }
       ];
 
       const state = {
@@ -1144,11 +1156,7 @@
           return;
         }
         $('authErr').classList.remove('show');
-        if (!state.serverUrl) {
-          $('sendOtpBtn').textContent = 'Sent ✓';
-          $('authOtp').value = '482910';
-          return;
-        }
+        if (!state.serverUrl) state.serverUrl = DEFAULT_SERVER_URL;
         $('sendOtpBtn').disabled = true;
         $('sendOtpBtn').textContent = 'Sending...';
         try {
@@ -1176,10 +1184,7 @@
         const password = $('authPassword').value;
         const fullname = $('authName').value.trim();
 
-        if (!state.serverUrl) {
-          enterStudio({ email, fullname: fullname || email.split('@')[0] });
-          return;
-        }
+        if (!state.serverUrl) state.serverUrl = DEFAULT_SERVER_URL;
         const ep = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
         $('authSubmitBtn').disabled = true;
         try {
@@ -1342,6 +1347,8 @@
         $('rowBright').style.display = isImg ? 'flex' : 'none';
         $('rowAudio').style.display = isVid ? 'flex' : 'none';
         $('rowExportGif').style.display = isVid ? 'flex' : 'none';
+        if ($('rowGifFps')) $('rowGifFps').style.display = isGif ? 'flex' : 'none';
+        if ($('rowGifWidth')) $('rowGifWidth').style.display = isGif ? 'flex' : 'none';
 
         if (!isImg && state.selected.cat === 'cloud') {
           state.selected = STYLES.find((s) => s.cat === 'local');
@@ -1382,8 +1389,8 @@
         if (state.tab === 'image') {
           $('origImg').src = url;
           $('afterImg').src = url;
-          $('afterImg').style.filter = state.selected.css;
-        } else if (state.tab === 'video') {
+          $('afterImg').style.filter = 'none';
+        } else if (state.tab === 'video' || (f.type && f.type.startsWith('video/'))) {
           $('altEmpty').style.display = 'none';
           $('vidPlayer').src = url;
           $('vidPlayer').style.display = 'block';
@@ -1410,29 +1417,8 @@
             ? await compressImageFile(state.userFile)
             : state.userFile;
 
-          if (!state.serverUrl) {
-            await new Promise((r) => setTimeout(r, 360));
-            updateProgress(30, 'Uploading encrypted payload (TLS 1.3)...', ['done', 'active', '', '']);
-            await new Promise((r) => setTimeout(r, 420));
-            updateProgress(55, 'Applying CIELAB luminance denoise...', ['done', 'done', 'active', '']);
-            await new Promise((r) => setTimeout(r, 520));
-            updateProgress(86, `Rendering ${state.selected.name}...`, ['done', 'done', 'active', '']);
-            await new Promise((r) => setTimeout(r, 380));
-            updateProgress(100, 'Complete!', ['done', 'done', 'done', 'done']);
-            await new Promise((r) => setTimeout(r, 240));
-
-            if (state.tab === 'image') {
-              if (!readyFile) { $('afterImg').src = state.selected.preview; $('afterImg').style.filter = 'none'; }
-              else { $('afterImg').style.filter = state.selected.css; }
-              $('saveBtn').href = $('afterImg').src;
-              state.creations.unshift({
-                title: state.selected.name,
-                meta: `${((performance.now() - t0) / 1000).toFixed(1)}s · ${state.selected.cat === 'cloud' ? 'Cloud HD' : 'Local'}`,
-                img: $('afterImg').src
-              });
-              renderGallery();
-            }
-          } else {
+          if (!state.serverUrl) state.serverUrl = DEFAULT_SERVER_URL;
+          {
             const fd = new FormData();
             fd.append('async', '1');
             fd.append('filter', state.selected.id);
@@ -1451,6 +1437,8 @@
               fd.append('export_gif', $('optExportGif').checked ? '1' : '0');
             } else {
               ep = '/api/gif';
+              fd.append('fps', ($('optGifFps') && $('optGifFps').value) || '10');
+              fd.append('max_width', ($('optGifWidth') && $('optGifWidth').value) || '480');
               if (!readyFile) throw new Error('Pick a GIF or short clip first.');
               fd.append('media_file', readyFile);
             }
@@ -1556,7 +1544,7 @@
         const url = state.lastDownloadUrl || $('afterImg').src;
         if (!url) return;
 
-        const folder = state.tab === 'video' ? 'Videos' : state.tab === 'gif' ? 'GIFs' : 'Images';
+        const folder = state.tab === 'video' ? 'Movies/Celora' : 'Pictures/Celora';
         const ext = state.tab === 'video' ? 'mp4' : state.tab === 'gif' ? 'gif' : 'png';
         const fname = state.lastFilename || `celora_${Date.now()}.${ext}`;
         const relPath = `Celora/${folder}/${fname}`;
@@ -1576,7 +1564,7 @@
               directory: 'DOCUMENTS',
               recursive: true
             });
-            showSaveToast(`Saved to Documents/Celora/${folder} ✓`);
+            showSaveToast(`Saved to Gallery (${folder}) ✓`);
           } else {
             // Browser fallback: download directly via Blob without redirecting page
             const objUrl = URL.createObjectURL(blob);
@@ -1630,6 +1618,86 @@
         } catch (_) {}
       }
       loadRealHistory();
+
+      // v1.2 Dynamic /api/styles loader (adds Shinkai, Cel Shader & all backend styles automatically)
+      async function syncStylesFromServer() {
+        try {
+          const r = await fetch((state.serverUrl || DEFAULT_SERVER_URL) + '/api/styles');
+          const d = await r.json();
+          if (r.ok && d.ok && Array.isArray(d.styles) && d.styles.length) {
+            const thumbMap = {
+              cloud_ghibli: 'samples/sample_painted_anime.jpg',
+              cloud_pixar: 'samples/sample_stylized_3d.jpg',
+              cloud_anime_hd: 'samples/sample_painted_anime.jpg',
+              cloud_comic: 'samples/sample_comic.jpg',
+              AnimeGANv3_Hayao_36: 'samples/sample_painted_anime.jpg',
+              face_paint_512_v2_0: 'samples/sample_painted_anime.jpg',
+              Shinkai_53: 'samples/sample_cel.jpg',
+              opencv_comic: 'samples/sample_comic.jpg',
+              opencv_cel: 'samples/sample_cel.jpg',
+            };
+            STYLES.length = 0;
+            d.styles.forEach((s) => {
+              const t = thumbMap[s.id] || 'samples/sample_painted_anime.jpg';
+              STYLES.push({ id: s.id, name: s.title, cat: s.engine === 'cloud_hd' ? 'cloud' : 'local', thumb: t, preview: t, css: 'none' });
+            });
+            state.selected = STYLES[0];
+            renderStrip();
+          }
+        } catch (_) {}
+      }
+      syncStylesFromServer();
+
+      // 5-tap version unlock for Developer Custom Server URL
+      let verTaps = 0;
+      if ($('appVersionTap')) {
+        $('appVersionTap').addEventListener('click', () => {
+          verTaps += 1;
+          if (verTaps >= 5 && $('devServerRow')) {
+            $('devServerRow').style.display = 'block';
+            showSaveToast('Developer server setting unlocked');
+          }
+        });
+      }
+
+      // Full-screen result viewer on tap
+      if ($('afterImg') && $('fsViewer') && $('fsImg')) {
+        $('afterImg').addEventListener('dblclick', () => {
+          $('fsImg').src = $('afterImg').src;
+          $('fsViewer').classList.add('open');
+        });
+      }
+      if ($('fsClose') && $('fsViewer')) {
+        $('fsClose').addEventListener('click', () => $('fsViewer').classList.remove('open'));
+      }
+
+      // Cancel active job button
+      if ($('cancelJobBtn')) {
+        $('cancelJobBtn').addEventListener('click', () => {
+          $('procVeil').classList.remove('show');
+          showSaveToast('Cancelled.');
+        });
+      }
+
+      // Forgot Password flow in mobile app
+      if ($('appForgotBtn')) {
+        $('appForgotBtn').addEventListener('click', async () => {
+          const email = prompt('Enter your Celora account email for a 6-digit reset code:');
+          if (!email) return;
+          const base = state.serverUrl || DEFAULT_SERVER_URL;
+          const r1 = await fetch(base + '/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim() }) });
+          const d1 = await r1.json();
+          if (!r1.ok || !d1.ok) { showSaveToast(d1.error || 'Could not send reset code.'); return; }
+          const code = prompt('Enter the 6-digit reset code sent to ' + email + ':');
+          if (!code) return;
+          const newPw = prompt('New password (8+ chars, 1 letter, 1 number):');
+          if (!newPw) return;
+          const r2 = await fetch(base + '/api/auth/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), otp_code: code.trim(), new_password: newPw }) });
+          const d2 = await r2.json();
+          showSaveToast(d2.ok ? 'Password updated! Sign in now.' : (d2.error || 'Reset failed.'));
+        });
+      }
+
 
       if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
         window.Capacitor.Plugins.App.addListener('backButton', () => {

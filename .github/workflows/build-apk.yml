@@ -38,17 +38,25 @@ jobs:
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 
-      - name: Bump versionCode, versionName & Enforce HTTPS-only
+      - name: Target API 36, Bump versionCode & Harden AndroidManifest
         run: |
-          VER_CODE=$((10 + ${{ github.run_number }}))
-          VER_NAME="1.1.${{ github.run_number }}"
+          VER_CODE=$((20 + ${{ github.run_number }}))
+          VER_NAME="1.2.${{ github.run_number }}"
           sed -i "s/versionCode [0-9]\+/versionCode ${VER_CODE}/" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"${VER_NAME}\"/" android/app/build.gradle
+          sed -i 's/versionName "[^"]*"/versionName "'"${VER_NAME}"'"/' android/app/build.gradle
+          if [ -f "android/variables.gradle" ]; then
+            sed -i 's/compileSdkVersion = [0-9]\+/compileSdkVersion = 36/' android/variables.gradle
+            sed -i 's/targetSdkVersion = [0-9]\+/targetSdkVersion = 36/' android/variables.gradle
+          fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if grep -q "usesCleartextTraffic" "$MANIFEST"; then
             sed -i 's/android:usesCleartextTraffic="true"/android:usesCleartextTraffic="false"/g' "$MANIFEST"
           else
             sed -i 's/<application/<application android:usesCleartextTraffic="false"/' "$MANIFEST"
+          fi
+          if ! grep -q "WRITE_EXTERNAL_STORAGE" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <application|' "$MANIFEST"
           fi
           echo "RELEASE_TAG=v${VER_NAME}" >> $GITHUB_ENV
 

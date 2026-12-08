@@ -824,6 +824,7 @@ def api_styles(request):
 
 @csrf_exempt
 def api_image_convert(request):
+    _cleanup_old_files()
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     if request.method != "POST":
@@ -915,6 +916,7 @@ def api_image_convert(request):
 
 @csrf_exempt
 def api_video_convert(request):
+    _cleanup_old_files()
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     if request.method != "POST":
@@ -1005,6 +1007,7 @@ def api_video_convert(request):
 
 @csrf_exempt
 def api_gif_convert(request):
+    _cleanup_old_files()
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     if request.method != "POST":
@@ -1207,3 +1210,49 @@ def api_job_cancel(request, job_id):
         status="error", stage="Cancelled by user", error="Cancelled by user."
     )
     return _cors(JsonResponse({"ok": True}))
+
+
+_LAST_CLEANUP_TS = 0.0
+
+
+def _cleanup_old_files(max_age_hours: int = 24) -> None:
+    """Delete local media/output files older than max_age_hours (runs at most every 30 min)."""
+    global _LAST_CLEANUP_TS
+    now = time.time()
+    if now - _LAST_CLEANUP_TS < 1800:
+        return
+    _LAST_CLEANUP_TS = now
+    cutoff = now - (max_age_hours * 3600)
+    roots = [
+        Path(settings.MEDIA_ROOT),
+        Path(settings.BASE_DIR) / "output",
+    ]
+    for root in roots:
+        if not root.exists():
+            continue
+        for p in root.rglob("*"):
+            if p.is_file():
+                try:
+                    if p.stat().st_mtime < cutoff:
+                        p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+
+def rate_limited_admin_login(request, *args, **kwargs):
+    """Apply brute-force lockout protection to Django /admin/login/."""
+    from django.contrib import admin as django_admin
+    from django.http import HttpResponse
+
+    if request.method == "POST":
+        key = f"admin:{_client_ip(request)}"
+        ok_lock, lock_msg = _check_login_lock(key)
+        if not ok_lock:
+            return HttpResponse(lock_msg, status=429, content_type="text/plain")
+        resp = django_admin.site.login(request, *args, **kwargs)
+        if request.user.is_authenticated:
+            _clear_login_failures(key)
+        else:
+            _record_login_failure(key)
+        return resp
+    return django_admin.site.login(request, *args, **kwargs)

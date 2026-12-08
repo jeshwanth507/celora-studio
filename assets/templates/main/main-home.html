@@ -1564,6 +1564,50 @@
       font-size: 12px; font-weight: 600; cursor: pointer;
     }
 
+  
+    /* v1.2 UI Upgrades: Higher-contrast labels, Mobile Nav, My Creations Drawer & Lightbox */
+    :root { --ink-label: #b4c0ce; --ink-muted: #9aa8b8; }
+    .nav-right { display: flex; align-items: center; gap: 10px; }
+    .nav-burger {
+      display: none; width: 38px; height: 38px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+      color: #f3f6f4; font-size: 18px; cursor: pointer; align-items: center; justify-content: center;
+    }
+    .mobile-drawer {
+      display: none; position: fixed; top: 68px; left: 0; right: 0; z-index: 95;
+      background: rgba(8,12,18,0.97); backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(255,255,255,0.12); padding: 16px 24px 20px;
+      flex-direction: column; gap: 12px;
+    }
+    .mobile-drawer.open { display: flex; }
+    .mobile-drawer a, .mobile-drawer button {
+      color: #f3f6f4; text-decoration: none; font-size: 15px; padding: 8px 0;
+      background: none; border: none; text-align: left; cursor: pointer; font-family: inherit;
+    }
+    @media (max-width: 860px) { .nav-burger { display: inline-flex; } }
+    .creations-modal-bg, .lightbox-bg {
+      position: fixed; inset: 0; z-index: 120; background: rgba(4,7,12,0.88);
+      backdrop-filter: blur(12px); display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .creations-modal-bg.open, .lightbox-bg.open { display: flex; }
+    .creations-card {
+      width: min(760px, 96vw); max-height: 82vh; overflow-y: auto;
+      background: #0d131d; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 22px;
+    }
+    .creations-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-top: 14px; }
+    .creation-tile { background: #141c29; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+    .creation-tile img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; cursor: pointer; }
+    .creation-tile .ct-meta { padding: 8px 10px; font-size: 12px; color: #c7d2de; display: flex; justify-content: space-between; align-items: center; }
+    .lightbox-bg img, .lightbox-bg video { max-width: 94vw; max-height: 88vh; border-radius: 12px; }
+    .lightbox-close {
+      position: fixed; top: 18px; right: 22px; width: 40px; height: 40px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22); background: rgba(15,20,28,0.85); color: #fff; font-size: 22px; cursor: pointer;
+    }
+    .web-retry-btn, .web-cancel-btn {
+      margin-left: 10px; padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(255,90,60,0.6);
+      background: rgba(255,90,60,0.16); color: #fff; font-size: 12px; cursor: pointer;
+    }
+
   </style>
 </head>
 <body>
@@ -1589,9 +1633,34 @@
         <a href="#download-app">Get App</a>
       </nav>
 
-      <button type="button" class="nav-user-pill" id="webAuthTrigger">Sign In</button>
+      <div class="nav-right">
+        <button type="button" class="nav-user-pill" id="myCreationsBtn" style="background:rgba(255,255,255,0.06);">My Creations</button>
+        <button type="button" class="nav-user-pill" id="webAuthTrigger">Sign In</button>
+        <button type="button" class="nav-burger" id="navBurger" aria-label="Menu">&#9776;</button>
+      </div>
     </div>
   </header>
+  <div class="mobile-drawer" id="mobileDrawer">
+    <a href="#workspace">Workspace</a>
+    <a href="#styles">Styles</a>
+    <a href="#pipeline">Pipeline</a>
+    <a href="#download-app">Get App</a>
+    <button type="button" id="mobileCreationsBtn">My Creations</button>
+  </div>
+  <div class="creations-modal-bg" id="creationsModal">
+    <div class="creations-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;color:#f3f6f4;">My Creations</h3>
+        <button type="button" id="closeCreationsBtn" style="background:none;border:none;color:#c7d2de;font-size:24px;cursor:pointer;">&times;</button>
+      </div>
+      <div id="creationsEmpty" style="padding:32px 12px;text-align:center;color:#9aa8b8;font-size:14px;">Sign in and stylize a photo, video, or GIF to see your creations here.</div>
+      <div class="creations-grid" id="creationsGrid"></div>
+    </div>
+  </div>
+  <div class="lightbox-bg" id="webLightbox">
+    <button type="button" class="lightbox-close" id="closeLightboxBtn" aria-label="Close">&times;</button>
+    <img id="lightboxImg" alt="Full screen preview">
+  </div>
 
   <main>
     <!-- Editorial Hero -->
@@ -1618,13 +1687,13 @@
 
         <div class="compare-card hero-compare" id="heroCompare" style="--split: 55%;">
           <div class="compare-layer compare-before">
-            <img data-img="0" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/0.jpg" alt="Smiling young woman in a cream knit sweater holding a takeaway coffee cup at a sunny cafe window">
+            <img data-img="0" src="/static/celora_samples/sample_orig.jpg" alt="Smiling young woman in a cream knit sweater holding a takeaway coffee cup at a sunny cafe window">
           </div>
           <div class="compare-layer compare-after">
-            <img data-img="1" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/1.jpg" alt="illustration: Hand-painted Studio Ghibli watercolor portrait of the same woman at the sunny cafe window with soft ink contours and warm cel shading">
+            <img data-img="1" src="/static/celora_samples/sample_painted_anime.jpg" alt="illustration: Hand-painted Painted Anime watercolor portrait of the same woman at the sunny cafe window with soft ink contours and warm cel shading">
           </div>
           <span class="compare-badge badge-orig">Original</span>
-          <span class="compare-badge badge-stylized">Stylized · Ghibli HD</span>
+          <span class="compare-badge badge-stylized">Stylized · Painted Anime HD</span>
           <div class="compare-handle" role="slider" tabindex="0" aria-label="Compare original and stylized portrait" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55">
             <div class="compare-knob" aria-hidden="true">≡</div>
           </div>
@@ -1676,7 +1745,7 @@
               </div>
               <label class="upload-well" id="uploadWell">
                 <input type="file" id="mediaInput" accept="image/*" aria-label="Upload media file">
-                <img class="upload-thumb" id="uploadThumb" data-img="2" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/17.jpg" alt="Sunlit city street with a cyclist crossing painted crosswalk lines">
+                <img class="upload-thumb" id="uploadThumb" data-img="2" src="/static/celora_samples/sample_orig.jpg" alt="Sunlit city street with a cyclist crossing painted crosswalk lines">
                 <div class="upload-meta">
                   <div class="upload-name" id="uploadName">City_Street_Cyclist.jpg</div>
                   <div class="upload-size" id="uploadSize">4.2 MB · Ready</div>
@@ -1691,18 +1760,18 @@
                 <span class="engine-pill free">FLUX.1 · FREE</span>
               </div>
               <div class="style-grid">
-                <button type="button" class="style-option" data-style="cloud_ghibli" data-engine="cloud" data-label="Studio Ghibli HD">
+                <button type="button" class="style-option" data-style="cloud_ghibli" data-engine="cloud" data-label="Painted Anime HD">
                   <span class="tag-free">FREE</span>
                   <span class="radio-ring"></span>
                   <span class="style-opt-info">
-                    <span class="style-opt-name">Studio Ghibli HD</span>
+                    <span class="style-opt-name">Painted Anime HD</span>
                     <span class="style-opt-engine">FLUX.1 · Watercolor</span>
                   </span>
                 </button>
-                <button type="button" class="style-option" data-style="cloud_pixar" data-engine="cloud" data-label="Pixar 3D Animation">
+                <button type="button" class="style-option" data-style="cloud_pixar" data-engine="cloud" data-label="Stylized 3D HD">
                   <span class="radio-ring"></span>
                   <span class="style-opt-info">
-                    <span class="style-opt-name">Pixar 3D Animation</span>
+                    <span class="style-opt-name">Stylized 3D HD</span>
                     <span class="style-opt-engine">FLUX.1 · 3D Render</span>
                   </span>
                 </button>
@@ -1734,7 +1803,7 @@
                   <span class="radio-ring"></span>
                   <span class="style-opt-info">
                     <span class="style-opt-name">AnimeGANv3 Hayao</span>
-                    <span class="style-opt-engine">ONNX · Fast Ghibli</span>
+                    <span class="style-opt-engine">ONNX · Fast Painted Anime</span>
                   </span>
                 </button>
                 <button type="button" class="style-option" data-style="face_paint_512_v2_0" data-engine="local" data-label="Portrait Anime v2">
@@ -1898,7 +1967,7 @@
                 </button>
               </div>
 
-              <a href="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/3.jpg" download="cartoonify_output.png" class="download-btn" id="downloadBtn">
+              <a href="/static/celora_samples/sample_comic.jpg" download="celora_output.png" class="download-btn" id="downloadBtn">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 <span id="downloadLabel">Download PNG</span>
               </a>
@@ -1907,10 +1976,10 @@
             <!-- Interactive Comparison Canvas -->
             <div class="stage-canvas-wrap compare-card" id="stageCompare" style="--split: 50%;">
               <div class="compare-layer compare-before">
-                <img id="stageOrigImg" data-img="2" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/2.jpg" alt="Original sunlit city street with a cyclist">
+                <img id="stageOrigImg" data-img="2" src="/static/celora_samples/sample_orig.jpg" alt="Original sunlit city street with a cyclist">
               </div>
               <div class="compare-layer compare-after">
-                <img id="stageOutImg" data-img="3" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/3.jpg" alt="illustration: Bold Graphic Novel Comic frame of the city street with thick black ink contours and halftone dots">
+                <img id="stageOutImg" data-img="3" src="/static/celora_samples/sample_comic.jpg" alt="illustration: Bold Graphic Novel Comic frame of the city street with thick black ink contours and halftone dots">
               </div>
               <span class="compare-badge badge-orig">Original</span>
               <span class="compare-badge badge-stylized" id="stageStyleBadge">Stylized</span>
@@ -1941,8 +2010,8 @@
             <div class="restyle-section" id="restyleSection">
               <div class="restyle-label">1-Click Restyle</div>
               <div class="restyle-strip">
-                <button type="button" class="restyle-pill" data-restyle="cloud_ghibli">Ghibli HD</button>
-                <button type="button" class="restyle-pill" data-restyle="cloud_pixar">Pixar 3D</button>
+                <button type="button" class="restyle-pill" data-restyle="cloud_ghibli">Painted Anime HD</button>
+                <button type="button" class="restyle-pill" data-restyle="cloud_pixar">Stylized 3D HD</button>
                 <button type="button" class="restyle-pill" data-restyle="cloud_anime_hd">Anime Cinema</button>
                 <button type="button" class="restyle-pill active" data-restyle="cloud_comic">Comic Ink</button>
               </div>
@@ -1961,9 +2030,9 @@
         <div class="gallery-grid">
           <article class="style-card" data-pick-style="cloud_ghibli">
             <div class="card-well">
-              <img data-img="4" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/4.jpg" alt="illustration: Studio Ghibli HD watercolor of a young girl in a lush sunlit meadow beneath painted clouds">
+              <img data-img="4" src="/static/celora_samples/sample_painted_anime.jpg" alt="illustration: Painted Anime HD watercolor of a young girl in a lush sunlit meadow beneath painted clouds">
             </div>
-            <h3 class="card-title">Studio Ghibli HD</h3>
+            <h3 class="card-title">Painted Anime HD</h3>
             <p class="card-desc">Hand-painted watercolor skies and warm cel lighting.</p>
             <div class="card-badges">
               <span class="badge badge-free">CLOUD HD · FREE</span>
@@ -1973,9 +2042,9 @@
 
           <article class="style-card" data-pick-style="cloud_pixar">
             <div class="card-well">
-              <img data-img="5" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/5.jpg" alt="illustration: Pixar 3D Animation render of a cheerful boy riding a bicycle through a sunny green park">
+              <img data-img="5" src="/static/celora_samples/sample_stylized_3d.jpg" alt="illustration: Stylized 3D HD render of a cheerful boy riding a bicycle through a sunny green park">
             </div>
-            <h3 class="card-title">Pixar 3D Animation</h3>
+            <h3 class="card-title">Stylized 3D HD</h3>
             <p class="card-desc">Stylized 3D cinematic shading and expressive lighting.</p>
             <div class="card-badges">
               <span class="badge badge-new">NEW · CLOUD HD</span>
@@ -1985,7 +2054,7 @@
 
           <article class="style-card" data-pick-style="cloud_anime_hd">
             <div class="card-well">
-              <img data-img="6" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/6.jpg" alt="illustration: Anime Cinema HD frame of a heroine walking through a rain-wet neon city street at dusk">
+              <img data-img="6" src="/static/celora_samples/sample_painted_anime.jpg" alt="illustration: Anime Cinema HD frame of a heroine walking through a rain-wet neon city street at dusk">
             </div>
             <h3 class="card-title">Anime Cinema HD</h3>
             <p class="card-desc">Crisp modern theatrical anime linework and bloom.</p>
@@ -1997,7 +2066,7 @@
 
           <article class="style-card" data-pick-style="cloud_comic">
             <div class="card-well">
-              <img data-img="7" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/7.jpg" alt="illustration: Graphic Novel Comic panel of a masked hero crouching on a rooftop over a painted city skyline">
+              <img data-img="7" src="/static/celora_samples/sample_comic.jpg" alt="illustration: Graphic Novel Comic panel of a masked hero crouching on a rooftop over a painted city skyline">
             </div>
             <h3 class="card-title">Graphic Novel Comic</h3>
             <p class="card-desc">Bold ink contours and dramatic halftone contrast.</p>
@@ -2009,10 +2078,10 @@
 
           <article class="style-card span-2" data-pick-style="AnimeGANv3_Hayao_36">
             <div class="card-well">
-              <img data-img="8" src="https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/8.jpg" alt="illustration: Local AnimeGANv3 Hayao wide pastoral village of thatched-roof houses under a large oak tree">
+              <img data-img="8" src="/static/celora_samples/sample_painted_anime.jpg" alt="illustration: Local AnimeGANv3 Hayao wide pastoral village of thatched-roof houses under a large oak tree">
             </div>
             <h3 class="card-title">Local AnimeGANv3 Hayao</h3>
-            <p class="card-desc">Instant offline Ghibli-inspired neural stylization for frame-by-frame video and GIF loops.</p>
+            <p class="card-desc">Instant offline Painted Anime-inspired neural stylization for frame-by-frame video and GIF loops.</p>
             <div class="card-badges">
               <span class="badge badge-muted">LOCAL ONNX</span>
               <span class="badge badge-muted">&lt;0.4s / frame</span>
@@ -2108,7 +2177,7 @@
             <rect x="744" y="44" width="248" height="136" rx="8" fill="#080b11" stroke="#293240"/>
             <text x="768" y="84" fill="#ff5a3c" font-family="Space Mono, monospace" font-size="11" letter-spacing="1.4">FLUX.1 ZEROGPU</text>
             <text x="768" y="114" fill="#dfe7e0" font-family="Inter, sans-serif" font-size="14" font-weight="500">Cloud HD Diffusion</text>
-            <text x="768" y="138" fill="#687575" font-family="Inter, sans-serif" font-size="12">Studio Ghibli, Pixar &amp; Comic HD</text>
+            <text x="768" y="138" fill="#687575" font-family="Inter, sans-serif" font-size="12">Painted Anime, Stylized 3D &amp; Comic HD</text>
 
             <!-- Module 3: OpenCV Core -->
             <rect x="128" y="188" width="248" height="136" rx="8" fill="#080b11" stroke="#293240"/>
@@ -2148,16 +2217,7 @@
             <div class="dl-note" id="deviceInstallTip">Android: Tap downloaded .apk → Allow install from browser → Open Celora.</div>
           </div>
           <div class="dl-qr-box">
-            <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Celora App QR">
-              <rect width="120" height="120" rx="10" fill="#dfe7e0"/>
-              <rect x="12" y="12" width="30" height="30" rx="4" stroke="#05070a" stroke-width="6"/>
-              <rect x="21" y="21" width="12" height="12" fill="#e0231c"/>
-              <rect x="78" y="12" width="30" height="30" rx="4" stroke="#05070a" stroke-width="6"/>
-              <rect x="87" y="21" width="12" height="12" fill="#05070a"/>
-              <rect x="12" y="78" width="30" height="30" rx="4" stroke="#05070a" stroke-width="6"/>
-              <rect x="21" y="87" width="12" height="12" fill="#05070a"/>
-              <path d="M52 16h8v8h-8zM52 32h16v8H52zM52 52h16v16H52zM76 52h12v8H76zM96 52h12v16H96zM52 78h10v10H52zM70 78h16v8H70zM94 78h14v14H94zM70 96h16v12H70z" fill="#05070a"/>
-            </svg>
+            <svg viewBox="0 0 41 41" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Download Celora APK QR Code" shape-rendering="crispEdges"><rect width="41" height="41" fill="#ffffff" rx="2"/><g fill="#0b0e14"><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="5" y="2" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="20" y="2" width="1" height="1"/><rect x="21" y="2" width="1" height="1"/><rect x="24" y="2" width="1" height="1"/><rect x="25" y="2" width="1" height="1"/><rect x="28" y="2" width="1" height="1"/><rect x="29" y="2" width="1" height="1"/><rect x="32" y="2" width="1" height="1"/><rect x="33" y="2" width="1" height="1"/><rect x="34" y="2" width="1" height="1"/><rect x="35" y="2" width="1" height="1"/><rect x="36" y="2" width="1" height="1"/><rect x="37" y="2" width="1" height="1"/><rect x="38" y="2" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="11" y="3" width="1" height="1"/><rect x="15" y="3" width="1" height="1"/><rect x="19" y="3" width="1" height="1"/><rect x="21" y="3" width="1" height="1"/><rect x="22" y="3" width="1" height="1"/><rect x="23" y="3" width="1" height="1"/><rect x="25" y="3" width="1" height="1"/><rect x="26" y="3" width="1" height="1"/><rect x="29" y="3" width="1" height="1"/><rect x="30" y="3" width="1" height="1"/><rect x="32" y="3" width="1" height="1"/><rect x="38" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="21" y="4" width="1" height="1"/><rect x="29" y="4" width="1" height="1"/><rect x="32" y="4" width="1" height="1"/><rect x="34" y="4" width="1" height="1"/><rect x="35" y="4" width="1" height="1"/><rect x="36" y="4" width="1" height="1"/><rect x="38" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="4" y="5" width="1" height="1"/><rect x="5" y="5" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="14" y="5" width="1" height="1"/><rect x="15" y="5" width="1" height="1"/><rect x="18" y="5" width="1" height="1"/><rect x="20" y="5" width="1" height="1"/><rect x="24" y="5" width="1" height="1"/><rect x="25" y="5" width="1" height="1"/><rect x="28" y="5" width="1" height="1"/><rect x="32" y="5" width="1" height="1"/><rect x="34" y="5" width="1" height="1"/><rect x="35" y="5" width="1" height="1"/><rect x="36" y="5" width="1" height="1"/><rect x="38" y="5" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="8" y="6" width="1" height="1"/><rect x="11" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="15" y="6" width="1" height="1"/><rect x="18" y="6" width="1" height="1"/><rect x="20" y="6" width="1" height="1"/><rect x="21" y="6" width="1" height="1"/><rect x="25" y="6" width="1" height="1"/><rect x="28" y="6" width="1" height="1"/><rect x="29" y="6" width="1" height="1"/><rect x="30" y="6" width="1" height="1"/><rect x="32" y="6" width="1" height="1"/><rect x="34" y="6" width="1" height="1"/><rect x="35" y="6" width="1" height="1"/><rect x="36" y="6" width="1" height="1"/><rect x="38" y="6" width="1" height="1"/><rect x="2" y="7" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="12" y="7" width="1" height="1"/><rect x="13" y="7" width="1" height="1"/><rect x="14" y="7" width="1" height="1"/><rect x="16" y="7" width="1" height="1"/><rect x="17" y="7" width="1" height="1"/><rect x="18" y="7" width="1" height="1"/><rect x="19" y="7" width="1" height="1"/><rect x="20" y="7" width="1" height="1"/><rect x="21" y="7" width="1" height="1"/><rect x="25" y="7" width="1" height="1"/><rect x="27" y="7" width="1" height="1"/><rect x="28" y="7" width="1" height="1"/><rect x="29" y="7" width="1" height="1"/><rect x="30" y="7" width="1" height="1"/><rect x="32" y="7" width="1" height="1"/><rect x="38" y="7" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="3" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="7" y="8" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="14" y="8" width="1" height="1"/><rect x="16" y="8" width="1" height="1"/><rect x="18" y="8" width="1" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="22" y="8" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="26" y="8" width="1" height="1"/><rect x="28" y="8" width="1" height="1"/><rect x="30" y="8" width="1" height="1"/><rect x="32" y="8" width="1" height="1"/><rect x="33" y="8" width="1" height="1"/><rect x="34" y="8" width="1" height="1"/><rect x="35" y="8" width="1" height="1"/><rect x="36" y="8" width="1" height="1"/><rect x="37" y="8" width="1" height="1"/><rect x="38" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="17" y="9" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="21" y="9" width="1" height="1"/><rect x="22" y="9" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="24" y="9" width="1" height="1"/><rect x="25" y="9" width="1" height="1"/><rect x="26" y="9" width="1" height="1"/><rect x="27" y="9" width="1" height="1"/><rect x="28" y="9" width="1" height="1"/><rect x="30" y="9" width="1" height="1"/><rect x="2" y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="7" y="10" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="9" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="14" y="10" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="19" y="10" width="1" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="21" y="10" width="1" height="1"/><rect x="22" y="10" width="1" height="1"/><rect x="23" y="10" width="1" height="1"/><rect x="25" y="10" width="1" height="1"/><rect x="26" y="10" width="1" height="1"/><rect x="27" y="10" width="1" height="1"/><rect x="31" y="10" width="1" height="1"/><rect x="32" y="10" width="1" height="1"/><rect x="36" y="10" width="1" height="1"/><rect x="2" y="11" width="1" height="1"/><rect x="6" y="11" width="1" height="1"/><rect x="13" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/><rect x="15" y="11" width="1" height="1"/><rect x="17" y="11" width="1" height="1"/><rect x="18" y="11" width="1" height="1"/><rect x="22" y="11" width="1" height="1"/><rect x="23" y="11" width="1" height="1"/><rect x="26" y="11" width="1" height="1"/><rect x="31" y="11" width="1" height="1"/><rect x="32" y="11" width="1" height="1"/><rect x="33" y="11" width="1" height="1"/><rect x="35" y="11" width="1" height="1"/><rect x="36" y="11" width="1" height="1"/><rect x="38" y="11" width="1" height="1"/><rect x="4" y="12" width="1" height="1"/><rect x="8" y="12" width="1" height="1"/><rect x="10" y="12" width="1" height="1"/><rect x="11" y="12" width="1" height="1"/><rect x="13" y="12" width="1" height="1"/><rect x="14" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="17" y="12" width="1" height="1"/><rect x="18" y="12" width="1" height="1"/><rect x="19" y="12" width="1" height="1"/><rect x="22" y="12" width="1" height="1"/><rect x="30" y="12" width="1" height="1"/><rect x="31" y="12" width="1" height="1"/><rect x="33" y="12" width="1" height="1"/><rect x="34" y="12" width="1" height="1"/><rect x="38" y="12" width="1" height="1"/><rect x="2" y="13" width="1" height="1"/><rect x="3" y="13" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="6" y="13" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="10" y="13" width="1" height="1"/><rect x="12" y="13" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="15" y="13" width="1" height="1"/><rect x="16" y="13" width="1" height="1"/><rect x="18" y="13" width="1" height="1"/><rect x="19" y="13" width="1" height="1"/><rect x="20" y="13" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="23" y="13" width="1" height="1"/><rect x="24" y="13" width="1" height="1"/><rect x="25" y="13" width="1" height="1"/><rect x="26" y="13" width="1" height="1"/><rect x="27" y="13" width="1" height="1"/><rect x="29" y="13" width="1" height="1"/><rect x="32" y="13" width="1" height="1"/><rect x="34" y="13" width="1" height="1"/><rect x="35" y="13" width="1" height="1"/><rect x="38" y="13" width="1" height="1"/><rect x="3" y="14" width="1" height="1"/><rect x="7" y="14" width="1" height="1"/><rect x="8" y="14" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="16" y="14" width="1" height="1"/><rect x="17" y="14" width="1" height="1"/><rect x="21" y="14" width="1" height="1"/><rect x="22" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="26" y="14" width="1" height="1"/><rect x="27" y="14" width="1" height="1"/><rect x="31" y="14" width="1" height="1"/><rect x="32" y="14" width="1" height="1"/><rect x="38" y="14" width="1" height="1"/><rect x="3" y="15" width="1" height="1"/><rect x="4" y="15" width="1" height="1"/><rect x="6" y="15" width="1" height="1"/><rect x="7" y="15" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="12" y="15" width="1" height="1"/><rect x="13" y="15" width="1" height="1"/><rect x="16" y="15" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="19" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="23" y="15" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="26" y="15" width="1" height="1"/><rect x="31" y="15" width="1" height="1"/><rect x="32" y="15" width="1" height="1"/><rect x="36" y="15" width="1" height="1"/><rect x="38" y="15" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="5" y="16" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="9" y="16" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="15" y="16" width="1" height="1"/><rect x="19" y="16" width="1" height="1"/><rect x="20" y="16" width="1" height="1"/><rect x="23" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="26" y="16" width="1" height="1"/><rect x="27" y="16" width="1" height="1"/><rect x="33" y="16" width="1" height="1"/><rect x="35" y="16" width="1" height="1"/><rect x="37" y="16" width="1" height="1"/><rect x="38" y="16" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="12" y="17" width="1" height="1"/><rect x="13" y="17" width="1" height="1"/><rect x="17" y="17" width="1" height="1"/><rect x="19" y="17" width="1" height="1"/><rect x="20" y="17" width="1" height="1"/><rect x="22" y="17" width="1" height="1"/><rect x="23" y="17" width="1" height="1"/><rect x="24" y="17" width="1" height="1"/><rect x="27" y="17" width="1" height="1"/><rect x="28" y="17" width="1" height="1"/><rect x="29" y="17" width="1" height="1"/><rect x="30" y="17" width="1" height="1"/><rect x="31" y="17" width="1" height="1"/><rect x="32" y="17" width="1" height="1"/><rect x="34" y="17" width="1" height="1"/><rect x="35" y="17" width="1" height="1"/><rect x="37" y="17" width="1" height="1"/><rect x="3" y="18" width="1" height="1"/><rect x="4" y="18" width="1" height="1"/><rect x="6" y="18" width="1" height="1"/><rect x="8" y="18" width="1" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="18" y="18" width="1" height="1"/><rect x="19" y="18" width="1" height="1"/><rect x="23" y="18" width="1" height="1"/><rect x="24" y="18" width="1" height="1"/><rect x="27" y="18" width="1" height="1"/><rect x="31" y="18" width="1" height="1"/><rect x="32" y="18" width="1" height="1"/><rect x="38" y="18" width="1" height="1"/><rect x="3" y="19" width="1" height="1"/><rect x="6" y="19" width="1" height="1"/><rect x="7" y="19" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="10" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="14" y="19" width="1" height="1"/><rect x="15" y="19" width="1" height="1"/><rect x="17" y="19" width="1" height="1"/><rect x="18" y="19" width="1" height="1"/><rect x="19" y="19" width="1" height="1"/><rect x="22" y="19" width="1" height="1"/><rect x="26" y="19" width="1" height="1"/><rect x="27" y="19" width="1" height="1"/><rect x="28" y="19" width="1" height="1"/><rect x="31" y="19" width="1" height="1"/><rect x="32" y="19" width="1" height="1"/><rect x="36" y="19" width="1" height="1"/><rect x="38" y="19" width="1" height="1"/><rect x="3" y="20" width="1" height="1"/><rect x="6" y="20" width="1" height="1"/><rect x="7" y="20" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="13" y="20" width="1" height="1"/><rect x="14" y="20" width="1" height="1"/><rect x="16" y="20" width="1" height="1"/><rect x="17" y="20" width="1" height="1"/><rect x="18" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="27" y="20" width="1" height="1"/><rect x="28" y="20" width="1" height="1"/><rect x="30" y="20" width="1" height="1"/><rect x="31" y="20" width="1" height="1"/><rect x="32" y="20" width="1" height="1"/><rect x="33" y="20" width="1" height="1"/><rect x="35" y="20" width="1" height="1"/><rect x="37" y="20" width="1" height="1"/><rect x="38" y="20" width="1" height="1"/><rect x="2" y="21" width="1" height="1"/><rect x="3" y="21" width="1" height="1"/><rect x="4" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="12" y="21" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/><rect x="15" y="21" width="1" height="1"/><rect x="16" y="21" width="1" height="1"/><rect x="18" y="21" width="1" height="1"/><rect x="19" y="21" width="1" height="1"/><rect x="20" y="21" width="1" height="1"/><rect x="22" y="21" width="1" height="1"/><rect x="23" y="21" width="1" height="1"/><rect x="24" y="21" width="1" height="1"/><rect x="26" y="21" width="1" height="1"/><rect x="27" y="21" width="1" height="1"/><rect x="29" y="21" width="1" height="1"/><rect x="33" y="21" width="1" height="1"/><rect x="37" y="21" width="1" height="1"/><rect x="3" y="22" width="1" height="1"/><rect x="4" y="22" width="1" height="1"/><rect x="6" y="22" width="1" height="1"/><rect x="7" y="22" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="11" y="22" width="1" height="1"/><rect x="13" y="22" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="17" y="22" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/><rect x="19" y="22" width="1" height="1"/><rect x="21" y="22" width="1" height="1"/><rect x="22" y="22" width="1" height="1"/><rect x="23" y="22" width="1" height="1"/><rect x="25" y="22" width="1" height="1"/><rect x="26" y="22" width="1" height="1"/><rect x="27" y="22" width="1" height="1"/><rect x="29" y="22" width="1" height="1"/><rect x="30" y="22" width="1" height="1"/><rect x="31" y="22" width="1" height="1"/><rect x="32" y="22" width="1" height="1"/><rect x="37" y="22" width="1" height="1"/><rect x="38" y="22" width="1" height="1"/><rect x="3" y="23" width="1" height="1"/><rect x="4" y="23" width="1" height="1"/><rect x="5" y="23" width="1" height="1"/><rect x="11" y="23" width="1" height="1"/><rect x="13" y="23" width="1" height="1"/><rect x="16" y="23" width="1" height="1"/><rect x="17" y="23" width="1" height="1"/><rect x="22" y="23" width="1" height="1"/><rect x="27" y="23" width="1" height="1"/><rect x="30" y="23" width="1" height="1"/><rect x="32" y="23" width="1" height="1"/><rect x="38" y="23" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="11" y="24" width="1" height="1"/><rect x="12" y="24" width="1" height="1"/><rect x="15" y="24" width="1" height="1"/><rect x="22" y="24" width="1" height="1"/><rect x="28" y="24" width="1" height="1"/><rect x="30" y="24" width="1" height="1"/><rect x="32" y="24" width="1" height="1"/><rect x="35" y="24" width="1" height="1"/><rect x="37" y="24" width="1" height="1"/><rect x="38" y="24" width="1" height="1"/><rect x="3" y="25" width="1" height="1"/><rect x="5" y="25" width="1" height="1"/><rect x="7" y="25" width="1" height="1"/><rect x="11" y="25" width="1" height="1"/><rect x="12" y="25" width="1" height="1"/><rect x="13" y="25" width="1" height="1"/><rect x="19" y="25" width="1" height="1"/><rect x="21" y="25" width="1" height="1"/><rect x="22" y="25" width="1" height="1"/><rect x="23" y="25" width="1" height="1"/><rect x="26" y="25" width="1" height="1"/><rect x="27" y="25" width="1" height="1"/><rect x="28" y="25" width="1" height="1"/><rect x="29" y="25" width="1" height="1"/><rect x="30" y="25" width="1" height="1"/><rect x="32" y="25" width="1" height="1"/><rect x="34" y="25" width="1" height="1"/><rect x="37" y="25" width="1" height="1"/><rect x="2" y="26" width="1" height="1"/><rect x="8" y="26" width="1" height="1"/><rect x="9" y="26" width="1" height="1"/><rect x="11" y="26" width="1" height="1"/><rect x="12" y="26" width="1" height="1"/><rect x="14" y="26" width="1" height="1"/><rect x="17" y="26" width="1" height="1"/><rect x="18" y="26" width="1" height="1"/><rect x="19" y="26" width="1" height="1"/><rect x="22" y="26" width="1" height="1"/><rect x="23" y="26" width="1" height="1"/><rect x="25" y="26" width="1" height="1"/><rect x="26" y="26" width="1" height="1"/><rect x="27" y="26" width="1" height="1"/><rect x="28" y="26" width="1" height="1"/><rect x="31" y="26" width="1" height="1"/><rect x="32" y="26" width="1" height="1"/><rect x="37" y="26" width="1" height="1"/><rect x="38" y="26" width="1" height="1"/><rect x="4" y="27" width="1" height="1"/><rect x="5" y="27" width="1" height="1"/><rect x="6" y="27" width="1" height="1"/><rect x="7" y="27" width="1" height="1"/><rect x="9" y="27" width="1" height="1"/><rect x="10" y="27" width="1" height="1"/><rect x="11" y="27" width="1" height="1"/><rect x="13" y="27" width="1" height="1"/><rect x="14" y="27" width="1" height="1"/><rect x="15" y="27" width="1" height="1"/><rect x="18" y="27" width="1" height="1"/><rect x="22" y="27" width="1" height="1"/><rect x="23" y="27" width="1" height="1"/><rect x="26" y="27" width="1" height="1"/><rect x="30" y="27" width="1" height="1"/><rect x="31" y="27" width="1" height="1"/><rect x="32" y="27" width="1" height="1"/><rect x="33" y="27" width="1" height="1"/><rect x="35" y="27" width="1" height="1"/><rect x="36" y="27" width="1" height="1"/><rect x="38" y="27" width="1" height="1"/><rect x="2" y="28" width="1" height="1"/><rect x="4" y="28" width="1" height="1"/><rect x="5" y="28" width="1" height="1"/><rect x="6" y="28" width="1" height="1"/><rect x="7" y="28" width="1" height="1"/><rect x="8" y="28" width="1" height="1"/><rect x="10" y="28" width="1" height="1"/><rect x="11" y="28" width="1" height="1"/><rect x="12" y="28" width="1" height="1"/><rect x="13" y="28" width="1" height="1"/><rect x="14" y="28" width="1" height="1"/><rect x="16" y="28" width="1" height="1"/><rect x="18" y="28" width="1" height="1"/><rect x="19" y="28" width="1" height="1"/><rect x="24" y="28" width="1" height="1"/><rect x="30" y="28" width="1" height="1"/><rect x="35" y="28" width="1" height="1"/><rect x="36" y="28" width="1" height="1"/><rect x="37" y="28" width="1" height="1"/><rect x="38" y="28" width="1" height="1"/><rect x="3" y="29" width="1" height="1"/><rect x="4" y="29" width="1" height="1"/><rect x="11" y="29" width="1" height="1"/><rect x="12" y="29" width="1" height="1"/><rect x="14" y="29" width="1" height="1"/><rect x="15" y="29" width="1" height="1"/><rect x="16" y="29" width="1" height="1"/><rect x="17" y="29" width="1" height="1"/><rect x="19" y="29" width="1" height="1"/><rect x="20" y="29" width="1" height="1"/><rect x="22" y="29" width="1" height="1"/><rect x="23" y="29" width="1" height="1"/><rect x="24" y="29" width="1" height="1"/><rect x="25" y="29" width="1" height="1"/><rect x="27" y="29" width="1" height="1"/><rect x="28" y="29" width="1" height="1"/><rect x="30" y="29" width="1" height="1"/><rect x="31" y="29" width="1" height="1"/><rect x="33" y="29" width="1" height="1"/><rect x="37" y="29" width="1" height="1"/><rect x="2" y="30" width="1" height="1"/><rect x="5" y="30" width="1" height="1"/><rect x="7" y="30" width="1" height="1"/><rect x="8" y="30" width="1" height="1"/><rect x="11" y="30" width="1" height="1"/><rect x="12" y="30" width="1" height="1"/><rect x="13" y="30" width="1" height="1"/><rect x="16" y="30" width="1" height="1"/><rect x="19" y="30" width="1" height="1"/><rect x="21" y="30" width="1" height="1"/><rect x="22" y="30" width="1" height="1"/><rect x="23" y="30" width="1" height="1"/><rect x="25" y="30" width="1" height="1"/><rect x="26" y="30" width="1" height="1"/><rect x="27" y="30" width="1" height="1"/><rect x="29" y="30" width="1" height="1"/><rect x="30" y="30" width="1" height="1"/><rect x="31" y="30" width="1" height="1"/><rect x="32" y="30" width="1" height="1"/><rect x="33" y="30" width="1" height="1"/><rect x="34" y="30" width="1" height="1"/><rect x="35" y="30" width="1" height="1"/><rect x="11" y="31" width="1" height="1"/><rect x="12" y="31" width="1" height="1"/><rect x="13" y="31" width="1" height="1"/><rect x="16" y="31" width="1" height="1"/><rect x="18" y="31" width="1" height="1"/><rect x="19" y="31" width="1" height="1"/><rect x="20" y="31" width="1" height="1"/><rect x="23" y="31" width="1" height="1"/><rect x="24" y="31" width="1" height="1"/><rect x="26" y="31" width="1" height="1"/><rect x="27" y="31" width="1" height="1"/><rect x="28" y="31" width="1" height="1"/><rect x="29" y="31" width="1" height="1"/><rect x="30" y="31" width="1" height="1"/><rect x="34" y="31" width="1" height="1"/><rect x="37" y="31" width="1" height="1"/><rect x="38" y="31" width="1" height="1"/><rect x="2" y="32" width="1" height="1"/><rect x="3" y="32" width="1" height="1"/><rect x="4" y="32" width="1" height="1"/><rect x="5" y="32" width="1" height="1"/><rect x="6" y="32" width="1" height="1"/><rect x="7" y="32" width="1" height="1"/><rect x="8" y="32" width="1" height="1"/><rect x="10" y="32" width="1" height="1"/><rect x="11" y="32" width="1" height="1"/><rect x="12" y="32" width="1" height="1"/><rect x="15" y="32" width="1" height="1"/><rect x="19" y="32" width="1" height="1"/><rect x="20" y="32" width="1" height="1"/><rect x="22" y="32" width="1" height="1"/><rect x="26" y="32" width="1" height="1"/><rect x="27" y="32" width="1" height="1"/><rect x="28" y="32" width="1" height="1"/><rect x="29" y="32" width="1" height="1"/><rect x="30" y="32" width="1" height="1"/><rect x="32" y="32" width="1" height="1"/><rect x="34" y="32" width="1" height="1"/><rect x="36" y="32" width="1" height="1"/><rect x="37" y="32" width="1" height="1"/><rect x="38" y="32" width="1" height="1"/><rect x="2" y="33" width="1" height="1"/><rect x="8" y="33" width="1" height="1"/><rect x="10" y="33" width="1" height="1"/><rect x="11" y="33" width="1" height="1"/><rect x="13" y="33" width="1" height="1"/><rect x="17" y="33" width="1" height="1"/><rect x="19" y="33" width="1" height="1"/><rect x="21" y="33" width="1" height="1"/><rect x="22" y="33" width="1" height="1"/><rect x="23" y="33" width="1" height="1"/><rect x="25" y="33" width="1" height="1"/><rect x="26" y="33" width="1" height="1"/><rect x="27" y="33" width="1" height="1"/><rect x="28" y="33" width="1" height="1"/><rect x="30" y="33" width="1" height="1"/><rect x="34" y="33" width="1" height="1"/><rect x="2" y="34" width="1" height="1"/><rect x="4" y="34" width="1" height="1"/><rect x="5" y="34" width="1" height="1"/><rect x="6" y="34" width="1" height="1"/><rect x="8" y="34" width="1" height="1"/><rect x="10" y="34" width="1" height="1"/><rect x="11" y="34" width="1" height="1"/><rect x="14" y="34" width="1" height="1"/><rect x="18" y="34" width="1" height="1"/><rect x="19" y="34" width="1" height="1"/><rect x="23" y="34" width="1" height="1"/><rect x="26" y="34" width="1" height="1"/><rect x="27" y="34" width="1" height="1"/><rect x="30" y="34" width="1" height="1"/><rect x="31" y="34" width="1" height="1"/><rect x="32" y="34" width="1" height="1"/><rect x="33" y="34" width="1" height="1"/><rect x="34" y="34" width="1" height="1"/><rect x="38" y="34" width="1" height="1"/><rect x="2" y="35" width="1" height="1"/><rect x="4" y="35" width="1" height="1"/><rect x="5" y="35" width="1" height="1"/><rect x="6" y="35" width="1" height="1"/><rect x="8" y="35" width="1" height="1"/><rect x="11" y="35" width="1" height="1"/><rect x="13" y="35" width="1" height="1"/><rect x="14" y="35" width="1" height="1"/><rect x="15" y="35" width="1" height="1"/><rect x="18" y="35" width="1" height="1"/><rect x="19" y="35" width="1" height="1"/><rect x="22" y="35" width="1" height="1"/><rect x="23" y="35" width="1" height="1"/><rect x="26" y="35" width="1" height="1"/><rect x="27" y="35" width="1" height="1"/><rect x="28" y="35" width="1" height="1"/><rect x="33" y="35" width="1" height="1"/><rect x="34" y="35" width="1" height="1"/><rect x="35" y="35" width="1" height="1"/><rect x="36" y="35" width="1" height="1"/><rect x="2" y="36" width="1" height="1"/><rect x="4" y="36" width="1" height="1"/><rect x="5" y="36" width="1" height="1"/><rect x="6" y="36" width="1" height="1"/><rect x="8" y="36" width="1" height="1"/><rect x="10" y="36" width="1" height="1"/><rect x="11" y="36" width="1" height="1"/><rect x="13" y="36" width="1" height="1"/><rect x="14" y="36" width="1" height="1"/><rect x="16" y="36" width="1" height="1"/><rect x="18" y="36" width="1" height="1"/><rect x="20" y="36" width="1" height="1"/><rect x="30" y="36" width="1" height="1"/><rect x="31" y="36" width="1" height="1"/><rect x="33" y="36" width="1" height="1"/><rect x="34" y="36" width="1" height="1"/><rect x="36" y="36" width="1" height="1"/><rect x="37" y="36" width="1" height="1"/><rect x="38" y="36" width="1" height="1"/><rect x="2" y="37" width="1" height="1"/><rect x="8" y="37" width="1" height="1"/><rect x="10" y="37" width="1" height="1"/><rect x="12" y="37" width="1" height="1"/><rect x="14" y="37" width="1" height="1"/><rect x="15" y="37" width="1" height="1"/><rect x="16" y="37" width="1" height="1"/><rect x="18" y="37" width="1" height="1"/><rect x="19" y="37" width="1" height="1"/><rect x="20" y="37" width="1" height="1"/><rect x="23" y="37" width="1" height="1"/><rect x="24" y="37" width="1" height="1"/><rect x="25" y="37" width="1" height="1"/><rect x="26" y="37" width="1" height="1"/><rect x="27" y="37" width="1" height="1"/><rect x="29" y="37" width="1" height="1"/><rect x="30" y="37" width="1" height="1"/><rect x="37" y="37" width="1" height="1"/><rect x="2" y="38" width="1" height="1"/><rect x="3" y="38" width="1" height="1"/><rect x="4" y="38" width="1" height="1"/><rect x="5" y="38" width="1" height="1"/><rect x="6" y="38" width="1" height="1"/><rect x="7" y="38" width="1" height="1"/><rect x="8" y="38" width="1" height="1"/><rect x="10" y="38" width="1" height="1"/><rect x="12" y="38" width="1" height="1"/><rect x="13" y="38" width="1" height="1"/><rect x="16" y="38" width="1" height="1"/><rect x="17" y="38" width="1" height="1"/><rect x="18" y="38" width="1" height="1"/><rect x="19" y="38" width="1" height="1"/><rect x="20" y="38" width="1" height="1"/><rect x="23" y="38" width="1" height="1"/><rect x="27" y="38" width="1" height="1"/><rect x="29" y="38" width="1" height="1"/><rect x="30" y="38" width="1" height="1"/><rect x="31" y="38" width="1" height="1"/><rect x="33" y="38" width="1" height="1"/><rect x="34" y="38" width="1" height="1"/><rect x="35" y="38" width="1" height="1"/><rect x="37" y="38" width="1" height="1"/><rect x="38" y="38" width="1" height="1"/></g></svg>
             <span>PORTRAIT · LANDSCAPE · IPAD READY</span>
           </div>
         </div>
@@ -2300,15 +2360,15 @@
       };
 
       const styleOutputs = {
-        ghibli_hd: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/9.jpg',
-        pixar_3d: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/10.jpg',
-        anime_cinema: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/11.jpg',
-        graphic_novel: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/3.jpg',
-        hayao_v3: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/12.jpg',
-        portrait_v2: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/13.jpg',
-        shinkai_v2: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/14.jpg',
-        opencv_ink: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/15.jpg',
-        opencv_cel: 'https://tryjuice.ai/api/photos/dab938be-2d26-4551-911e-39d0edbb23c8/16.jpg'
+        ghibli_hd: '/static/celora_samples/sample_painted_anime.jpg',
+        pixar_3d: '/static/celora_samples/sample_stylized_3d.jpg',
+        anime_cinema: '/static/celora_samples/sample_painted_anime.jpg',
+        graphic_novel: '/static/celora_samples/sample_comic.jpg',
+        hayao_v3: '/static/celora_samples/sample_painted_anime.jpg',
+        portrait_v2: '/static/celora_samples/sample_painted_anime.jpg',
+        shinkai_v2: '/static/celora_samples/sample_cel.jpg',
+        opencv_ink: '/static/celora_samples/sample_comic.jpg',
+        opencv_cel: '/static/celora_samples/sample_cel.jpg'
       };
 
       const tabs = document.querySelectorAll('.tab-pill');
@@ -2455,6 +2515,7 @@
         }, 100);
 
         const formData = new FormData();
+        formData.append('async', '1');
         formData.append('filter', state.style);
         formData.append('denoise', document.getElementById('optDenoise').checked);
 
@@ -2484,17 +2545,57 @@
             if (m) m.classList.add('open');
             throw new Error('Sign in required to stylize media.');
           }
-          const res = await fetch(endpoint, { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok }, body: formData });
-          const data = await res.json();
-          if (res.status === 401) {
-            localStorage.removeItem('celora_token');
-            const m = document.getElementById('webAuthModal');
-            if (m) m.classList.add('open');
-            throw new Error(data.error || 'Session expired. Please sign in again.');
+          const progBoxEl = document.getElementById('webProgBox');
+          const progFillEl = document.getElementById('webProgFill');
+          const progPctEl = document.getElementById('webProgPct');
+          const progStageEl = document.getElementById('webProgStage');
+          const progTimeEl = document.getElementById('webProgTime');
+          let activeJobId = null;
+          let cancelled = false;
+          if (progBoxEl) {
+            progBoxEl.classList.add('show');
+            if (progFillEl) progFillEl.style.width = '12%';
+            if (progPctEl) progPctEl.textContent = '12%';
+            if (progStageEl) progStageEl.innerHTML = 'Uploading media... <button type="button" class="web-cancel-btn" id="webCancelJobBtn">Cancel</button>';
           }
-          if (!res.ok || !data.ok) {
-            throw new Error(data.error || 'Conversion failed.');
+          const wakeTimer = setTimeout(() => {
+            if (progStageEl && !activeJobId) progStageEl.textContent = 'Server is waking up on free hosting (15–30s)...';
+          }, 4000);
+          const res = await fetch(endpoint, { method: 'POST', body: formData, headers: { 'Authorization': 'Bearer ' + tok } });
+          clearTimeout(wakeTimer);
+          const startData = await res.json();
+          if (!res.ok || !startData.ok) throw new Error(startData.error || 'Server error');
+          let data = startData;
+          if (startData.job_id) {
+            activeJobId = startData.job_id;
+            const cBtn = document.getElementById('webCancelJobBtn');
+            if (cBtn) cBtn.onclick = () => {
+              cancelled = true;
+              fetch('/api/job/' + activeJobId + '/cancel', { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok } }).catch(() => {});
+            };
+            const deadline = Date.now() + 240000;
+            while (Date.now() < deadline) {
+              if (cancelled) throw new Error('Cancelled by user.');
+              await new Promise((r) => setTimeout(r, 850));
+              const pr = await fetch('/api/job/' + activeJobId, { headers: { 'Authorization': 'Bearer ' + tok } });
+              if (pr.status === 401) throw new Error('Session expired. Please sign in again.');
+              if (pr.status === 404 || pr.status >= 500) throw new Error('Server restarted during processing. Click Retry.');
+              const pj = await pr.json();
+              if (progTimeEl) progTimeEl.textContent = ((performance.now() - start) / 1000).toFixed(1) + 's';
+              const pct = pj.percent || 45;
+              if (progFillEl) progFillEl.style.width = pct + '%';
+              if (progPctEl) progPctEl.textContent = pct + '%';
+              if (progStageEl) progStageEl.innerHTML = (pj.stage || 'Processing...') + ' <button type="button" class="web-cancel-btn" id="webCancelJobBtn">Cancel</button>';
+              const cBtn2 = document.getElementById('webCancelJobBtn');
+              if (cBtn2) cBtn2.onclick = () => {
+                cancelled = true;
+                fetch('/api/job/' + activeJobId + '/cancel', { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok } }).catch(() => {});
+              };
+              if (pj.status === 'done') { data = pj.result || {}; break; }
+              if (pj.status === 'error') throw new Error(pj.error || 'Conversion failed.');
+            }
           }
+          if (progBoxEl) setTimeout(() => progBoxEl.classList.remove('show'), 450);
           if (data.output_url) {
             const sv = document.getElementById('stageVideo');
             const sg = document.getElementById('stageGif');
@@ -2589,27 +2690,7 @@
         }
       };
 
-      const sForm = document.getElementById('studioForm');
-      if (sForm && progBox) {
-        sForm.addEventListener('submit', () => {
-          progBox.classList.add('show');
-          const t0 = performance.now();
-          let p = 8;
-          setWebProg(8, 'Compressing & Uploading...', 1);
-          const tid = setInterval(() => {
-            const sec = (performance.now() - t0) / 1000;
-            progTime.textContent = sec.toFixed(1) + 's';
-            if (p < 32) { p += 8; setWebProg(p, 'Uploading encrypted media...', 1); }
-            else if (p < 58) { p += 7; setWebProg(p, 'CIELAB luminance denoise...', 2); }
-            else if (p < 92) { p += 6; setWebProg(p, 'AI Style Inference running...', 3); }
-            else {
-              setWebProg(100, 'Complete!', 4);
-              clearInterval(tid);
-              setTimeout(() => progBox.classList.remove('show'), 500);
-            }
-          }, 140);
-        });
-      }
+      // Real async job progress handled inside runProcessing()
 
       // 4. Website Auth + Mandatory Terms + Email OTP Modal
       const modal = document.getElementById('webAuthModal');
