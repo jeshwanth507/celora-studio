@@ -1,3 +1,9 @@
+import json
+import mimetypes
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
+from django.http import FileResponse, Http404
+from userapp.models import ConversionJob
+
 import hashlib
 import secrets
 import threading
@@ -53,31 +59,8 @@ def user_login(request):
 
 
 def user_register(request):
-    if request.user.is_authenticated:
-        return redirect("base")
-    if request.method == "POST":
-        try:
-            fullname = request.POST.get("fullname", "").strip()
-            email = request.POST.get("email", "").strip()
-            contact = request.POST.get("contact", "").strip()
-            city = request.POST.get("city", "").strip()
-            password = request.POST.get("password", "")
-            pic = request.FILES.get("pic")
-
-            user = MyUser.objects.create_user(email=email, password=password)
-            user.fullname = fullname
-            user.contact = contact
-            user.city = city
-            if pic:
-                user.image = pic
-            user.save()
-            Profile.objects.create(user=user, forget_token=str(uuid.uuid4()))
-            messages.success(request, "Account created! You can now sign in.")
-            return redirect("user_login")
-        except IntegrityError:
-            messages.warning(request, "An account with this email already exists.")
-            return redirect("user_register")
-    return render(request, "main/main-user-register.html")
+    messages.info(request, "Please create your Celora account with email verification.")
+    return redirect("home")
 
 
 def forget_password(request):
@@ -351,25 +334,51 @@ def gif_result(request, id, fil):
 
 
 # ===========================================================================
-# Secure Mobile + Web JSON APIs (Hashed Bearer Auth, Rate Limiting, Live Progress)
+# Hardened Celora APIs (Signed Private Media, DB Jobs, OTP Auth, Exact CORS)
 # ===========================================================================
 
-_LOGIN_ATTEMPTS = {}   # key -> (fail_count, lock_until_epoch)
-_JOBS = {}             # job_id -> {status, percent, stage, result, error, created_at}
-_JOBS_LOCK = threading.Lock()
+_LOGIN_ATTEMPTS = {}
+_FILE_SIGNER = TimestampSigner(salt="celora-private-media-v1")
 
 
-def _cors(response: JsonResponse) -> JsonResponse:
+def _cors(response):
     response["Access-Control-Allow-Origin"] = "*"
     response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App"
     return response
 
 
-def _abs_url(request, rel_url: str) -> str:
-    if rel_url.startswith("http://") or rel_url.startswith("https://"):
-        return rel_url
-    return request.build_absolute_uri(rel_url)
+def _signed_file_url(request, kind: str, rel_path: str, owner_id=None) -> str:
+    """Create a cryptographically signed, time-limited (24h) URL for private media/output."""
+    payload = json.dumps({"k": kind, "p": rel_path.replace("\\", "/"), "u": owner_id})
+    token = _FILE_SIGNER.sign(payload)
+    return request.build_absolute_uri(f"/api/file/{token}")
+
+
+@csrf_exempt
+def api_signed_file(request, signed_token: str):
+    """Serve private media/output ONLY via valid HMAC-signed, non-expired token."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    try:
+        raw = _FILE_SIGNER.unsign(signed_token, max_age=86400)  # 24 hours
+        info = json.loads(raw)
+    except (BadSignature, SignatureExpired, ValueError):
+        raise Http404("File link expired or invalid.")
+
+    kind = info.get("k")
+    rel_path = str(info.get("p", "")).lstrip("/")
+    base_dir = Path(settings.MEDIA_ROOT if kind == "media" else settings.OUTPUT_DIRS).resolve()
+    target = (base_dir / rel_path).resolve()
+
+    # Prevent path traversal outside MEDIA_ROOT / OUTPUT_DIRS
+    if not str(target).startswith(str(base_dir)) or not target.is_file():
+        raise Http404("File not found.")
+
+    ctype, _ = mimetypes.guess_type(str(target))
+    resp = FileResponse(open(target, "rb"), content_type=ctype or "application/octet-stream")
+    resp["Cache-Control"] = "private, max-age=3600"
+    return _cors(resp)
 
 
 def _hash_token(raw_token: str) -> str:
@@ -393,8 +402,7 @@ def _get_bearer_user(request):
     return tok.user if tok else None
 
 
-def _require_mobile_auth(request):
-    """Returns (user, error_response). Allows web session OR Bearer token."""
+def _require_auth(request):
     user = _get_bearer_user(request)
     if user is None:
         return None, _cors(
@@ -423,8 +431,7 @@ def _record_login_failure(key: str):
     if lock_until <= now and count >= 5:
         count = 0
     count += 1
-    new_lock = now + 900 if count >= 5 else 0.0
-    _LOGIN_ATTEMPTS[key] = (count, new_lock)
+    _LOGIN_ATTEMPTS[key] = (count, now + 900 if count >= 5 else 0.0)
 
 
 def _clear_login_failures(key: str):
@@ -439,7 +446,7 @@ def _validate_strong_password(pw: str):
     return None
 
 
-def _issue_token(user: MyUser, device_name: str = "Mobile Device") -> str:
+def _issue_token(user: MyUser, device_name: str = "Celora Device") -> str:
     raw = secrets.token_urlsafe(48)
     MobileAuthToken.objects.create(
         user=user,
@@ -450,10 +457,8 @@ def _issue_token(user: MyUser, device_name: str = "Mobile Device") -> str:
     return raw
 
 
-
-
-def _send_otp_email(to_email: str, code: str) -> bool:
-    """Send 6-digit OTP via Resend API, Brevo API, or Django SMTP/Console fallback."""
+def _send_otp_email(to_email: str, code: str) -> None:
+    """Send 6-digit OTP via Brevo API, Resend API, or SMTP; fail clearly in production if unset."""
     subject = "Your Celora Verification Code"
     html_body = (
         f"<div style='font-family:sans-serif;background:#05070a;color:#f3f6f4;padding:28px;border-radius:12px;'>"
@@ -463,20 +468,10 @@ def _send_otp_email(to_email: str, code: str) -> bool:
         f"<p style='font-size:12px;color:#687575;'>If you didn't request this code, you can safely ignore this email.</p>"
         f"</div>"
     )
-    resend_key = os.getenv("RESEND_API_KEY", "").strip()
-    if resend_key:
-        from_addr = os.getenv("EMAIL_FROM", "Celora Studio <onboarding@resend.dev>")
-        r = _http.post(
-            "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
-            json={"from": from_addr, "to": [to_email], "subject": subject, "html": html_body},
-            timeout=15,
-        )
-        return r.status_code in (200, 201)
 
     brevo_key = os.getenv("BREVO_API_KEY", "").strip()
     if brevo_key:
-        from_email = os.getenv("EMAIL_FROM", "noreply@celora.studio")
+        from_email = os.getenv("EMAIL_FROM", "").strip() or settings.EMAIL_HOST_USER or "noreply@celora.studio"
         r = _http.post(
             "https://api.brevo.com/v3/smtp/email",
             headers={"api-key": brevo_key, "Content-Type": "application/json"},
@@ -488,16 +483,43 @@ def _send_otp_email(to_email: str, code: str) -> bool:
             },
             timeout=15,
         )
-        return r.status_code in (200, 201, 202)
+        if r.status_code not in (200, 201, 202):
+            raise RuntimeError(f"Brevo email failed ({r.status_code}): {r.text[:160]}")
+        return
+
+    resend_key = os.getenv("RESEND_API_KEY", "").strip()
+    if resend_key:
+        from_addr = os.getenv("EMAIL_FROM", "Celora Studio <onboarding@resend.dev>")
+        r = _http.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+            json={"from": from_addr, "to": [to_email], "subject": subject, "html": html_body},
+            timeout=15,
+        )
+        if r.status_code not in (200, 201):
+            raise RuntimeError(f"Resend email failed ({r.status_code}): {r.text[:160]}")
+        return
+
+    if settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
+        send_mail(
+            subject,
+            f"Your Celora verification code is: {code} (valid for 10 minutes).",
+            settings.EMAIL_HOST_USER,
+            [to_email],
+            fail_silently=False,
+        )
+        return
+
+    if not settings.DEBUG:
+        raise RuntimeError("Email delivery is not configured on the server (set BREVO_API_KEY or RESEND_API_KEY).")
 
     send_mail(
         subject,
         f"Your Celora verification code is: {code} (valid for 10 minutes).",
-        settings.EMAIL_HOST_USER or "noreply@celora.local",
+        "noreply@celora.local",
         [to_email],
         fail_silently=False,
     )
-    return True
 
 
 @csrf_exempt
@@ -507,9 +529,8 @@ def api_auth_send_otp(request):
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
 
-    import json as _json
     try:
-        body = _json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
+        body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
     except Exception:
         body = request.POST
 
@@ -529,7 +550,7 @@ def api_auth_send_otp(request):
     try:
         _send_otp_email(email, code)
     except Exception as exc:
-        return _cors(JsonResponse({"ok": False, "error": f"Could not send OTP email: {exc}"}, status=500))
+        return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
 
     return _cors(JsonResponse({"ok": True, "message": "6-digit verification code sent to your email."}))
 
@@ -541,16 +562,15 @@ def api_auth_register(request):
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
 
-    import json as _json
     try:
-        body = _json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
+        body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
     except Exception:
         body = request.POST
 
     fullname = str(body.get("fullname", "")).strip()
     email = str(body.get("email", "")).strip().lower()
     password = str(body.get("password", ""))
-    device = str(body.get("device_name", "Mobile App")).strip()
+    device = str(body.get("device_name", "Celora App")).strip()
 
     if not email or "@" not in email:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
@@ -581,15 +601,7 @@ def api_auth_register(request):
         return _cors(JsonResponse({"ok": False, "error": "An account with this email already exists."}, status=409))
 
     token = _issue_token(user, device)
-    return _cors(
-        JsonResponse(
-            {
-                "ok": True,
-                "token": token,
-                "user": {"email": user.email, "fullname": user.fullname},
-            }
-        )
-    )
+    return _cors(JsonResponse({"ok": True, "token": token, "user": {"email": user.email, "fullname": user.fullname}}))
 
 
 @csrf_exempt
@@ -599,15 +611,14 @@ def api_auth_login(request):
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
 
-    import json as _json
     try:
-        body = _json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
+        body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
     except Exception:
         body = request.POST
 
     email = str(body.get("email", "")).strip().lower()
     password = str(body.get("password", ""))
-    device = str(body.get("device_name", "Mobile App")).strip()
+    device = str(body.get("device_name", "Celora App")).strip()
 
     rl_key = f"{_client_ip(request)}:{email}"
     allowed, err_msg = _check_rate_limit(rl_key)
@@ -621,32 +632,17 @@ def api_auth_login(request):
 
     _clear_login_failures(rl_key)
     token = _issue_token(user, device)
-    return _cors(
-        JsonResponse(
-            {
-                "ok": True,
-                "token": token,
-                "user": {"email": user.email, "fullname": user.fullname},
-            }
-        )
-    )
+    return _cors(JsonResponse({"ok": True, "token": token, "user": {"email": user.email, "fullname": user.fullname}}))
 
 
 @csrf_exempt
 def api_auth_me(request):
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
-    user, err = _require_mobile_auth(request)
+    user, err = _require_auth(request)
     if err:
         return err
-    return _cors(
-        JsonResponse(
-            {
-                "ok": True,
-                "user": {"email": user.email, "fullname": user.fullname},
-            }
-        )
-    )
+    return _cors(JsonResponse({"ok": True, "user": {"email": user.email, "fullname": user.fullname}}))
 
 
 @csrf_exempt
@@ -661,26 +657,33 @@ def api_auth_logout(request):
     return _cors(JsonResponse({"ok": True}))
 
 
-def _set_job(job_id: str, **kwargs):
-    with _JOBS_LOCK:
-        cur = _JOBS.get(job_id, {"status": "running", "percent": 0, "stage": "Starting...", "created_at": time.time()})
-        cur.update(kwargs)
-        _JOBS[job_id] = cur
-        # Cleanup old jobs (> 20 min)
-        cutoff = time.time() - 1200
-        for k in [k for k, v in _JOBS.items() if v.get("created_at", 0) < cutoff]:
-            _JOBS.pop(k, None)
+def _update_job(job_id: str, **kwargs):
+    result_obj = kwargs.pop("result", None)
+    if result_obj is not None:
+        kwargs["result_json"] = json.dumps(result_obj)
+    ConversionJob.objects.filter(job_id=job_id).update(**kwargs)
 
 
 @csrf_exempt
 def api_job_status(request, job_id):
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
-    with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
+    job = ConversionJob.objects.filter(job_id=job_id).first()
     if not job:
         return _cors(JsonResponse({"ok": False, "error": "Job not found."}, status=404))
-    return _cors(JsonResponse({"ok": True, **job}))
+    user = _get_bearer_user(request)
+    if job.owner_id and user and job.owner_id != user.id:
+        return _cors(JsonResponse({"ok": False, "error": "Access denied."}, status=403))
+
+    payload = {
+        "ok": True,
+        "status": job.status,
+        "percent": job.percent,
+        "stage": job.stage,
+        "error": job.error or None,
+        "result": json.loads(job.result_json) if job.result_json else None,
+    }
+    return _cors(JsonResponse(payload))
 
 
 @csrf_exempt
@@ -709,11 +712,9 @@ def api_image_convert(request):
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
 
-    # Require auth when called from mobile (Authorization header present or strict mode)
-    if request.headers.get("X-Mobile-App") == "1":
-        _, err = _require_mobile_auth(request)
-        if err:
-            return err
+    user, err = _require_auth(request)
+    if err:
+        return err
 
     styles = get_available_styles(include_cloud=True)
     fil = request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic")
@@ -721,32 +722,32 @@ def api_image_convert(request):
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     upscale = _is_truthy(request.POST.get("upscale", "0"))
     use_async = _is_truthy(request.POST.get("async", "0"))
-    hf_override = (request.headers.get("X-HF-Token, X-Mobile-App") or request.POST.get("hf_token") or "").strip() or None
+    hf_override = (request.headers.get("X-HF-Token") or request.POST.get("hf_token") or "").strip() or None
 
     image_id = request.POST.get("image_id", "").strip()
     uploaded = request.FILES.get("image")
 
     if uploaded:
-        record = Image_c.objects.create(image=uploaded)
+        record = Image_c.objects.create(owner=user, image=uploaded)
     elif image_id.isdigit():
-        record = get_object_or_404(Image_c, pk=int(image_id))
+        record = get_object_or_404(Image_c, pk=int(image_id), owner=user)
     else:
         return _cors(JsonResponse({"ok": False, "error": "Please upload an image first."}, status=400))
 
     input_path = Path(settings.MEDIA_ROOT) / str(record.image)
     out_rel = f"image/{Path(str(record.image)).stem}_{fil}.png"
     output_path = Path(settings.OUTPUT_DIRS) / out_rel
-    orig_abs = _abs_url(request, f"{settings.MEDIA_URL}{record.image}")
-    out_base = _abs_url(request, f"{settings.OUTPUT_URL}{out_rel}")
+    orig_signed = _signed_file_url(request, "media", str(record.image), owner_id=user.id)
+    out_signed = _signed_file_url(request, "output", out_rel, owner_id=user.id)
     fname = f"{Path(str(record.image)).stem}_{fil}.png"
 
     def _run(job_id=None):
         if job_id:
-            _set_job(job_id, status="running", percent=32, stage="CIELAB Denoising & Pre-processing..." if denoise else "Preparing artwork...")
+            _update_job(job_id, percent=32, stage="CIELAB Denoising & Pre-processing..." if denoise else "Preparing artwork...")
         if job_id and str(fil).startswith("cloud_"):
-            _set_job(job_id, percent=52, stage="Running FLUX.1-Kontext-Dev on Cloud ZeroGPU...")
+            _update_job(job_id, percent=52, stage="Running FLUX.1-Kontext-Dev on Cloud ZeroGPU...")
         elif job_id:
-            _set_job(job_id, percent=55, stage="Running local ONNX / OpenCV engine...")
+            _update_job(job_id, percent=55, stage="Running local ONNX / OpenCV engine...")
 
         stats = cartoonize_image(
             input_path=input_path,
@@ -757,30 +758,29 @@ def api_image_convert(request):
             upscale=upscale,
             hf_token_override=hf_override,
         )
-        ts = int(time.time() * 1000)
         payload = {
             "ok": True,
             "id": record.id,
-            "original_url": orig_abs,
-            "output_url": f"{out_base}?t={ts}",
-            "download_url": out_base,
+            "original_url": orig_signed,
+            "output_url": out_signed,
+            "download_url": out_signed,
             "filename": fname,
             "style_used": fil,
             "stats": stats,
         }
         if job_id:
-            _set_job(job_id, status="done", percent=100, stage="Complete!", result=payload)
+            _update_job(job_id, status="done", percent=100, stage="Complete!", result=payload)
         return payload
 
     if use_async:
-        job_id = uuid.uuid4().hex[:12]
-        _set_job(job_id, status="running", percent=20, stage="Upload received...")
+        job_id = uuid.uuid4().hex[:16]
+        ConversionJob.objects.create(job_id=job_id, owner=user, status="running", percent=20, stage="Upload received...")
 
         def _worker():
             try:
                 _run(job_id)
             except Exception as exc:
-                _set_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
+                _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
         threading.Thread(target=_worker, daemon=True).start()
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
@@ -797,10 +797,10 @@ def api_video_convert(request):
         return _cors(JsonResponse({"ok": True}))
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
-    if request.headers.get("X-Mobile-App") == "1":
-        _, err = _require_mobile_auth(request)
-        if err:
-            return err
+
+    user, err = _require_auth(request)
+    if err:
+        return err
 
     styles = get_available_styles(include_cloud=False)
     uploaded = request.FILES.get("video")
@@ -813,7 +813,7 @@ def api_video_convert(request):
     export_gif = _is_truthy(request.POST.get("export_gif", "0"))
     use_async = _is_truthy(request.POST.get("async", "0"))
 
-    record = Video_c.objects.create(video=uploaded)
+    record = Video_c.objects.create(owner=user, video=uploaded)
     input_path = Path(settings.MEDIA_ROOT) / str(record.video)
     stem = Path(str(record.video)).stem
     out_rel = f"video/{stem}_{fil}.mp4"
@@ -821,12 +821,12 @@ def api_video_convert(request):
     gif_rel = f"gif/{stem}_{fil}.gif" if export_gif else None
     gif_path = Path(settings.OUTPUT_DIRS) / gif_rel if gif_rel else None
 
-    out_base = _abs_url(request, f"{settings.OUTPUT_URL}{out_rel}")
-    gif_base = _abs_url(request, f"{settings.OUTPUT_URL}{gif_rel}") if gif_rel else None
+    out_signed = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+    gif_signed = _signed_file_url(request, "output", gif_rel, owner_id=user.id) if gif_rel else None
 
     def _run(job_id=None):
         if job_id:
-            _set_job(job_id, status="running", percent=35, stage="Stylizing video frames (ONNX / OpenCV)...")
+            _update_job(job_id, percent=35, stage="Stylizing video frames (ONNX / OpenCV)...")
         stats = cartoonize_video(
             input_path=input_path,
             output_path=output_path,
@@ -836,31 +836,30 @@ def api_video_convert(request):
             also_gif_path=gif_path,
         )
         if job_id:
-            _set_job(job_id, percent=92, stage="Finalizing FFmpeg audio mux...")
-        ts = int(time.time() * 1000)
+            _update_job(job_id, percent=92, stage="Finalizing FFmpeg audio mux...")
         payload = {
             "ok": True,
             "id": record.video_id,
-            "output_url": f"{out_base}?t={ts}",
-            "download_url": out_base,
+            "output_url": out_signed,
+            "download_url": out_signed,
             "filename": f"{stem}_{fil}.mp4",
-            "gif_url": f"{gif_base}?t={ts}" if gif_base and gif_path and gif_path.exists() else None,
+            "gif_url": gif_signed if gif_signed and gif_path and gif_path.exists() else None,
             "style_used": fil,
             "stats": stats,
         }
         if job_id:
-            _set_job(job_id, status="done", percent=100, stage="Video complete!", result=payload)
+            _update_job(job_id, status="done", percent=100, stage="Video complete!", result=payload)
         return payload
 
     if use_async:
-        job_id = uuid.uuid4().hex[:12]
-        _set_job(job_id, status="running", percent=22, stage="Video uploaded...")
+        job_id = uuid.uuid4().hex[:16]
+        ConversionJob.objects.create(job_id=job_id, owner=user, status="running", percent=22, stage="Video uploaded...")
 
         def _worker():
             try:
                 _run(job_id)
             except Exception as exc:
-                _set_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
+                _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
         threading.Thread(target=_worker, daemon=True).start()
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
@@ -877,10 +876,10 @@ def api_gif_convert(request):
         return _cors(JsonResponse({"ok": True}))
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
-    if request.headers.get("X-Mobile-App") == "1":
-        _, err = _require_mobile_auth(request)
-        if err:
-            return err
+
+    user, err = _require_auth(request)
+    if err:
+        return err
 
     styles = get_available_styles(include_cloud=False)
     uploaded = request.FILES.get("media_file")
@@ -899,16 +898,16 @@ def api_gif_convert(request):
     except ValueError:
         max_width = 480
 
-    record = Gif_c.objects.create(source_file=uploaded)
+    record = Gif_c.objects.create(owner=user, source_file=uploaded)
     input_path = Path(settings.MEDIA_ROOT) / str(record.source_file)
     stem = Path(str(record.source_file)).stem
     out_rel = f"gif/{stem}_{fil}.gif"
     output_path = Path(settings.OUTPUT_DIRS) / out_rel
-    out_base = _abs_url(request, f"{settings.OUTPUT_URL}{out_rel}")
+    out_signed = _signed_file_url(request, "output", out_rel, owner_id=user.id)
 
     def _run(job_id=None):
         if job_id:
-            _set_job(job_id, status="running", percent=45, stage="Stylizing frames & encoding GIF loop...")
+            _update_job(job_id, percent=45, stage="Stylizing frames & encoding GIF loop...")
         stats = cartoonize_gif_or_video_to_gif(
             input_path=input_path,
             output_gif_path=output_path,
@@ -917,29 +916,28 @@ def api_gif_convert(request):
             target_fps=target_fps,
             max_width=max_width,
         )
-        ts = int(time.time() * 1000)
         payload = {
             "ok": True,
             "id": record.gif_id,
-            "output_url": f"{out_base}?t={ts}",
-            "download_url": out_base,
+            "output_url": out_signed,
+            "download_url": out_signed,
             "filename": f"{stem}_{fil}.gif",
             "style_used": fil,
             "stats": stats,
         }
         if job_id:
-            _set_job(job_id, status="done", percent=100, stage="GIF complete!", result=payload)
+            _update_job(job_id, status="done", percent=100, stage="GIF complete!", result=payload)
         return payload
 
     if use_async:
-        job_id = uuid.uuid4().hex[:12]
-        _set_job(job_id, status="running", percent=22, stage="Clip uploaded...")
+        job_id = uuid.uuid4().hex[:16]
+        ConversionJob.objects.create(job_id=job_id, owner=user, status="running", percent=22, stage="Clip uploaded...")
 
         def _worker():
             try:
                 _run(job_id)
             except Exception as exc:
-                _set_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
+                _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
         threading.Thread(target=_worker, daemon=True).start()
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))

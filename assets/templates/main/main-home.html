@@ -2135,7 +2135,7 @@
             <h2 class="dl-title">Take Celora Everywhere.</h2>
             <p class="dl-sub">Install the native darkroom Android APK on phones and tablets, or add Celora full-screen to your iPhone &amp; iPad home screen. Same account syncs automatically via Supabase.</p>
             <div class="dl-actions">
-              <a href="https://github.com/jeshwanth507/celora-studio/releases/latest/download/Celora.apk" class="btn btn-vermilion" id="apkDownloadBtn">
+              <a href="https://github.com/YOUR_USERNAME/celora-studio/releases/latest/download/Celora.apk" class="btn btn-vermilion" id="apkDownloadBtn">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Download Android APK
               </a>
@@ -2213,7 +2213,7 @@
           <span>CELORA STUDIO</span>
         </a>
         <p class="footer-stack">Django · FLUX.1-Kontext-Dev · ONNX Runtime · OpenCV · FFmpeg</p>
-        <p class="footer-copy">© 2025 Celora Studio. All rights reserved.</p>
+        <p class="footer-copy">© 2026 Celora Studio. All rights reserved.</p>
       </div>
 
       <div class="footer-cols">
@@ -2473,7 +2473,13 @@
         }
 
         try {
-          const res = await fetch(endpoint, { method: 'POST', body: formData });
+          const tok = localStorage.getItem('celora_token') || '';
+          if (!tok) {
+            const m = document.getElementById('webAuthModal');
+            if (m) m.classList.add('open');
+            throw new Error('Please sign in first to stylize media.');
+          }
+          const res = await fetch(endpoint, { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok }, body: formData });
           if (!res.ok) throw new Error('Offline preview');
           const data = await res.json();
           if (data.ok && data.output_url) {

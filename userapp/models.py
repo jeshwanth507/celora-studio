@@ -58,6 +58,9 @@ class Profile(models.Model):
 
 
 class Image_c(models.Model):
+    owner = models.ForeignKey(
+        MyUser, on_delete=models.CASCADE, null=True, blank=True, related_name="uploaded_images"
+    )
     image = models.ImageField(upload_to="image")
 
     class Meta:
@@ -66,6 +69,9 @@ class Image_c(models.Model):
 
 class Video_c(models.Model):
     video_id = models.AutoField(primary_key=True)
+    owner = models.ForeignKey(
+        MyUser, on_delete=models.CASCADE, null=True, blank=True, related_name="uploaded_videos"
+    )
     video = models.FileField(upload_to="Video")
 
     class Meta:
@@ -74,6 +80,9 @@ class Video_c(models.Model):
 
 class Gif_c(models.Model):
     gif_id = models.AutoField(primary_key=True)
+    owner = models.ForeignKey(
+        MyUser, on_delete=models.CASCADE, null=True, blank=True, related_name="uploaded_gifs"
+    )
     source_file = models.FileField(upload_to="gif")
 
     class Meta:
@@ -102,3 +111,20 @@ class EmailOTP(models.Model):
 
     class Meta:
         db_table = "email_otps"
+
+
+class ConversionJob(models.Model):
+    """Persistent DB-backed conversion job state (survives worker restarts & multi-worker scaling)."""
+    job_id = models.CharField(max_length=32, primary_key=True)
+    owner = models.ForeignKey(
+        MyUser, on_delete=models.CASCADE, null=True, blank=True, related_name="conversion_jobs"
+    )
+    status = models.CharField(max_length=16, default="running")
+    percent = models.PositiveSmallIntegerField(default=0)
+    stage = models.CharField(max_length=180, default="Starting...")
+    result_json = models.TextField(blank=True, default="")
+    error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "conversion_jobs"
