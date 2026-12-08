@@ -174,7 +174,7 @@ def image_convert(request):
         denoise = "1" if _is_truthy(request.POST.get("denoise")) else "0"
         upscale = "1" if _is_truthy(request.POST.get("upscale")) else "0"
 
-        record = Image_c.objects.create(image=uploaded)
+        record = Image_c.objects.create(owner=request.user, image=uploaded)
         return redirect(
             f"/image-result/{record.id}/{fil}/{auto}?denoise={denoise}&upscale={upscale}"
         )
@@ -183,7 +183,7 @@ def image_convert(request):
 
 @login_required(login_url="user_login")
 def image_result(request, id, fil, auto):
-    img = get_object_or_404(Image_c, pk=id)
+    img = get_object_or_404(Image_c, pk=id, owner=request.user)
     auto_brightness = _is_truthy(auto)
     denoise = _is_truthy(request.GET.get("denoise", "0"))
     upscale = _is_truthy(request.GET.get("upscale", "0"))
@@ -207,7 +207,8 @@ def image_result(request, id, fil, auto):
 
     context = {
         "img": img,
-        "image_r": f"{settings.OUTPUT_URL}{out_rel}",
+        "image_r": _signed_file_url(request, "output", out_rel, owner_id=request.user.id),
+        "original_url": _signed_file_url(request, "media", str(img.image), owner_id=request.user.id),
         "style_used": fil,
         "styles": get_available_styles(include_cloud=True),
         "auto_brightness": auto_brightness,
@@ -232,7 +233,7 @@ def video_convert(request):
         audio = "1" if _is_truthy(request.POST.get("preserve_audio", "1")) else "0"
         make_gif = "1" if _is_truthy(request.POST.get("export_gif", "0")) else "0"
 
-        record = Video_c.objects.create(video=uploaded)
+        record = Video_c.objects.create(owner=request.user, video=uploaded)
         return redirect(
             f"/video-result/{record.video_id}/{fil}?denoise={denoise}&audio={audio}&gif={make_gif}"
         )
@@ -241,7 +242,7 @@ def video_convert(request):
 
 @login_required(login_url="user_login")
 def video_result(request, id, fil):
-    vid = get_object_or_404(Video_c, video_id=id)
+    vid = get_object_or_404(Video_c, video_id=id, owner=request.user)
     denoise = _is_truthy(request.GET.get("denoise", "0"))
     preserve_audio = _is_truthy(request.GET.get("audio", "1"))
     export_gif = _is_truthy(request.GET.get("gif", "0"))
@@ -269,8 +270,8 @@ def video_result(request, id, fil):
 
     context = {
         "vid": vid,
-        "converted": f"{settings.OUTPUT_URL}{out_rel}",
-        "gif_url": f"{settings.OUTPUT_URL}{gif_rel}" if gif_rel and gif_path.exists() else None,
+        "converted": _signed_file_url(request, "output", out_rel, owner_id=request.user.id),
+        "gif_url": _signed_file_url(request, "output", gif_rel, owner_id=request.user.id) if gif_rel and gif_path.exists() else None,
         "style_used": fil,
         "denoise": denoise,
         "stats": stats,
@@ -292,7 +293,7 @@ def gif_convert(request):
         fps = request.POST.get("fps", "10")
         width = request.POST.get("max_width", "480")
 
-        record = Gif_c.objects.create(source_file=uploaded)
+        record = Gif_c.objects.create(owner=request.user, source_file=uploaded)
         return redirect(
             f"/gif-result/{record.gif_id}/{fil}?denoise={denoise}&fps={fps}&w={width}"
         )
@@ -301,7 +302,7 @@ def gif_convert(request):
 
 @login_required(login_url="user_login")
 def gif_result(request, id, fil):
-    rec = get_object_or_404(Gif_c, gif_id=id)
+    rec = get_object_or_404(Gif_c, gif_id=id, owner=request.user)
     denoise = _is_truthy(request.GET.get("denoise", "0"))
     target_fps = max(4, min(20, int(request.GET.get("fps", "10"))))
     max_width = max(240, min(720, int(request.GET.get("w", "480"))))
@@ -325,7 +326,7 @@ def gif_result(request, id, fil):
 
     context = {
         "rec": rec,
-        "gif_url": f"{settings.OUTPUT_URL}{out_rel}",
+        "gif_url": _signed_file_url(request, "output", out_rel, owner_id=request.user.id),
         "style_used": fil,
         "denoise": denoise,
         "stats": stats,

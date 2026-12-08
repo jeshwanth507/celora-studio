@@ -1636,7 +1636,7 @@
         <div class="workspace-head">
           <div>
             <h2 class="workspace-title">All-in-One Studio Workspace <span class="jp-micro">工房</span></h2>
-            <p class="workspace-sub">Upload. Select. Export. No watermarks. No login wall.</p>
+            <p class="workspace-sub">Upload. Select. Export. Sign in to unlock Cloud HD &amp; private media.</p>
           </div>
           <div class="engine-status">
             <span class="status-dot" aria-hidden="true"></span>
@@ -2472,33 +2472,39 @@
           formData.append('max_width', document.getElementById('gifWidth').value);
         }
 
+        let failedMsg = null;
         try {
           const tok = localStorage.getItem('celora_token') || '';
           if (!tok) {
             const m = document.getElementById('webAuthModal');
             if (m) m.classList.add('open');
-            throw new Error('Please sign in first to stylize media.');
+            throw new Error('Sign in required to stylize media.');
           }
           const res = await fetch(endpoint, { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok }, body: formData });
-          if (!res.ok) throw new Error('Offline preview');
           const data = await res.json();
-          if (data.ok && data.output_url) {
+          if (res.status === 401) {
+            localStorage.removeItem('celora_token');
+            const m = document.getElementById('webAuthModal');
+            if (m) m.classList.add('open');
+            throw new Error(data.error || 'Session expired. Please sign in again.');
+          }
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || 'Conversion failed.');
+          }
+          if (data.output_url) {
             state.imageId = data.id || state.imageId;
+            if (data.original_url) document.getElementById('stageOrigImg').src = data.original_url;
             stageOutImg.src = data.output_url;
             downloadBtn.href = data.download_url || data.output_url;
           }
-        } catch (_) {
-          // Graceful client-side studio preview when Django backend is not running
-          await new Promise((r) => setTimeout(r, 900));
-          const previewUrl = styleOutputs[state.style] || styleOutputs.graphic_novel;
-          stageOutImg.src = previewUrl;
-          downloadBtn.href = previewUrl;
+        } catch (err) {
+          failedMsg = err.message || 'Conversion failed.';
         } finally {
           clearInterval(timerId);
           const total = ((performance.now() - start) / 1000).toFixed(2) + 's';
           stageSpinner.classList.remove('spinning');
           elapsedTimer.textContent = total;
-          statusText.textContent = `Completed · ${state.styleLabel}`;
+          statusText.textContent = failedMsg ? failedMsg : `Completed · ${state.styleLabel}`;
           stageStyleBadge.textContent = `Stylized · ${state.styleLabel}`;
           telEngine.textContent = state.engine === 'cloud' ? 'FLUX.1-KONTEXT' : 'ONNX RUNTIME';
           telTime.textContent = total;
