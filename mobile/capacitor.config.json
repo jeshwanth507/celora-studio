@@ -1,0 +1,13 @@
+{
+  "appId": "com.celora.studio",
+  "appName": "Celora",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#05070a"
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}

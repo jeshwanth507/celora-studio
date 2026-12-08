@@ -1,0 +1,17 @@
+{
+  "name": "celora-mobile",
+  "version": "1.0.0",
+  "description": "Celora \u2014 AI Photo, Video & GIF Darkroom Mobile & Tablet App",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
