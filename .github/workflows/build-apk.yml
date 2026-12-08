@@ -55,8 +55,7 @@ jobs:
             sed -i 's/<application/<application android:usesCleartextTraffic="false"/' "$MANIFEST"
           fi
           if ! grep -q "WRITE_EXTERNAL_STORAGE" "$MANIFEST"; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <application|' "$MANIFEST"
+            sed -i 's|<application|<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           fi
           echo "RELEASE_TAG=v${VER_NAME}" >> $GITHUB_ENV
 
