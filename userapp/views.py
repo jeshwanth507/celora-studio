@@ -362,7 +362,7 @@ _JOBS_LOCK = threading.Lock()
 def _cors(response: JsonResponse) -> JsonResponse:
     response["Access-Control-Allow-Origin"] = "*"
     response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-    response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token"
+    response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App"
     return response
 
 
@@ -721,7 +721,7 @@ def api_image_convert(request):
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     upscale = _is_truthy(request.POST.get("upscale", "0"))
     use_async = _is_truthy(request.POST.get("async", "0"))
-    hf_override = (request.headers.get("X-HF-Token") or request.POST.get("hf_token") or "").strip() or None
+    hf_override = (request.headers.get("X-HF-Token, X-Mobile-App") or request.POST.get("hf_token") or "").strip() or None
 
     image_id = request.POST.get("image_id", "").strip()
     uploaded = request.FILES.get("image")
