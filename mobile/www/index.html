@@ -645,7 +645,35 @@
     .fs-viewer.open { display: flex; }
     .fs-viewer img { max-width: 100%; max-height: 90vh; object-fit: contain; border-radius: 10px; }
     .fs-close { position: fixed; top: calc(16px + env(safe-area-inset-top)); right: 16px; width: 40px; height: 40px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); background: rgba(20,25,34,0.85); color: #fff; font-size: 22px; }
+  
+    /* v1.3 Premium Typography, Welcome Greeting & Clear Media Button */
+    :root {
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-display: 'Instrument Serif', Georgia, serif;
+    }
+    body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+    .greet-banner {
+      position: fixed; top: calc(58px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(-10px);
+      z-index: 60; padding: 8px 16px; border-radius: 999px;
+      background: rgba(14, 20, 30, 0.92); backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 90, 60, 0.4); color: #f4f7fb;
+      font-size: 13px; font-weight: 500; white-space: nowrap;
+      opacity: 0; pointer-events: none; transition: opacity 0.28s ease, transform 0.28s ease;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+    }
+    .greet-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .clear-file-btn {
+      display: none; align-items: center; justify-content: center;
+      padding: 0 14px; height: 48px; border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
+      color: #f4f7fb; font-size: 18px; cursor: pointer;
+    }
+    .clear-file-btn.show { display: inline-flex; }
+
   </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -902,6 +930,7 @@
           <input type="file" id="fileInput" accept="image/*">
           <span>Pick</span>
         </label>
+        <button type="button" class="clear-file-btn" id="clearAppFileBtn" title="Remove file" aria-label="Remove file">&times;</button>
         <button type="button" class="go-btn" id="goBtn">
           <span id="goLabel">Stylize Photo</span>
         </button>
@@ -916,6 +945,7 @@
     </section>
 
     <!-- Bottom Sheet: Enhancements -->
+    <div class="greet-banner" id="greetBanner"></div>
     <div class="save-toast" id="saveToast">Saved to Celora/Images ✓</div>
 
     <div class="flow-sheet-bg" id="optionsSheet">
@@ -1310,6 +1340,10 @@
         const grid = $('galleryGrid');
         grid.innerHTML = '';
         $('galleryCount').textContent = state.creations.length + ' ITEMS';
+        if (!state.creations.length) {
+          grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:42px 16px;color:#b0bcc9;font-size:14px;line-height:1.5;">No creations yet.<br>Stylize a photo, video, or GIF and it will appear here.</div>';
+          return;
+        }
         state.creations.forEach((item) => {
           const card = document.createElement('div');
           card.className = 'gal-item';
@@ -1511,7 +1545,19 @@
             }
           }
         } catch (err) {
-          showSaveToast(err.message);
+          const toast = $('saveToast');
+          toast.innerHTML = '';
+          const msgSpan = document.createElement('span');
+          msgSpan.textContent = err.message || 'Conversion failed.';
+          const rBtn = document.createElement('button');
+          rBtn.type = 'button';
+          rBtn.className = 'retry-pill';
+          rBtn.textContent = 'Retry';
+          rBtn.onclick = () => { toast.classList.remove('show'); $('goBtn').click(); };
+          toast.appendChild(msgSpan);
+          toast.appendChild(rBtn);
+          toast.classList.add('show');
+          setTimeout(() => toast.classList.remove('show'), 6000);
         } finally {
           clearInterval(tid);
           veil.classList.remove('show');
@@ -1628,11 +1674,11 @@
             const thumbMap = {
               cloud_ghibli: 'samples/sample_painted_anime.jpg',
               cloud_pixar: 'samples/sample_stylized_3d.jpg',
-              cloud_anime_hd: 'samples/sample_painted_anime.jpg',
+              cloud_anime_hd: 'samples/sample_anime_cinema.jpg',
               cloud_comic: 'samples/sample_comic.jpg',
               AnimeGANv3_Hayao_36: 'samples/sample_painted_anime.jpg',
-              face_paint_512_v2_0: 'samples/sample_painted_anime.jpg',
-              Shinkai_53: 'samples/sample_cel.jpg',
+              face_paint_512_v2_0: 'samples/sample_anime_cinema.jpg',
+              Shinkai_53: 'samples/sample_shinkai.jpg',
               opencv_comic: 'samples/sample_comic.jpg',
               opencv_cel: 'samples/sample_cel.jpg',
             };
@@ -1647,6 +1693,55 @@
         } catch (_) {}
       }
       syncStylesFromServer();
+
+      // v1.3 Time-of-day Welcome Greeting on App Open
+      function showWelcomeGreeting() {
+        const gb = $('greetBanner');
+        if (!gb) return;
+        let name = '';
+        try {
+          const u = JSON.parse(localStorage.getItem('cs_user') || '{}');
+          name = (u.fullname || u.email || '').split(/[\s@]/)[0];
+        } catch (_) {}
+        const h = new Date().getHours();
+        const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+        const isFirst = !localStorage.getItem('cs_welcomed');
+        gb.textContent = isFirst
+          ? (name ? `Welcome to Celora, ${name} — pick media to create` : 'Welcome to Celora Studio')
+          : (name ? `${part}, ${name}` : `${part} — welcome back`);
+        localStorage.setItem('cs_welcomed', '1');
+        gb.classList.add('show');
+        setTimeout(() => gb.classList.remove('show'), isFirst ? 3600 : 2400);
+      }
+      if (localStorage.getItem('cs_auth_token')) {
+        setTimeout(showWelcomeGreeting, 450);
+      }
+
+      // v1.3 Clear / Remove uploaded file in Mobile App without reloading
+      if ($('fileInput') && $('clearAppFileBtn')) {
+        $('fileInput').addEventListener('change', () => {
+          if ($('fileInput').files && $('fileInput').files.length) {
+            $('clearAppFileBtn').classList.add('show');
+          }
+        });
+        $('clearAppFileBtn').addEventListener('click', () => {
+          state.userFile = null;
+          state.lastDownloadUrl = '';
+          state.lastFilename = '';
+          $('fileInput').value = '';
+          $('clearAppFileBtn').classList.remove('show');
+          $('origImg').src = 'samples/sample_orig.jpg';
+          $('afterImg').src = (state.selected && state.selected.preview) || 'samples/sample_painted_anime.jpg';
+          $('vidPlayer').pause();
+          $('vidPlayer').removeAttribute('src');
+          $('vidPlayer').style.display = 'none';
+          $('gifPlayer').removeAttribute('src');
+          $('gifPlayer').style.display = 'none';
+          if (state.tab !== 'image') $('altEmpty').style.display = 'flex';
+          showSaveToast('Media cleared');
+        });
+      }
+
 
       // 5-tap version unlock for Developer Custom Server URL
       let verTaps = 0;
@@ -1723,7 +1818,7 @@
       $('saveSettingsBtn').addEventListener('click', () => {
         const rawUrl = $('serverInput').value.trim().replace(/\/+$/, '');
         if (rawUrl && !rawUrl.startsWith('https://')) {
-          alert('Server URL must start with https:// to keep your login token and photos encrypted.');
+          showSaveToast('Server URL must start with https:// to keep your data encrypted.');
           return;
         }
         state.serverUrl = rawUrl;

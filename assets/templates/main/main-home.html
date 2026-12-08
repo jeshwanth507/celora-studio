@@ -1608,7 +1608,70 @@
       background: rgba(255,90,60,0.16); color: #fff; font-size: 12px; cursor: pointer;
     }
 
+  
+    /* v1.3 Premium Luxury Darkroom UI + Mode-Isolated Enhancements */
+    [hidden] { display: none !important; }
+    :root {
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --ink-label: #c2cedb;
+      --ink-muted: #9eb0c4;
+    }
+    body {
+      font-family: var(--font-sans);
+      background-image: radial-gradient(ellipse 80% 45% at 50% -10%, rgba(255, 90, 60, 0.10), transparent 65%);
+      -webkit-font-smoothing: antialiased;
+    }
+    .hero-title {
+      font-family: var(--font-display);
+      font-weight: 400;
+      letter-spacing: -0.015em;
+    }
+    .rail-panel {
+      background: linear-gradient(180deg, rgba(16, 22, 33, 0.88), rgba(11, 15, 23, 0.94));
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+    .style-option {
+      align-items: flex-start;
+      padding: 12px 13px;
+      border-radius: 13px;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+    .style-option:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.22); }
+    .style-option.selected {
+      background: rgba(255, 90, 60, 0.08);
+      border-color: rgba(255, 90, 60, 0.65);
+      box-shadow: 0 0 0 1px rgba(255, 90, 60, 0.25) inset;
+    }
+    .style-opt-info { display: flex; flex-direction: column; gap: 3px; text-align: left; min-width: 0; }
+    .style-opt-name { display: block; font-weight: 600; font-size: 13.5px; line-height: 1.25; color: #f4f7fb; }
+    .style-opt-engine { display: block; font-size: 11px; line-height: 1.3; color: #9eb0c4; }
+    .upload-wrap { position: relative; display: flex; align-items: center; gap: 8px; }
+    .upload-wrap .upload-well { flex: 1; }
+    .upload-clear-btn {
+      position: absolute; top: 10px; right: 10px; z-index: 4;
+      width: 28px; height: 28px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.18); background: rgba(15, 20, 30, 0.9);
+      color: #f4f7fb; font-size: 16px; line-height: 1; cursor: pointer;
+      display: none; align-items: center; justify-content: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .upload-clear-btn:hover { background: rgba(255, 90, 60, 0.28); border-color: rgba(255, 90, 60, 0.7); }
+    .upload-clear-btn.visible { display: inline-flex; }
+    .welcome-pill {
+      display: none; align-items: center; gap: 8px;
+      padding: 6px 13px; border-radius: 999px;
+      background: rgba(255, 90, 60, 0.10); border: 1px solid rgba(255, 90, 60, 0.28);
+      color: #f4f7fb; font-size: 12.5px; font-weight: 500;
+    }
+    .welcome-pill.visible { display: inline-flex; }
+
   </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
   <div class="scroll-progress" id="scrollProgress"></div>
@@ -1634,7 +1697,8 @@
       </nav>
 
       <div class="nav-right">
-        <button type="button" class="nav-user-pill" id="myCreationsBtn" style="background:rgba(255,255,255,0.06);">My Creations</button>
+        <span class="welcome-pill" id="webGreetingPill"></span>
+        <button type="button" class="nav-user-pill" id="myCreationsBtn" style="display:none;background:rgba(255,255,255,0.06);">My Creations</button>
         <button type="button" class="nav-user-pill" id="webAuthTrigger">Sign In</button>
         <button type="button" class="nav-burger" id="navBurger" aria-label="Menu">&#9776;</button>
       </div>
@@ -1645,7 +1709,7 @@
     <a href="#styles">Styles</a>
     <a href="#pipeline">Pipeline</a>
     <a href="#download-app">Get App</a>
-    <button type="button" id="mobileCreationsBtn">My Creations</button>
+    <button type="button" id="mobileCreationsBtn" style="display:none;">My Creations</button>
   </div>
   <div class="creations-modal-bg" id="creationsModal">
     <div class="creations-card">
@@ -1669,7 +1733,6 @@
         <div>
           <div class="eyebrow hero-fade">
             <span>HYBRID CLOUD HD + LOCAL ONNX ENGINE</span>
-            <span class="jp-micro">工房</span>
           </div>
           <h1 class="hero-title">
             <span class="line-wrap"><span class="line">Turn Real Moments</span></span>
@@ -1706,7 +1769,7 @@
       <div class="container-wide">
         <div class="workspace-head">
           <div>
-            <h2 class="workspace-title">All-in-One Studio Workspace <span class="jp-micro">工房</span></h2>
+            <h2 class="workspace-title">All-in-One Studio Workspace</h2>
             <p class="workspace-sub">Upload. Select. Export. Sign in to unlock Cloud HD &amp; private media.</p>
           </div>
           <div class="engine-status">
@@ -1720,17 +1783,14 @@
           <button class="tab-pill active" role="tab" aria-selected="true" data-mode="image">
             <span class="tab-dot" aria-hidden="true"></span>
             <span>Image Studio</span>
-            <span class="jp-micro">画像</span>
           </button>
           <button class="tab-pill" role="tab" aria-selected="false" data-mode="video">
             <span class="tab-dot" aria-hidden="true"></span>
             <span>Video Studio</span>
-            <span class="jp-micro">動画</span>
           </button>
           <button class="tab-pill" role="tab" aria-selected="false" data-mode="gif">
             <span class="tab-dot" aria-hidden="true"></span>
             <span>GIF Studio</span>
-            <span class="jp-micro">循環</span>
           </button>
         </div>
 
@@ -1743,14 +1803,17 @@
                 <span class="panel-label">Drag &amp; Drop Media</span>
                 <span class="engine-pill" id="acceptBadge">PNG · JPG · WEBP</span>
               </div>
-              <label class="upload-well" id="uploadWell">
-                <input type="file" id="mediaInput" accept="image/*" aria-label="Upload media file">
-                <img class="upload-thumb" id="uploadThumb" data-img="2" src="/static/celora_samples/sample_orig.jpg" alt="Sunlit city street with a cyclist crossing painted crosswalk lines">
-                <div class="upload-meta">
-                  <div class="upload-name" id="uploadName">City_Street_Cyclist.jpg</div>
-                  <div class="upload-size" id="uploadSize">4.2 MB · Ready</div>
-                </div>
-              </label>
+              <div class="upload-wrap">
+                <label class="upload-well" id="uploadWell">
+                  <input type="file" id="mediaInput" accept="image/*" aria-label="Upload media file">
+                  <img class="upload-thumb" id="uploadThumb" data-img="2" src="/static/celora_samples/sample_orig.jpg" alt="Sample portrait">
+                  <div class="upload-meta">
+                    <div class="upload-name" id="uploadName">Sample_Portrait.jpg</div>
+                    <div class="upload-size" id="uploadSize">Tap to upload your photo</div>
+                  </div>
+                </label>
+                <button type="button" class="upload-clear-btn" id="clearMediaBtn" title="Remove uploaded file" aria-label="Remove uploaded file">&times;</button>
+              </div>
             </div>
 
             <!-- Cloud HD Styles -->
@@ -2360,14 +2423,14 @@
       };
 
       const styleOutputs = {
-        ghibli_hd: '/static/celora_samples/sample_painted_anime.jpg',
-        pixar_3d: '/static/celora_samples/sample_stylized_3d.jpg',
-        anime_cinema: '/static/celora_samples/sample_painted_anime.jpg',
-        graphic_novel: '/static/celora_samples/sample_comic.jpg',
-        hayao_v3: '/static/celora_samples/sample_painted_anime.jpg',
-        portrait_v2: '/static/celora_samples/sample_painted_anime.jpg',
-        shinkai_v2: '/static/celora_samples/sample_cel.jpg',
-        opencv_ink: '/static/celora_samples/sample_comic.jpg',
+        cloud_ghibli: '/static/celora_samples/sample_painted_anime.jpg',
+        cloud_pixar: '/static/celora_samples/sample_stylized_3d.jpg',
+        cloud_anime_hd: '/static/celora_samples/sample_anime_cinema.jpg',
+        cloud_comic: '/static/celora_samples/sample_comic.jpg',
+        AnimeGANv3_Hayao_36: '/static/celora_samples/sample_painted_anime.jpg',
+        face_paint_512_v2_0: '/static/celora_samples/sample_anime_cinema.jpg',
+        Shinkai_53: '/static/celora_samples/sample_shinkai.jpg',
+        opencv_comic: '/static/celora_samples/sample_comic.jpg',
         opencv_cel: '/static/celora_samples/sample_cel.jpg'
       };
 
@@ -2441,6 +2504,14 @@
         document.querySelectorAll('.restyle-pill').forEach((p) => {
           p.classList.toggle('active', p.dataset.restyle === styleId);
         });
+        if (!state.file && styleOutputs[styleId]) {
+          const outEl = document.getElementById('stageOutImg');
+          const badgeEl = document.getElementById('stageStyleBadge');
+          const dlEl = document.getElementById('downloadBtn');
+          if (outEl) outEl.src = styleOutputs[styleId];
+          if (badgeEl) badgeEl.textContent = 'Stylized · ' + state.styleLabel;
+          if (dlEl) dlEl.href = styleOutputs[styleId];
+        }
       }
 
       tabs.forEach((tab) => {
@@ -2622,7 +2693,20 @@
           const total = ((performance.now() - start) / 1000).toFixed(2) + 's';
           stageSpinner.classList.remove('spinning');
           elapsedTimer.textContent = total;
-          statusText.textContent = failedMsg ? failedMsg : `Completed · ${state.styleLabel}`;
+          if (failedMsg) {
+            statusText.innerHTML = '';
+            const span = document.createElement('span');
+            span.textContent = failedMsg;
+            const rb = document.createElement('button');
+            rb.type = 'button';
+            rb.className = 'web-retry-btn';
+            rb.textContent = 'Retry';
+            rb.onclick = () => runProcessing();
+            statusText.appendChild(span);
+            statusText.appendChild(rb);
+          } else {
+            statusText.textContent = `Completed · ${state.styleLabel}`;
+          }
           stageStyleBadge.textContent = `Stylized · ${state.styleLabel}`;
           telEngine.textContent = state.engine === 'cloud' ? 'FLUX.1-KONTEXT' : 'ONNX RUNTIME';
           telTime.textContent = total;
