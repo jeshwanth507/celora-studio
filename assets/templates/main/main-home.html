@@ -1670,6 +1670,31 @@
     }
     .welcome-pill.visible { display: inline-flex; }
 
+  
+    /* React Bits-style SplitText (chars rise + hover lift) */
+    .split-word { display: inline-block; white-space: nowrap; }
+    .split-char {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(28px);
+      transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+      will-change: transform, opacity;
+    }
+    .split-heading.is-in .split-char {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .split-heading.is-done .split-char {
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+    }
+    .split-heading.is-done .split-char:hover {
+      transform: translateY(-6px);
+      color: #ff6b4a;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .split-char { opacity: 1 !important; transform: none !important; transition: none !important; }
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
