@@ -10,6 +10,7 @@ Cartoonify Studio ML & Computer Vision Engine.
 from __future__ import annotations
 
 import json
+import gc
 import os
 import shutil
 import subprocess
@@ -307,7 +308,7 @@ def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: O
             elif raw_line.startswith("data:"):
                 data_str = raw_line.split(":", 1)[1].strip()
                 if last_event == "error":
-                    raise RuntimeError(f"ZeroGPU Space error: {data_str}")
+                    raise RuntimeError("Cloud HD daily free quota reached or Space busy — try Local ONNX styles or add your own free HF Token in Profile settings." if data_str in ("null", "None", "") else f"ZeroGPU Space error: {data_str}")
                 if last_event == "complete":
                     result_data = json.loads(data_str)
                     break
@@ -359,7 +360,17 @@ def _get_onnx_session(style_id: str):
     available = ort.get_available_providers()
     active_providers = [p for p in providers if p in available] or ["CPUExecutionProvider"]
 
-    session = ort.InferenceSession(str(model_path), providers=active_providers)
+    # Keep at most 1 ONNX model in memory for 512MB free-tier cloud servers
+    if _SESSION_CACHE:
+        _SESSION_CACHE.clear()
+        gc.collect()
+
+    sess_opts = ort.SessionOptions()
+    sess_opts.enable_mem_pattern = False
+    sess_opts.enable_cpu_mem_arena = False
+    sess_opts.intra_op_num_threads = 2
+    sess_opts.inter_op_num_threads = 1
+    session = ort.InferenceSession(str(model_path), sess_options=sess_opts, providers=active_providers)
     inp = session.get_inputs()[0]
     out = session.get_outputs()[0]
 
@@ -376,7 +387,7 @@ def _get_onnx_session(style_id: str):
     return _SESSION_CACHE[style_id]
 
 
-def _to_multiple_of_32(val: int, min_val: int = 256, max_val: int = 1280) -> int:
+def _to_multiple_of_32(val: int, min_val: int = 256, max_val: int = int(os.getenv('ONNX_MAX_DIM', '640'))) -> int:
     val = max(min_val, min(val, max_val))
     return max(min_val, val - (val % 32))
 
