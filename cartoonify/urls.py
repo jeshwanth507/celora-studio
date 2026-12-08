@@ -16,6 +16,11 @@ urlpatterns = [
     path("api/auth/login", user_views.api_auth_login, name="api_auth_login"),
     path("api/auth/me", user_views.api_auth_me, name="api_auth_me"),
     path("api/auth/logout", user_views.api_auth_logout, name="api_auth_logout"),
+    path("api/auth/forgot-password", user_views.api_auth_forgot_password, name="api_auth_forgot_password"),
+    path("api/auth/reset-password", user_views.api_auth_reset_password, name="api_auth_reset_password"),
+    path("api/auth/delete-account", user_views.api_auth_delete_account, name="api_auth_delete_account"),
+    path("api/history", user_views.api_history, name="api_history"),
+    path("api/job/<str:job_id>/cancel", user_views.api_job_cancel, name="api_job_cancel"),
     # Persistent DB-backed Async Job Progress (0-100%)
     path("api/job/<str:job_id>", user_views.api_job_status, name="api_job_status"),
     # Private HMAC-signed, expiring media/output file delivery (replaces public /media & /output)

@@ -11,6 +11,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . /app/
 
+RUN DEBUG=False SECRET_KEY=build-only-placeholder python manage.py collectstatic --noinput
+
 EXPOSE 10000
 
 CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn cartoonify.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 180"]

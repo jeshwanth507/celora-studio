@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#05070a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -716,7 +716,7 @@
           <input type="checkbox" class="term-check" id="t2">
           <span class="term-text">
             <strong>Privacy &amp; Media Handling<span class="req-star">*</span></strong>
-            <span>Encrypted via TLS 1.3 in transit; photos are processed only for your chosen style and never sold or used to train models.</span>
+            <span>Encrypted via TLS 1.3 in transit. Local ONNX runs on our server; Cloud HD styles send your photo to Hugging Face ZeroGPU for generation.</span>
           </span>
         </label>
 
@@ -942,6 +942,7 @@
         </div>
         <button type="button" class="pill-cta-red" id="saveSettingsBtn">Save Settings</button>
         <button type="button" class="signout-btn" id="signOutBtn">Sign Out</button>
+        <button type="button" class="signout-btn" id="deleteAccBtn" style="opacity:0.75;margin-top:-4px;">Delete Account</button>
       </div>
     </div>
   </div>
@@ -1004,12 +1005,7 @@
         userFile: null,
         lastDownloadUrl: '',
         lastFilename: 'celora_output.png',
-        creations: [
-          { title: 'Ghibli HD', meta: '2.8s · Cloud HD', img: STYLES[0].preview },
-          { title: 'Pixar 3D', meta: '3.1s · Cloud HD', img: STYLES[1].thumb },
-          { title: 'Anime HD', meta: '2.9s · Cloud HD', img: STYLES[2].thumb },
-          { title: 'Hayao ONNX', meta: '0.4s · Local', img: STYLES[4].thumb }
-        ]
+        creations: []
       };
 
       /* ==================== REMINI AUTO-SWEEP HERO ANIMATION ==================== */
@@ -1208,6 +1204,18 @@
 
 
 
+      $('deleteAccBtn').addEventListener('click', async () => {
+        if (!confirm('Permanently delete your Celora account and history?')) return;
+        if (state.serverUrl && state.authToken) {
+          await fetch(state.serverUrl + '/api/auth/delete-account', { method: 'POST', headers: { 'Authorization': 'Bearer ' + state.authToken } }).catch(() => {});
+        }
+        localStorage.removeItem('cs_auth_token');
+        localStorage.removeItem('cs_user');
+        $('settingsSheet').classList.remove('open');
+        $('onboardLayer').classList.remove('hidden');
+        showSaveToast('Account deleted.');
+      });
+
       $('signOutBtn').addEventListener('click', async () => {
         if (state.serverUrl && state.authToken) {
           try {
@@ -1364,10 +1372,12 @@
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         if (state.tab === 'video' && f.size > 25 * 1024 * 1024) {
-          alert('Video is larger than 25 MB. Please pick a shorter clip (under 15s).');
+          showSaveToast('Video exceeds 25 MB — pick a clip under 12 seconds.');
           return;
         }
         state.userFile = f;
+        state.lastDownloadUrl = '';
+        state.lastFilename = '';
         const url = URL.createObjectURL(f);
         if (state.tab === 'image') {
           $('origImg').src = url;
@@ -1467,15 +1477,27 @@
 
             if (!startResp.ok || !startResp.job_id) throw new Error(startResp.error || 'Could not start job.');
             let finalPayload = null;
-            while (true) {
-              await new Promise((r) => setTimeout(r, 700));
+            const pollDeadline = Date.now() + 180000;
+            while (Date.now() < pollDeadline) {
+              await new Promise((r) => setTimeout(r, 850));
               const pollHeaders = state.authToken ? { 'Authorization': 'Bearer ' + state.authToken } : {};
-              const poll = await fetch(state.serverUrl + '/api/job/' + startResp.job_id, { headers: pollHeaders }).then((r) => r.json());
+              const pollResp = await fetch(state.serverUrl + '/api/job/' + startResp.job_id, { headers: pollHeaders });
+              if (pollResp.status === 401) {
+                localStorage.removeItem('cs_auth_token');
+                $('onboardLayer').classList.remove('hidden');
+                throw new Error('Session expired. Please sign in again.');
+              }
+              if (pollResp.status === 404 || pollResp.status >= 500) {
+                throw new Error('Server restarted during processing. Please tap Stylize to retry.');
+              }
+              const poll = await pollResp.json();
+              if (!poll.ok) throw new Error(poll.error || 'Job status error.');
               const p = poll.percent || 40;
               updateProgress(p, poll.stage || 'Processing...', ['done', p >= 45 ? 'done' : 'active', p >= 90 ? 'done' : p >= 45 ? 'active' : '', p >= 100 ? 'done' : p >= 90 ? 'active' : '']);
               if (poll.status === 'done') { finalPayload = poll.result; break; }
               if (poll.status === 'error') throw new Error(poll.error || 'Conversion failed.');
             }
+            if (!finalPayload) throw new Error('Processing timed out. Please try again.');
             if (finalPayload) {
               if (state.tab === 'image') {
                 $('origImg').src = finalPayload.original_url;
@@ -1501,7 +1523,7 @@
             }
           }
         } catch (err) {
-          alert(err.message);
+          showSaveToast(err.message);
         } finally {
           clearInterval(tid);
           veil.classList.remove('show');
@@ -1573,10 +1595,50 @@
       });
 
       $('shareBtn').addEventListener('click', async () => {
-        if (navigator.share) {
-          try { await navigator.share({ title: 'Celora', url: $('afterImg').src }); } catch (_) {}
+        const url = state.lastDownloadUrl || $('afterImg').src;
+        if (!url) return;
+        try {
+          const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+          const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+          if (capShare && capFs) {
+            showSaveToast('Preparing file to share...');
+            const blob = await fetch(url).then((r) => r.blob());
+            const b64 = await blobToBase64(blob);
+            const fname = state.lastFilename || 'celora_share.png';
+            const res = await capFs.writeFile({ path: fname, data: b64, directory: 'CACHE' });
+            await capShare.share({ title: 'Celora Studio', url: res.uri, dialogTitle: 'Share artwork' });
+            return;
+          }
+          if (navigator.share) {
+            await navigator.share({ title: 'Celora', url });
+          }
+        } catch (e) {
+          showSaveToast('Could not share: ' + (e.message || 'cancelled'));
         }
       });
+
+      // Load real user history from /api/history & handle Android hardware back button
+      async function loadRealHistory() {
+        if (!state.serverUrl || !state.authToken) return;
+        try {
+          const r = await fetch(state.serverUrl + '/api/history', { headers: { 'Authorization': 'Bearer ' + state.authToken } });
+          const d = await r.json();
+          if (r.ok && d.ok && Array.isArray(d.items)) {
+            state.creations = d.items.map((it) => ({ title: it.style, meta: it.created_at, img: it.output_url }));
+            renderGallery();
+          }
+        } catch (_) {}
+      }
+      loadRealHistory();
+
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+        window.Capacitor.Plugins.App.addListener('backButton', () => {
+          const openSheet = document.querySelector('.flow-sheet-bg.open');
+          if (openSheet) { openSheet.classList.remove('open'); return; }
+          if (state.tab !== 'image') { switchTab('image'); return; }
+          window.Capacitor.Plugins.App.exitApp();
+        });
+      }
 
       $('openOptions').addEventListener('click', () => $('optionsSheet').classList.add('open'));
       $('openSettings').addEventListener('click', () => {

@@ -693,7 +693,8 @@ def cartoonize_video(
 
         if also_gif_path is not None and gif_frames:
             also_gif_path.parent.mkdir(parents=True, exist_ok=True)
-            imageio.mimsave(str(also_gif_path), gif_frames, duration=0.1, loop=0)
+            _gif_imgs = [Image.fromarray(f) for f in gif_frames]
+            _gif_imgs[0].save(str(also_gif_path), save_all=True, append_images=_gif_imgs[1:], duration=100, loop=0, optimize=True)
 
     elapsed = round(time.perf_counter() - t0, 2)
     return {
@@ -723,10 +724,12 @@ def cartoonize_gif_or_video_to_gif(
 
     if ext == ".gif":
         pil_img = Image.open(input_path)
-        duration_ms = pil_img.info.get("duration", int(1000 / max(target_fps, 1)))
+        frame_durations_ms: List[int] = []
+        default_ms = max(40, int(1000 / max(target_fps, 1)))
         frame_count = getattr(pil_img, "n_frames", 1)
         for idx in range(min(frame_count, 150)):
             pil_img.seek(idx)
+            frame_durations_ms.append(max(40, int(pil_img.info.get("duration", default_ms) or default_ms)))
             rgb = np.array(pil_img.convert("RGB"))
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
             h, w = bgr.shape[:2]
@@ -735,7 +738,7 @@ def cartoonize_gif_or_video_to_gif(
                 bgr = cv2.resize(bgr, (max_width, nh), interpolation=cv2.INTER_AREA)
             styled = stylize_frame_bgr(bgr, style_id=style_id, denoise=denoise, max_dim=max_width)
             out_frames.append(cv2.cvtColor(styled, cv2.COLOR_BGR2RGB))
-        frame_duration = max(duration_ms / 1000.0, 0.04)
+        gif_duration_param = frame_durations_ms if len(frame_durations_ms) == len(out_frames) else default_ms
     else:
         cap = cv2.VideoCapture(str(input_path))
         if not cap.isOpened():
@@ -760,16 +763,30 @@ def cartoonize_gif_or_video_to_gif(
                 idx += 1
         finally:
             cap.release()
-        frame_duration = 1.0 / max(target_fps, 1)
+        gif_duration_param = max(40, int(1000 / max(target_fps, 1)))
 
     if not out_frames:
         raise ValueError("No frames could be extracted from the uploaded file.")
 
     output_gif_path.parent.mkdir(parents=True, exist_ok=True)
-    imageio.mimsave(str(output_gif_path), out_frames, duration=frame_duration, loop=0)
+    _pil_out = [Image.fromarray(f) for f in out_frames]
+    _pil_out[0].save(str(output_gif_path), save_all=True, append_images=_pil_out[1:], duration=gif_duration_param, loop=0, optimize=True)
     elapsed = round(time.perf_counter() - t0, 2)
     return {
         "elapsed_s": elapsed,
         "frames": len(out_frames),
         "fps": target_fps,
     }
+
+def check_video_duration(input_path: Path, max_seconds: float = 12.0) -> Tuple[float, int]:
+    """Return (duration_sec, frame_count); raise ValueError if video exceeds max_seconds."""
+    cap = cv2.VideoCapture(str(input_path))
+    if not cap.isOpened():
+        raise ValueError("Could not read uploaded video file.")
+    fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
+    frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    cap.release()
+    dur = frames / fps if fps > 0 else 0.0
+    if dur > max_seconds:
+        raise ValueError(f"Video is {dur:.1f}s long. Max allowed length on free hosting is {int(max_seconds)}s.")
+    return dur, frames

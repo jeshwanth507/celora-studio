@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from django.http import StreamingHttpResponse
 import json
 import mimetypes
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
@@ -74,12 +76,11 @@ def forget_password(request):
             reset_url = request.build_absolute_uri(
                 f"/reset-password/{profile.forget_token}/"
             )
-            send_mail(
-                "Cartoonify Studio — Password Reset",
-                f"Reset your password using this link: {reset_url}",
-                settings.EMAIL_HOST_USER or "noreply@cartoonify.local",
-                [user.email],
-                fail_silently=False,
+            _send_generic_email(
+                user.email,
+                "Celora Studio — Password Reset",
+                f"<p>Reset your Celora password using this link (expires in 1 hour): <a href='{reset_url}'>{reset_url}</a></p>",
+                f"Reset your Celora password: {reset_url}",
             )
             messages.info(
                 request,
@@ -95,8 +96,13 @@ def reset_password(request, id):
         password = request.POST.get("password", "")
         profile = get_object_or_404(Profile, forget_token=id)
         user = profile.user
+        pw_err = _validate_strong_password(password)
+        if pw_err:
+            messages.error(request, pw_err)
+            return render(request, "main/main-reset-password.html")
         user.set_password(password)
         user.save()
+        MobileAuthToken.objects.filter(user=user).delete()
         profile.forget_token = str(uuid.uuid4())
         profile.save()
         messages.success(request, "Password updated. Please sign in.")
@@ -116,9 +122,9 @@ def base(request):
     context = {
         "styles": styles,
         "onnx_count": sum(1 for s in styles if s["type"] == "onnx"),
-        "image_count": Image_c.objects.count(),
-        "video_count": Video_c.objects.count(),
-        "gif_count": Gif_c.objects.count(),
+        "image_count": Image_c.objects.filter(owner=request.user).count(),
+        "video_count": Video_c.objects.filter(owner=request.user).count(),
+        "gif_count": Gif_c.objects.filter(owner=request.user).count(),
     }
     return render(request, "user/user-base.html", context)
 
@@ -339,7 +345,42 @@ def gif_result(request, id, fil):
 # ===========================================================================
 
 _LOGIN_ATTEMPTS = {}
+_OTP_ATTEMPTS = {}
+_JOB_EXECUTOR = ThreadPoolExecutor(max_workers=1)
 _FILE_SIGNER = TimestampSigner(salt="celora-private-media-v1")
+_RESET_SIGNER = TimestampSigner(salt="celora-pw-reset-v1")
+
+ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+ALLOWED_GIF_EXTS = {".gif", ".mp4", ".mov", ".webm"}
+MAX_IMAGE_BYTES = 15 * 1024 * 1024
+MAX_VIDEO_BYTES = 25 * 1024 * 1024
+
+
+def _validate_upload(uploaded, allowed_exts, max_bytes, label="File"):
+    ext = Path(uploaded.name or "").suffix.lower()
+    if ext not in allowed_exts:
+        return f"Unsupported {label.lower()} format ({ext or 'unknown'})."
+    if uploaded.size and uploaded.size > max_bytes:
+        return f"{label} exceeds the {max_bytes // (1024 * 1024)} MB limit."
+    return None
+
+
+def _validate_style_id(style_id: str, include_cloud: bool = True):
+    valid_ids = {s["id"] for s in get_available_styles(include_cloud=include_cloud)}
+    if style_id not in valid_ids:
+        return None
+    return style_id
+
+
+def _check_otp_rate_limit(key: str):
+    now = time.time()
+    hits = [t for t in _OTP_ATTEMPTS.get(key, []) if now - t < 900]
+    if len(hits) >= 3:
+        return False, "Too many verification code requests. Please wait 15 minutes."
+    hits.append(now)
+    _OTP_ATTEMPTS[key] = hits
+    return True, None
 
 
 def _cors(response):
@@ -375,7 +416,37 @@ def api_signed_file(request, signed_token: str):
         raise Http404("File not found.")
 
     ctype, _ = mimetypes.guess_type(str(target))
-    resp = FileResponse(open(target, "rb"), content_type=ctype or "application/octet-stream")
+    ctype = ctype or "application/octet-stream"
+    file_size = target.stat().st_size
+    range_hdr = request.headers.get("Range", "")
+    if range_hdr.startswith("bytes="):
+        parts = range_hdr.replace("bytes=", "").split("-")
+        start = int(parts[0]) if parts[0] else 0
+        end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
+        end = min(end, file_size - 1)
+        length = max(0, end - start + 1)
+
+        def _range_iter(path, offset, count, chunk=65536):
+            with open(path, "rb") as fh:
+                fh.seek(offset)
+                rem = count
+                while rem > 0:
+                    buf = fh.read(min(chunk, rem))
+                    if not buf:
+                        break
+                    rem -= len(buf)
+                    yield buf
+
+        resp = StreamingHttpResponse(_range_iter(target, start, length), status=206, content_type=ctype)
+        resp["Content-Length"] = str(length)
+        resp["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+        resp["Accept-Ranges"] = "bytes"
+        resp["Cache-Control"] = "private, max-age=3600"
+        return _cors(resp)
+
+    resp = FileResponse(open(target, "rb"), content_type=ctype)
+    resp["Accept-Ranges"] = "bytes"
+    resp["Content-Length"] = str(file_size)
     resp["Cache-Control"] = "private, max-age=3600"
     return _cors(resp)
 
@@ -412,7 +483,10 @@ def _require_auth(request):
 
 def _client_ip(request) -> str:
     fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    return fwd.split(",")[0].strip() if fwd else request.META.get("REMOTE_ADDR", "unknown")
+    if fwd:
+        # Use right-most proxy-appended IP when behind Render's single reverse proxy
+        return fwd.split(",")[-1].strip()
+    return request.META.get("REMOTE_ADDR", "unknown")
 
 
 def _check_rate_limit(key: str):
@@ -454,6 +528,39 @@ def _issue_token(user: MyUser, device_name: str = "Celora Device") -> str:
         expires_at=timezone.now() + timedelta(days=30),
     )
     return raw
+
+
+def _send_generic_email(to_email: str, subject: str, html_body: str, plain_body: str) -> None:
+    brevo_key = os.getenv("BREVO_API_KEY", "").strip()
+    if brevo_key:
+        from_email = os.getenv("EMAIL_FROM", "").strip() or settings.EMAIL_HOST_USER or "noreply@celora.studio"
+        r = _http.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": brevo_key, "Content-Type": "application/json"},
+            json={"sender": {"name": "Celora Studio", "email": from_email}, "to": [{"email": to_email}], "subject": subject, "htmlContent": html_body},
+            timeout=15,
+        )
+        if r.status_code not in (200, 201, 202):
+            raise RuntimeError(f"Brevo email failed ({r.status_code}): {r.text[:160]}")
+        return
+    resend_key = os.getenv("RESEND_API_KEY", "").strip()
+    if resend_key:
+        from_addr = os.getenv("EMAIL_FROM", "Celora Studio <onboarding@resend.dev>")
+        r = _http.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+            json={"from": from_addr, "to": [to_email], "subject": subject, "html": html_body},
+            timeout=15,
+        )
+        if r.status_code not in (200, 201):
+            raise RuntimeError(f"Resend email failed ({r.status_code}): {r.text[:160]}")
+        return
+    if settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
+        send_mail(subject, plain_body, settings.EMAIL_HOST_USER, [to_email], fail_silently=False)
+        return
+    if not settings.DEBUG:
+        raise RuntimeError("Email delivery is not configured on the server (set BREVO_API_KEY or RESEND_API_KEY).")
+    send_mail(subject, plain_body, "noreply@celora.local", [to_email], fail_silently=False)
 
 
 def _send_otp_email(to_email: str, code: str) -> None:
@@ -536,6 +643,14 @@ def api_auth_send_otp(request):
     email = str(body.get("email", "")).strip().lower()
     if not email or "@" not in email:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
+    allowed_raw = os.getenv("ALLOWED_EMAILS", "").strip()
+    if allowed_raw:
+        allowed_set = {e.strip().lower() for e in allowed_raw.split(",") if e.strip()}
+        if email not in allowed_set:
+            return _cors(JsonResponse({"ok": False, "error": "This private studio is restricted to invited emails."}, status=403))
+    ok_rl, rl_msg = _check_otp_rate_limit(f"{_client_ip(request)}:{email}")
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
     if MyUser.objects.filter(email=email).exists():
         return _cors(JsonResponse({"ok": False, "error": "An account with this email already exists."}, status=409))
 
@@ -719,7 +834,9 @@ def api_image_convert(request):
         return err
 
     styles = get_available_styles(include_cloud=True)
-    fil = request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic")
+    fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=True)
+    if not fil:
+        return _cors(JsonResponse({"ok": False, "error": "Invalid style selected."}, status=400))
     auto_brightness = _is_truthy(request.POST.get("autobrightness", "0"))
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     upscale = _is_truthy(request.POST.get("upscale", "0"))
@@ -730,6 +847,9 @@ def api_image_convert(request):
     uploaded = request.FILES.get("image")
 
     if uploaded:
+        v_err = _validate_upload(uploaded, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+        if v_err:
+            return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
         record = Image_c.objects.create(owner=user, image=uploaded)
     elif image_id.isdigit():
         record = get_object_or_404(Image_c, pk=int(image_id), owner=user)
@@ -784,7 +904,7 @@ def api_image_convert(request):
             except Exception as exc:
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
-        threading.Thread(target=_worker, daemon=True).start()
+        _JOB_EXECUTOR.submit(_worker)
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
 
     try:
@@ -809,7 +929,12 @@ def api_video_convert(request):
     if not uploaded:
         return _cors(JsonResponse({"ok": False, "error": "Please upload a video file first."}, status=400))
 
-    fil = request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic")
+    fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
+    if not fil:
+        return _cors(JsonResponse({"ok": False, "error": "Invalid local video style."}, status=400))
+    v_err = _validate_upload(uploaded, ALLOWED_VIDEO_EXTS, MAX_VIDEO_BYTES, "Video")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     preserve_audio = _is_truthy(request.POST.get("preserve_audio", "1"))
     export_gif = _is_truthy(request.POST.get("export_gif", "0"))
@@ -817,6 +942,12 @@ def api_video_convert(request):
 
     record = Video_c.objects.create(owner=user, video=uploaded)
     input_path = Path(settings.MEDIA_ROOT) / str(record.video)
+    try:
+        from userapp.cartoon_engine import check_video_duration
+        check_video_duration(input_path, max_seconds=12.0)
+    except ValueError as dur_exc:
+        record.delete()
+        return _cors(JsonResponse({"ok": False, "error": str(dur_exc)}, status=400))
     stem = Path(str(record.video)).stem
     out_rel = f"video/{stem}_{fil}.mp4"
     output_path = Path(settings.OUTPUT_DIRS) / out_rel
@@ -863,7 +994,7 @@ def api_video_convert(request):
             except Exception as exc:
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
-        threading.Thread(target=_worker, daemon=True).start()
+        _JOB_EXECUTOR.submit(_worker)
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
 
     try:
@@ -888,7 +1019,12 @@ def api_gif_convert(request):
     if not uploaded:
         return _cors(JsonResponse({"ok": False, "error": "Please upload a GIF or short clip first."}, status=400))
 
-    fil = request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic")
+    fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
+    if not fil:
+        return _cors(JsonResponse({"ok": False, "error": "Invalid local GIF style."}, status=400))
+    v_err = _validate_upload(uploaded, ALLOWED_GIF_EXTS, MAX_VIDEO_BYTES, "GIF/Clip")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     use_async = _is_truthy(request.POST.get("async", "0"))
     try:
@@ -941,10 +1077,133 @@ def api_gif_convert(request):
             except Exception as exc:
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
-        threading.Thread(target=_worker, daemon=True).start()
+        _JOB_EXECUTOR.submit(_worker)
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
 
     try:
         return _cors(JsonResponse(_run(None)))
     except Exception as exc:
         return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+
+
+@csrf_exempt
+def api_auth_forgot_password(request):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    try:
+        body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
+    except Exception:
+        body = request.POST
+    email = str(body.get("email", "")).strip().lower()
+    if not email or "@" not in email:
+        return _cors(JsonResponse({"ok": False, "error": "Enter a valid email address."}, status=400))
+    ok_rl, rl_msg = _check_otp_rate_limit(f"reset:{_client_ip(request)}:{email}")
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+    user = MyUser.objects.filter(email=email).first()
+    if user:
+        code = f"{secrets.randbelow(900000) + 100000}"
+        EmailOTP.objects.filter(email=f"reset:{email}").delete()
+        EmailOTP.objects.create(
+            email=f"reset:{email}",
+            code_hash=_hash_token(f"reset:{email}:{code}"),
+            expires_at=timezone.now() + timedelta(minutes=15),
+        )
+        try:
+            _send_generic_email(
+                email,
+                "Celora Studio — Password Reset Code",
+                f"<div style='font-family:sans-serif;background:#05070a;color:#f3f6f4;padding:24px;'><h2>Celora Password Reset</h2><p>Your 6-digit reset code (valid 15 min):</p><h1 style='letter-spacing:6px;color:#ff5a3c;'>{code}</h1></div>",
+                f"Your Celora password reset code is: {code} (valid 15 minutes).",
+            )
+        except Exception as exc:
+            return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+    return _cors(JsonResponse({"ok": True, "message": "If an account exists for that email, a 6-digit reset code was sent."}))
+
+
+@csrf_exempt
+def api_auth_reset_password(request):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    try:
+        body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
+    except Exception:
+        body = request.POST
+    email = str(body.get("email", "")).strip().lower()
+    code = str(body.get("otp_code", "")).strip()
+    new_pw = str(body.get("new_password", ""))
+    pw_err = _validate_strong_password(new_pw)
+    if pw_err:
+        return _cors(JsonResponse({"ok": False, "error": pw_err}, status=400))
+    otp_rec = EmailOTP.objects.filter(email=f"reset:{email}", expires_at__gt=timezone.now()).order_by("-created_at").first()
+    if not otp_rec or otp_rec.attempts >= 5 or otp_rec.code_hash != _hash_token(f"reset:{email}:{code}"):
+        if otp_rec:
+            otp_rec.attempts += 1
+            otp_rec.save(update_fields=["attempts"])
+        return _cors(JsonResponse({"ok": False, "error": "Invalid or expired reset code."}, status=400))
+    user = MyUser.objects.filter(email=email).first()
+    if not user:
+        return _cors(JsonResponse({"ok": False, "error": "Account not found."}, status=404))
+    user.set_password(new_pw)
+    user.save()
+    otp_rec.delete()
+    MobileAuthToken.objects.filter(user=user).delete()
+    return _cors(JsonResponse({"ok": True, "message": "Password updated. Please sign in with your new password."}))
+
+
+@csrf_exempt
+def api_auth_delete_account(request):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    MobileAuthToken.objects.filter(user=user).delete()
+    user.delete()
+    return _cors(JsonResponse({"ok": True, "message": "Account and associated records deleted."}))
+
+
+@csrf_exempt
+def api_history(request):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    jobs = ConversionJob.objects.filter(owner=user, status="done").order_by("-created_at")[:24]
+    items = []
+    for j in jobs:
+        if not j.result_json:
+            continue
+        try:
+            res = json.loads(j.result_json)
+            items.append({
+                "job_id": j.job_id,
+                "style": res.get("style_used", "Celora"),
+                "output_url": res.get("output_url"),
+                "download_url": res.get("download_url"),
+                "filename": res.get("filename", "celora_output"),
+                "created_at": j.created_at.strftime("%b %d, %H:%M"),
+            })
+        except Exception:
+            continue
+    return _cors(JsonResponse({"ok": True, "items": items}))
+
+
+@csrf_exempt
+def api_job_cancel(request, job_id):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    ConversionJob.objects.filter(job_id=job_id, owner=user, status="running").update(
+        status="error", stage="Cancelled by user", error="Cancelled by user."
+    )
+    return _cors(JsonResponse({"ok": True}))
