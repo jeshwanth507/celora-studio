@@ -227,7 +227,7 @@ def _resolve_space_host(space_id: str, hf_token_override: Optional[str] = None) 
     return host
 
 
-def _run_cloud_kontext_bgr(input_path: Path, style_id: str) -> np.ndarray:
+def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: Optional[str] = None) -> np.ndarray:
     """
     Call FLUX.1-Kontext-Dev on Hugging Face ZeroGPU using the native Gradio 5 HTTP API
     (works on Python 3.9+ without gradio_client version conflicts).
@@ -236,7 +236,7 @@ def _run_cloud_kontext_bgr(input_path: Path, style_id: str) -> np.ndarray:
         raise RuntimeError("requests is not installed. Run: pip install requests")
 
     style = CLOUD_STYLE_MAP[style_id]
-    host = _resolve_space_host(HF_KONTEXT_SPACE)
+    host = _resolve_space_host(HF_KONTEXT_SPACE, hf_token_override=hf_token_override)
     headers = {}
     hf_token = (hf_token_override or os.getenv("HF_TOKEN", "")).strip()
     if hf_token:
@@ -553,7 +553,7 @@ def cartoonize_image(
                 tmp_clean = Path(tempfile.gettempdir()) / f"denoise_{input_path.name}.png"
                 cv2.imwrite(str(tmp_clean), cleaned)
                 working_path = tmp_clean
-            result = _run_cloud_kontext_bgr(working_path, style_id)
+            result = _run_cloud_kontext_bgr(working_path, style_id, hf_token_override=hf_token_override)
             if auto_brightness:
                 result = match_brightness_bgr(img_bgr, result)
         finally:
