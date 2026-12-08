@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+IS_RENDER = bool(os.getenv("RENDER"))
+DEBUG = os.getenv("DEBUG", "False" if IS_RENDER else "True").lower() in ("true", "1", "yes")
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
 if not SECRET_KEY:
     if DEBUG:
@@ -16,8 +18,6 @@ if not SECRET_KEY:
     else:
         raise RuntimeError("SECRET_KEY environment variable must be set when DEBUG=False.")
 
-IS_RENDER = bool(os.getenv("RENDER"))
-DEBUG = os.getenv("DEBUG", "False" if IS_RENDER else "True").lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = [
     h.strip()
