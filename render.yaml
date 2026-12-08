@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: celora-studio
+    runtime: docker
+    plan: free
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: "*"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: REQUIRE_EMAIL_OTP
+        value: "True"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: HF_TOKEN
+        sync: false

@@ -1,0 +1,42 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+venv/
+.venv/
+env/
+cartoonenv/
+
+# Environment & Secrets
+.env
+.env.local
+
+# Django & Local Databases
+db.sqlite3
+db.sqlite3-journal
+*.log
+
+# User Uploads, Generated Outputs & Large Media
+media/
+output/
+result/
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Heavy Training Weights (keep lightweight .onnx models in pb_and_onnx_model/)
+vgg19_weight/
+filter/
+*.npy
+*.ckpt*
+*.pb
+
+# Office / IDE / OS
+*.docx
+*.pdf
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

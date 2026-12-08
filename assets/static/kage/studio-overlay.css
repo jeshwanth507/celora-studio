@@ -1,0 +1,778 @@
+/* ==========================================================================
+   Cartoonify Studio — Kage Obsidian-Glass All-in-One Workspace Overlay
+   Lives directly over the live Three.js Kage 3D scene with zero page reload.
+   ========================================================================== */
+
+body.ks-open {
+  overflow: hidden !important;
+}
+
+.ks-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 2.5vw, 28px);
+  background: rgba(5, 7, 10, 0.62);
+  backdrop-filter: blur(14px) saturate(115%);
+  -webkit-backdrop-filter: blur(14px) saturate(115%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ks-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ks-shell {
+  position: relative;
+  width: min(1120px, 100%);
+  max-height: min(90vh, 880px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, rgba(11, 14, 20, 0.90) 0%, rgba(7, 9, 13, 0.94) 100%);
+  border: 1px solid rgba(223, 231, 224, 0.13);
+  border-radius: 18px;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(224, 35, 28, 0.12) inset;
+  color: #dfe7e0;
+  font-family: 'Onest', system-ui, -apple-system, sans-serif;
+  transform: translateY(22px) scale(0.985);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.ks-backdrop.is-open .ks-shell {
+  transform: translateY(0) scale(1);
+}
+
+/* Header bar */
+.ks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 22px;
+  border-bottom: 1px solid rgba(223, 231, 224, 0.09);
+  background: rgba(5, 7, 10, 0.55);
+  flex-shrink: 0;
+}
+
+.ks-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.ks-brand svg {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.ks-brand-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #dfe7e0;
+}
+
+.ks-brand-sub {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(223, 231, 224, 0.48);
+  margin-top: 2px;
+}
+
+.ks-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(223, 231, 224, 0.09);
+  border-radius: 999px;
+  padding: 4px;
+}
+
+.ks-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(223, 231, 224, 0.68);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ks-tab:hover {
+  color: #dfe7e0;
+  background: rgba(223, 231, 224, 0.06);
+}
+
+.ks-tab.is-active {
+  background: linear-gradient(135deg, #e0231c 0%, #ff5a3c 100%);
+  color: #fff;
+  box-shadow: 0 4px 18px rgba(224, 35, 28, 0.35);
+}
+
+.ks-tab .ks-jp {
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+.ks-close {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(223, 231, 224, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: #dfe7e0;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: all 0.2s ease;
+}
+
+.ks-close:hover {
+  border-color: #e0231c;
+  background: rgba(224, 35, 28, 0.16);
+  color: #fff;
+}
+
+/* Scrollable body */
+.ks-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 22px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(224, 35, 28, 0.45) transparent;
+}
+
+.ks-panel {
+  display: none;
+}
+
+.ks-panel.is-active {
+  display: block;
+}
+
+.ks-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 370px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .ks-grid {
+    grid-template-columns: 1fr;
+  }
+  .ks-head {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+  }
+  .ks-tabs {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ks-tab {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+}
+
+/* Cards & Dropzones */
+.ks-card {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(223, 231, 224, 0.10);
+  border-radius: 14px;
+  padding: 18px;
+}
+
+.ks-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(223, 231, 224, 0.62);
+  margin: 0 0 11px;
+}
+
+.ks-pill-badge {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(224, 35, 28, 0.16);
+  border: 1px solid rgba(224, 35, 28, 0.38);
+  color: #ff8c76;
+}
+
+.ks-pill-badge.local {
+  background: rgba(223, 231, 224, 0.07);
+  border-color: rgba(223, 231, 224, 0.16);
+  color: rgba(223, 231, 224, 0.78);
+}
+
+.ks-dropzone {
+  position: relative;
+  border: 1.5px dashed rgba(223, 231, 224, 0.22);
+  border-radius: 12px;
+  padding: 20px 14px;
+  text-align: center;
+  cursor: pointer;
+  background: rgba(5, 7, 10, 0.45);
+  transition: all 0.22s ease;
+  margin-bottom: 16px;
+}
+
+.ks-dropzone:hover,
+.ks-dropzone.is-drag {
+  border-color: #e0231c;
+  background: rgba(224, 35, 28, 0.07);
+}
+
+.ks-dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.ks-drop-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #dfe7e0;
+  margin-bottom: 4px;
+}
+
+.ks-drop-sub {
+  font-size: 11px;
+  color: rgba(223, 231, 224, 0.5);
+}
+
+.ks-preview-thumb {
+  display: none;
+  margin-top: 12px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(223, 231, 224, 0.12);
+  background: #05070a;
+}
+
+.ks-preview-thumb.has-file {
+  display: block;
+}
+
+.ks-preview-thumb img,
+.ks-preview-thumb video {
+  display: block;
+  width: 100%;
+  max-height: 170px;
+  object-fit: cover;
+}
+
+.ks-file-name {
+  font-size: 11px;
+  color: rgba(223, 231, 224, 0.72);
+  padding: 7px 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid rgba(223, 231, 224, 0.08);
+}
+
+/* Style selector cards */
+.ks-style-group {
+  margin-bottom: 14px;
+}
+
+.ks-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ks-style-btn {
+  appearance: none;
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(223, 231, 224, 0.11);
+  background: rgba(5, 7, 10, 0.52);
+  color: #dfe7e0;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.18s ease;
+}
+
+.ks-style-btn:hover {
+  border-color: rgba(223, 231, 224, 0.28);
+  background: rgba(223, 231, 224, 0.05);
+}
+
+.ks-style-btn.is-selected {
+  border-color: #e0231c;
+  background: rgba(224, 35, 28, 0.14);
+  box-shadow: 0 0 0 1px rgba(224, 35, 28, 0.32) inset;
+}
+
+.ks-style-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f3f7f4;
+  line-height: 1.25;
+}
+
+.ks-style-meta {
+  display: block;
+  font-size: 10px;
+  color: rgba(223, 231, 224, 0.55);
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+/* Toggles & selects */
+.ks-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+
+.ks-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(223, 231, 224, 0.13);
+  background: rgba(5, 7, 10, 0.55);
+  font-size: 11px;
+  color: rgba(223, 231, 224, 0.84);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ks-toggle input {
+  accent-color: #e0231c;
+  margin: 0;
+}
+
+.ks-row-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 14px;
+}
+
+.ks-field label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(223, 231, 224, 0.58);
+  margin-bottom: 5px;
+}
+
+.ks-field select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(223, 231, 224, 0.14);
+  background: #080b10;
+  color: #dfe7e0;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* Primary Action Button */
+.ks-submit {
+  width: 100%;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #e0231c 0%, #ff5a3c 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(224, 35, 28, 0.34);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.ks-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(224, 35, 28, 0.44);
+}
+
+.ks-submit:disabled {
+  opacity: 0.58;
+  cursor: wait;
+}
+
+/* Stage / Result Pane */
+.ks-stage {
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ks-stage-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 24px;
+  border: 1px dashed rgba(223, 231, 224, 0.12);
+  border-radius: 12px;
+  background: rgba(5, 7, 10, 0.34);
+  color: rgba(223, 231, 224, 0.55);
+}
+
+.ks-stage-empty strong {
+  display: block;
+  font-size: 15px;
+  color: #dfe7e0;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.ks-stage-empty span {
+  font-size: 12px;
+  max-width: 340px;
+  line-height: 1.55;
+}
+
+/* Processing status bar */
+.ks-status {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 11px;
+  background: rgba(224, 35, 28, 0.10);
+  border: 1px solid rgba(224, 35, 28, 0.32);
+  font-size: 12px;
+}
+
+.ks-status.is-show {
+  display: flex;
+}
+
+.ks-status.is-error {
+  background: rgba(224, 35, 28, 0.18);
+  border-color: rgba(255, 90, 60, 0.6);
+  color: #ffb8ac;
+}
+
+.ks-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: #ff5a3c;
+  border-radius: 50%;
+  animation: ksSpin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ksSpin {
+  to { transform: rotate(360deg); }
+}
+
+.ks-status-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ks-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #ff8c76;
+}
+
+/* Result toolbar */
+.ks-result-wrap {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ks-result-wrap.is-show {
+  display: flex;
+}
+
+.ks-result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ks-view-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(5, 7, 10, 0.65);
+  border: 1px solid rgba(223, 231, 224, 0.11);
+}
+
+.ks-view-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(223, 231, 224, 0.65);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.ks-view-btn.is-active {
+  background: rgba(224, 35, 28, 0.22);
+  color: #fff;
+}
+
+.ks-download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: rgba(223, 231, 224, 0.10);
+  border: 1px solid rgba(223, 231, 224, 0.22);
+  color: #fff;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: all 0.18s ease;
+}
+
+.ks-download-btn:hover {
+  border-color: #e0231c;
+  background: rgba(224, 35, 28, 0.22);
+}
+
+/* Before/After Compare Slider */
+.ks-compare {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(223, 231, 224, 0.12);
+  background: #040609;
+  user-select: none;
+}
+
+.ks-compare img {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+  background: #040609;
+}
+
+.ks-compare-before {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 50% 0 0);
+}
+
+.ks-compare-before img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ks-compare-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: #ff5a3c;
+  box-shadow: 0 0 12px rgba(224, 35, 28, 0.8);
+  pointer-events: none;
+}
+
+.ks-compare-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #0b0e14;
+  border: 2px solid #ff5a3c;
+  color: #fff;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.ks-compare-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  margin: 0;
+}
+
+.ks-tag-badge {
+  position: absolute;
+  top: 10px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: rgba(5, 7, 10, 0.72);
+  border: 1px solid rgba(223, 231, 224, 0.16);
+  color: #dfe7e0;
+  pointer-events: none;
+}
+
+.ks-tag-badge.left { left: 10px; }
+.ks-tag-badge.right { right: 10px; border-color: rgba(224, 35, 28, 0.5); color: #ff9c8a; }
+
+/* Side-by-side & Output-only modes */
+.ks-side-grid {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ks-side-grid.is-show {
+  display: grid;
+}
+
+.ks-side-box {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(223, 231, 224, 0.12);
+  background: #040609;
+  position: relative;
+}
+
+.ks-side-box img {
+  display: block;
+  width: 100%;
+  max-height: 400px;
+  object-fit: contain;
+}
+
+.ks-output-only {
+  display: none;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(223, 231, 224, 0.12);
+  background: #040609;
+}
+
+.ks-output-only.is-show {
+  display: block;
+}
+
+.ks-output-only img,
+.ks-media-box video,
+.ks-media-box img {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+  background: #040609;
+  border-radius: 12px;
+}
+
+/* 1-click Restyle Pills */
+.ks-restyle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(223, 231, 224, 0.08);
+}
+
+.ks-restyle-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(223, 231, 224, 0.52);
+  margin-right: 4px;
+}
+
+.ks-restyle-pill {
+  appearance: none;
+  border: 1px solid rgba(223, 231, 224, 0.14);
+  background: rgba(5, 7, 10, 0.6);
+  color: rgba(223, 231, 224, 0.85);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ks-restyle-pill:hover {
+  border-color: #e0231c;
+  color: #fff;
+}
+
+.ks-restyle-pill.is-active {
+  border-color: #e0231c;
+  background: rgba(224, 35, 28, 0.22);
+  color: #fff;
+}
+
+.ks-stats-line {
+  font-size: 11px;
+  color: rgba(223, 231, 224, 0.56);
+}

@@ -1,0 +1,35 @@
+{% extends "base_layout.html" %}
+{% block title %}Architecture — Cartoonify Studio{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="glass-card" style="margin-bottom:1.5rem;">
+    <span class="pill" style="margin-bottom:0.8rem;">System Architecture</span>
+    <h1>How Cartoonify Studio Works</h1>
+    <p style="color:var(--text-secondary); max-width:780px;">
+      Inspired by <em>"Cartoonization of Images and Videos Using GAN and OpenCV"</em>, this application combines lightweight AnimeGANv2 ONNX inference with an OpenCV computer vision enhancement pipeline and FFmpeg audio muxing.
+    </p>
+  </div>
+
+  <div class="grid-3">
+    <div class="glass-card">
+      <h3>1. Preprocessing &amp; Denoising</h3>
+      <p style="color:var(--text-secondary); font-size:0.93rem;">
+        Optional OpenCV <code>fastNlMeansDenoisingColored</code> suppresses image noise in CIELAB color space before neural stylization, producing cleaner line art and smoother shading.
+      </p>
+    </div>
+    <div class="glass-card">
+      <h3>2. ONNX GAN Inference</h3>
+      <p style="color:var(--text-secondary); font-size:0.93rem;">
+        Images and video frames are normalized and passed through cached <code>onnxruntime</code> AnimeGANv2 sessions (or OpenCV bilateral/cel shaders), running smoothly on Python 3.10+ without legacy TensorFlow 1.x.
+      </p>
+    </div>
+    <div class="glass-card">
+      <h3>3. Upscaling, Audio &amp; GIF Export</h3>
+      <p style="color:var(--text-secondary); font-size:0.93rem;">
+        Outputs support luminance matching, 2x upscaling, H.264 video encoding with original audio re-merged via FFmpeg, and direct GIF / Video-to-GIF export via <code>imageio</code>.
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

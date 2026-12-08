@@ -1,0 +1,71 @@
+{% extends "base_layout.html" %}
+{% block title %}GIF Studio — Cartoonify{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div style="margin-bottom:1.75rem;">
+    <span class="pill pill-emerald" style="margin-bottom:0.6rem;">GIF &amp; Video-to-GIF</span>
+    <h1 style="margin-bottom:0.3rem;">GIF Cartoonization Studio</h1>
+    <p style="color:var(--text-secondary); margin:0;">Cartoonize an animated GIF or turn a short video clip into a looping cartoon GIF.</p>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" data-loading="true">
+    {% csrf_token %}
+    <div class="grid-2" style="align-items:start;">
+      <div class="glass-card">
+        <h3 style="margin-bottom:1rem;">1. Upload GIF or Short Video</h3>
+        <div class="dropzone">
+          <input type="file" name="media_file" accept="image/gif,video/*" required>
+          <p style="font-weight:600; margin:0 0 0.35rem;">Drop a .gif or .mp4 file here</p>
+          <p class="dropzone-filename" style="color:var(--text-secondary); font-size:0.85rem; margin:0;">GIF, MP4, MOV, or WEBM</p>
+        </div>
+        <div class="preview-box"></div>
+      </div>
+
+      <div class="glass-card">
+        <h3 style="margin-bottom:1rem;">2. Style &amp; GIF Settings</h3>
+        <div class="style-grid" style="margin-bottom:1.4rem;">
+          {% for s in styles %}
+            <label class="style-option">
+              <input type="radio" name="filter" value="{{ s.id }}" {% if forloop.first %}checked{% endif %}>
+              <span class="style-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                  <strong style="font-size:0.95rem;">{{ s.title }}</strong>
+                  <span class="pill" style="font-size:0.7rem;">{{ s.badge }}</span>
+                </div>
+                <span style="color:var(--text-secondary); font-size:0.82rem; display:block;">{{ s.subtitle }}</span>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+
+        <div class="grid-2" style="gap:0.9rem;">
+          <div class="form-group">
+            <label class="form-label">Target FPS (4–20)</label>
+            <input type="number" name="fps" value="10" min="4" max="20" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Max Width (px)</label>
+            <input type="number" name="max_width" value="480" min="240" max="720" step="32" class="form-control">
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <strong style="display:block; font-size:0.92rem;">OpenCV Denoising</strong>
+            <span style="color:var(--text-secondary); font-size:0.82rem;">Clean frame noise before cartoonizing</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" name="denoise" value="1">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:1rem;">
+          Generate Cartoon GIF
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

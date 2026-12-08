@@ -1,0 +1,104 @@
+from django.db import models
+from django.contrib.auth.models import BaseUserManager, AbstractBaseUser
+
+
+class MyUserManager(BaseUserManager):
+    def create_user(self, email, password=None):
+        if not email:
+            raise ValueError("Users must have an email address")
+        user = self.model(email=self.normalize_email(email))
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, password=None):
+        user = self.create_user(email, password=password)
+        user.is_admin = True
+        user.save(using=self._db)
+        return user
+
+
+class MyUser(AbstractBaseUser):
+    email = models.EmailField(verbose_name="email address", max_length=255, unique=True)
+    fullname = models.CharField(db_column="Full Name", max_length=100, default="")
+    contact = models.CharField(db_column="Contact", max_length=100, default="")
+    city = models.CharField(db_column="City", max_length=100, default="")
+    image = models.ImageField(
+        db_column="Profile Picture", upload_to="images", blank=True, null=True
+    )
+    is_active = models.BooleanField(default=True)
+    is_admin = models.BooleanField(default=False)
+
+    objects = MyUserManager()
+    USERNAME_FIELD = "email"
+
+    def __str__(self):
+        return self.email
+
+    def has_perm(self, perm, obj=None):
+        return True
+
+    def has_module_perms(self, app_label):
+        return True
+
+    @property
+    def is_staff(self):
+        return self.is_admin
+
+    class Meta:
+        db_table = "User"
+
+
+class Profile(models.Model):
+    user = models.OneToOneField(MyUser, on_delete=models.CASCADE)
+    forget_token = models.CharField(max_length=1000)
+
+    class Meta:
+        db_table = "Forget_password"
+
+
+class Image_c(models.Model):
+    image = models.ImageField(upload_to="image")
+
+    class Meta:
+        db_table = "image_convert"
+
+
+class Video_c(models.Model):
+    video_id = models.AutoField(primary_key=True)
+    video = models.FileField(upload_to="Video")
+
+    class Meta:
+        db_table = "Video_convert"
+
+
+class Gif_c(models.Model):
+    gif_id = models.AutoField(primary_key=True)
+    source_file = models.FileField(upload_to="gif")
+
+    class Meta:
+        db_table = "Gif_convert"
+
+
+class MobileAuthToken(models.Model):
+    """Stores ONLY the SHA-256 hash of each Bearer token (raw token never saved in DB)."""
+    user = models.ForeignKey(MyUser, on_delete=models.CASCADE, related_name="mobile_tokens")
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    device_name = models.CharField(max_length=120, blank=True, default="Mobile Device")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "mobile_auth_tokens"
+
+
+class EmailOTP(models.Model):
+    """Stores ONLY the SHA-256 hash of a 6-digit email verification code (10-min TTL)."""
+    email = models.EmailField(db_index=True)
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "email_otps"
