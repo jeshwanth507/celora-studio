@@ -462,6 +462,81 @@ def _pick_local_fallback_style() -> str:
     return local_styles[0]["id"]
 
 
+
+def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> np.ndarray:
+    """Offload ONNX inference to dedicated 16GB RAM Hugging Face Gradio Space so Render never OOMs."""
+    import base64
+    import json
+    import requests as _req
+
+    worker_url = os.getenv("ONNX_WORKER_URL", "https://jashu507-celora-studio.hf.space").strip().rstrip("/")
+    if not worker_url or worker_url.lower() == "local":
+        return None
+
+    h, w = img_bgr.shape[:2]
+    if max(h, w) > max_dim:
+        s = max_dim / max(h, w)
+        send_bgr = cv2.resize(img_bgr, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+    else:
+        send_bgr = img_bgr
+
+    ok, enc = cv2.imencode(".jpg", send_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+    if not ok:
+        raise RuntimeError("Failed to encode image for ONNX worker.")
+    b64_in = base64.b64encode(enc.tobytes()).decode("ascii")
+
+    headers = {"Content-Type": "application/json"}
+    hf_tok = os.getenv("HF_TOKEN", "").strip()
+    if hf_tok:
+        headers["Authorization"] = f"Bearer {hf_tok}"
+
+    call_resp = _req.post(
+        f"{worker_url}/gradio_api/call/stylize",
+        headers=headers,
+        json={"data": [b64_in, style_id, int(max_dim)]},
+        timeout=90,
+    )
+    if call_resp.status_code != 200:
+        raise RuntimeError(f"ONNX worker rejected request ({call_resp.status_code}): {call_resp.text[:160]}")
+    event_id = call_resp.json().get("event_id")
+    if not event_id:
+        raise RuntimeError("ONNX worker did not return an event_id.")
+
+    sse_resp = _req.get(
+        f"{worker_url}/gradio_api/call/stylize/{event_id}",
+        headers=headers,
+        timeout=120,
+    )
+    if sse_resp.status_code != 200:
+        raise RuntimeError(f"ONNX worker stream error ({sse_resp.status_code}).")
+
+    result_b64 = None
+    event_type = None
+    for line in sse_resp.text.splitlines():
+        if line.startswith("event:"):
+            event_type = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            payload = line.split(":", 1)[1].strip()
+            if event_type == "error":
+                raise RuntimeError(f"ONNX worker error: {payload[:180]}")
+            if event_type == "complete":
+                parsed = json.loads(payload)
+                if isinstance(parsed, list) and parsed:
+                    result_b64 = parsed[0]
+                    break
+    if not result_b64:
+        raise RuntimeError("ONNX worker returned empty output (Space may still be building).")
+
+    raw_out = base64.b64decode(result_b64)
+    arr = np.frombuffer(raw_out, dtype=np.uint8)
+    out_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if out_bgr is None:
+        raise RuntimeError("Could not decode ONNX worker output image.")
+    if out_bgr.shape[:2] != (h, w):
+        out_bgr = cv2.resize(out_bgr, (w, h), interpolation=cv2.INTER_CUBIC)
+    return out_bgr
+
+
 def stylize_frame_bgr(
     img_bgr: np.ndarray,
     style_id: str,
@@ -481,6 +556,12 @@ def stylize_frame_bgr(
     elif style_id == "opencv_cel":
         result = _opencv_cel(working)
     else:
+        remote_res = _call_hf_onnx_worker(working, style_id=style_id, max_dim=max_dim)
+        if remote_res is not None:
+            result = remote_res
+            if auto_brightness:
+                result = match_brightness_bgr(img_bgr, result)
+            return result
         session, inp_name, out_name, is_nchw, fixed_h, fixed_w = _get_onnx_session(style_id)
 
         pad_top = pad_bottom = pad_left = pad_right = 0
