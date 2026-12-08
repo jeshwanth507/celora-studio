@@ -1671,7 +1671,7 @@
     .welcome-pill.visible { display: inline-flex; }
 
   
-    /* React Bits-style SplitText (chars rise + hover lift) */
+    /* SplitText (chars rise + hover lift) */
     .split-word { display: inline-block; white-space: nowrap; }
     .split-char {
       display: inline-block;
@@ -1680,19 +1680,78 @@
       transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
       will-change: transform, opacity;
     }
-    .split-heading.is-in .split-char {
-      opacity: 1;
-      transform: translateY(0);
-    }
-    .split-heading.is-done .split-char {
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
-    }
-    .split-heading.is-done .split-char:hover {
-      transform: translateY(-6px);
-      color: #ff6b4a;
-    }
+    .split-heading.is-in .split-char { opacity: 1; transform: translateY(0); }
+    .split-heading.is-done .split-char { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease; }
+    .split-heading.is-done .split-char:hover { transform: translateY(-6px); color: #ff6b4a; }
     @media (prefers-reduced-motion: reduce) {
       .split-char { opacity: 1 !important; transform: none !important; transition: none !important; }
+    }
+
+    /* Rubber Segment Control (Navbar + Studio Mode Tabs) */
+    .nav-links.rubber-track {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 12px;
+      background: #27272a;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      user-select: none;
+      touch-action: pan-y;
+    }
+    .nav-links.rubber-track a {
+      position: relative;
+      z-index: 2;
+      padding: 7px 15px;
+      border-radius: 9px;
+      color: #fafafa !important;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: color 0.22s ease;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+    .nav-links.rubber-track a.is-active {
+      color: #18181b !important;
+      font-weight: 600;
+    }
+    .mode-tabs.rubber-track {
+      position: relative;
+      background: #27272a;
+      padding: 4px;
+      border-radius: 14px;
+      user-select: none;
+    }
+    .mode-tabs.rubber-track .tab-pill {
+      position: relative;
+      z-index: 2;
+      background: transparent !important;
+      box-shadow: none !important;
+      color: #fafafa;
+      transition: color 0.22s ease;
+    }
+    .mode-tabs.rubber-track .tab-pill.active {
+      color: #18181b !important;
+    }
+    .rubber-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 0;
+      width: 0;
+      z-index: 1;
+      border-radius: 9px;
+      background: #fafafa;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
+      pointer-events: none;
+      transform-origin: center center;
+      will-change: transform, width;
+    }
+    .mode-tabs.rubber-track .rubber-thumb {
+      top: 4px;
+      bottom: 4px;
+      border-radius: 10px;
     }
 
   </style>
@@ -2981,6 +3040,197 @@
         document.getElementById('deviceInstallTip').textContent =
           'iPhone / iPad: Open this page in Safari → Tap Share (↑) → Tap "Add to Home Screen" for full-screen Celora.';
       });
+    })();
+  </script>
+
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 1. SplitText Heading Animation (chars rise + hover lift)
+      const targets = document.querySelectorAll('.hero-title .line, .section-heading, .arch-heading, .workspace-title, .dl-title');
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      targets.forEach((el) => {
+        const text = (el.textContent || '').trim();
+        if (!text || el.dataset.splitDone) return;
+        el.dataset.splitDone = '1';
+        el.classList.add('split-heading');
+        el.setAttribute('aria-label', text);
+        el.textContent = '';
+        let charIdx = 0;
+        text.split(/(\s+)/).forEach((part) => {
+          if (/^\s+$/.test(part)) { el.appendChild(document.createTextNode(' ')); return; }
+          const wordSpan = document.createElement('span');
+          wordSpan.className = 'split-word';
+          wordSpan.setAttribute('aria-hidden', 'true');
+          for (const ch of Array.from(part)) {
+            const cSpan = document.createElement('span');
+            cSpan.className = 'split-char';
+            cSpan.textContent = ch;
+            if (!prefersReduced) cSpan.style.transitionDelay = (charIdx * 32) + 'ms';
+            charIdx += 1;
+            wordSpan.appendChild(cSpan);
+          }
+          el.appendChild(wordSpan);
+        });
+        el.dataset.totalChars = String(charIdx);
+      });
+
+      const triggerReveal = (el) => {
+        if (el.classList.contains('is-in')) return;
+        el.classList.add('is-in');
+        const total = parseInt(el.dataset.totalChars || '10', 10);
+        setTimeout(() => {
+          el.querySelectorAll('.split-char').forEach((c) => { c.style.transitionDelay = '0ms'; });
+          el.classList.add('is-done');
+        }, total * 32 + 1250);
+      };
+
+      if (prefersReduced || !('IntersectionObserver' in window)) {
+        targets.forEach(triggerReveal);
+      } else {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) { triggerReveal(entry.target); io.unobserve(entry.target); }
+          });
+        }, { threshold: 0.1, rootMargin: '0px 0px -60px 0px' });
+        targets.forEach((el) => io.observe(el));
+      }
+
+      // 2. Rubber Segment Control (0ms click response, GPU transform, stretch + squash, scrollspy lock)
+      function attachRubber(track, itemSelector, activeClass, onSelect) {
+        if (!track) return null;
+        const items = Array.from(track.querySelectorAll(itemSelector));
+        if (!items.length) return null;
+        track.classList.add('rubber-track');
+        const thumb = document.createElement('div');
+        thumb.className = 'rubber-thumb';
+        track.insertBefore(thumb, track.firstChild);
+
+        let currentIdx = Math.max(0, items.findIndex((el) => el.classList.contains(activeClass)));
+        let animTimer = null;
+        let lockUntil = 0;
+
+        function rectFor(idx) {
+          const el = items[idx];
+          return { left: el.offsetLeft, width: el.offsetWidth };
+        }
+
+        function setThumb(left, width, scaleY, transitionCss) {
+          thumb.style.transition = transitionCss;
+          thumb.style.width = width + 'px';
+          thumb.style.transform = `translate3d(${left}px, 0, 0) scaleY(${scaleY})`;
+        }
+
+        function placeImmediate(idx) {
+          const r = rectFor(idx);
+          setThumb(r.left, r.width, 1, 'none');
+          items.forEach((el, i) => el.classList.toggle(activeClass, i === idx));
+          currentIdx = idx;
+        }
+
+        function moveTo(idx, opts) {
+          const fromSpy = opts && opts.fromSpy;
+          if (fromSpy && Date.now() < lockUntil) return;
+          if (idx < 0 || idx >= items.length) return;
+          const prev = rectFor(currentIdx);
+          const next = rectFor(idx);
+          items.forEach((el, i) => el.classList.toggle(activeClass, i === idx));
+          if (idx === currentIdx) { placeImmediate(idx); return; }
+          if (animTimer) clearTimeout(animTimer);
+
+          // Phase 1: Instant rubber stretch across gap (90ms)
+          const spanLeft = Math.min(prev.left, next.left);
+          const spanRight = Math.max(prev.left + prev.width, next.left + next.width);
+          const stretchWidth = Math.min(spanRight - spanLeft, Math.max(prev.width, next.width) * 1.55);
+          const stretchLeft = next.left > prev.left ? prev.left : (next.left + next.width - stretchWidth);
+          setThumb(
+            stretchLeft,
+            stretchWidth,
+            0.90,
+            'transform 95ms cubic-bezier(0.22, 1, 0.36, 1), width 95ms cubic-bezier(0.22, 1, 0.36, 1)'
+          );
+
+          // Phase 2: Spring snap & squash settle into target slot
+          animTimer = setTimeout(() => {
+            setThumb(
+              next.left,
+              next.width,
+              1,
+              'transform 240ms cubic-bezier(0.34, 1.38, 0.64, 1), width 240ms cubic-bezier(0.34, 1.38, 0.64, 1)'
+            );
+          }, 85);
+
+          currentIdx = idx;
+          if (opts && opts.lockMs) lockUntil = Date.now() + opts.lockMs;
+          if (opts && opts.fireCallback && onSelect) onSelect(items[idx], idx);
+        }
+
+        // Instant click handling (never blocked by pointer capture!)
+        items.forEach((el, idx) => {
+          el.addEventListener('click', (e) => {
+            moveTo(idx, { lockMs: 750, fireCallback: false });
+          });
+        });
+
+        // Smooth drag only after 6px pointer movement so normal clicks are 100% instant
+        let startX = 0;
+        let pointerDown = false;
+        let isDragging = false;
+        track.addEventListener('pointerdown', (e) => {
+          pointerDown = true;
+          isDragging = false;
+          startX = e.clientX;
+        });
+        window.addEventListener('pointermove', (e) => {
+          if (!pointerDown) return;
+          if (!isDragging && Math.abs(e.clientX - startX) > 6) isDragging = true;
+          if (!isDragging) return;
+          const tr = track.getBoundingClientRect();
+          const x = e.clientX - tr.left;
+          let best = currentIdx;
+          items.forEach((el, i) => {
+            if (x >= el.offsetLeft && x <= el.offsetLeft + el.offsetWidth) best = i;
+          });
+          if (best !== currentIdx) moveTo(best, { lockMs: 750, fireCallback: true });
+        });
+        window.addEventListener('pointerup', () => { pointerDown = false; isDragging = false; });
+
+        window.addEventListener('resize', () => placeImmediate(currentIdx));
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => placeImmediate(currentIdx));
+        }
+        requestAnimationFrame(() => placeImmediate(currentIdx));
+        return { moveTo, items };
+      }
+
+      const navTrack = document.querySelector('header .nav-links');
+      const navCtrl = attachRubber(navTrack, 'a', 'is-active', (a) => {
+        const href = a.getAttribute('href');
+        if (href && href.startsWith('#')) {
+          const sec = document.querySelector(href);
+          if (sec) sec.scrollIntoView({ behavior: 'smooth' });
+        }
+      });
+      if (navCtrl) {
+        const sectionIds = ['workspace', 'styles', 'pipeline', 'architecture', 'download-app'];
+        const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+        if ('IntersectionObserver' in window && sections.length) {
+          const spy = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                const idx = sectionIds.indexOf(entry.target.id);
+                if (idx >= 0) navCtrl.moveTo(idx, { fromSpy: true });
+              }
+            });
+          }, { threshold: 0.25, rootMargin: '-15% 0px -55% 0px' });
+          sections.forEach((s) => spy.observe(s));
+        }
+      }
+
+      const modeTrack = document.querySelector('.mode-tabs');
+      attachRubber(modeTrack, '.tab-pill', 'active', (btn) => btn.click());
     })();
   </script>
 
