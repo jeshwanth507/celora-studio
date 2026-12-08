@@ -3,11 +3,11 @@
   "appName": "Celora",
   "webDir": "www",
   "android": {
-    "allowMixedContent": true,
+    "allowMixedContent": false,
     "backgroundColor": "#05070a"
   },
   "server": {
     "androidScheme": "https",
-    "cleartext": true
+    "cleartext": false
   }
 }

@@ -351,8 +351,7 @@ def _cors(response):
 
 def _signed_file_url(request, kind: str, rel_path: str, owner_id=None) -> str:
     """Create a cryptographically signed, time-limited (24h) URL for private media/output."""
-    payload = json.dumps({"k": kind, "p": rel_path.replace("\\", "/"), "u": owner_id})
-    token = _FILE_SIGNER.sign(payload)
+    token = _FILE_SIGNER.sign_object({"k": kind, "p": rel_path.replace("\\", "/"), "u": owner_id})
     return request.build_absolute_uri(f"/api/file/{token}")
 
 
@@ -362,8 +361,7 @@ def api_signed_file(request, signed_token: str):
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     try:
-        raw = _FILE_SIGNER.unsign(signed_token, max_age=86400)  # 24 hours
-        info = json.loads(raw)
+        info = _FILE_SIGNER.unsign_object(signed_token, max_age=86400)  # 24 hours
     except (BadSignature, SignatureExpired, ValueError):
         raise Http404("File link expired or invalid.")
 
@@ -673,8 +671,11 @@ def api_job_status(request, job_id):
     if not job:
         return _cors(JsonResponse({"ok": False, "error": "Job not found."}, status=404))
     user = _get_bearer_user(request)
-    if job.owner_id and user and job.owner_id != user.id:
-        return _cors(JsonResponse({"ok": False, "error": "Access denied."}, status=403))
+    if job.owner_id:
+        if user is None:
+            return _cors(JsonResponse({"ok": False, "error": "Authentication required."}, status=401))
+        if job.owner_id != user.id:
+            return _cors(JsonResponse({"ok": False, "error": "Access denied."}, status=403))
 
     payload = {
         "ok": True,

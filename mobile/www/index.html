@@ -612,6 +612,31 @@
       }
     }
 
+
+    .save-toast {
+      position: absolute;
+      left: 50%;
+      bottom: 86px;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 95;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(12, 16, 23, 0.94);
+      border: 1px solid rgba(74, 222, 128, 0.45);
+      color: #eef3ef;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      white-space: nowrap;
+    }
+    .save-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
   </style>
 </head>
 <body>
@@ -811,7 +836,7 @@
       <div class="peek-hint" id="peekHint">Drag to compare</div>
 
       <div class="stage-fab-group" id="stageFabs">
-        <a href="#" class="fab-pill" id="saveBtn" download="cartoonify_studio.png">Save</a>
+        <button type="button" class="fab-pill" id="saveBtn">Save</button>
         <button type="button" class="fab-pill" id="shareBtn">Share</button>
       </div>
 
@@ -882,6 +907,8 @@
     </section>
 
     <!-- Bottom Sheet: Enhancements -->
+    <div class="save-toast" id="saveToast">Saved to Celora/Images ✓</div>
+
     <div class="flow-sheet-bg" id="optionsSheet">
       <div class="flow-sheet">
         <div class="sheet-drag"></div>
@@ -975,6 +1002,8 @@
         catFilter: 'all',
         selected: STYLES[0],
         userFile: null,
+        lastDownloadUrl: '',
+        lastFilename: 'celora_output.png',
         creations: [
           { title: 'Ghibli HD', meta: '2.8s · Cloud HD', img: STYLES[0].preview },
           { title: 'Pixar 3D', meta: '3.1s · Cloud HD', img: STYLES[1].thumb },
@@ -1293,7 +1322,7 @@
         $('canvasView').style.display = isImg ? '' : 'none';
         $('stagePill').style.display = isGallery ? 'none' : 'inline-flex';
         $('peekHint').style.display = isImg ? '' : 'none';
-        $('stageFabs').style.display = isImg ? 'flex' : 'none';
+        $('stageFabs').style.display = isGallery ? 'none' : 'flex';
         $('altStage').classList.toggle('show', isVid || isGif);
 
         $('filmstrip').style.display = isGallery ? 'none' : 'flex';
@@ -1440,7 +1469,8 @@
             let finalPayload = null;
             while (true) {
               await new Promise((r) => setTimeout(r, 700));
-              const poll = await fetch(state.serverUrl + '/api/job/' + startResp.job_id).then((r) => r.json());
+              const pollHeaders = state.authToken ? { 'Authorization': 'Bearer ' + state.authToken } : {};
+              const poll = await fetch(state.serverUrl + '/api/job/' + startResp.job_id, { headers: pollHeaders }).then((r) => r.json());
               const p = poll.percent || 40;
               updateProgress(p, poll.stage || 'Processing...', ['done', p >= 45 ? 'done' : 'active', p >= 90 ? 'done' : p >= 45 ? 'active' : '', p >= 100 ? 'done' : p >= 90 ? 'active' : '']);
               if (poll.status === 'done') { finalPayload = poll.result; break; }
@@ -1451,15 +1481,20 @@
                 $('origImg').src = finalPayload.original_url;
                 $('afterImg').src = finalPayload.output_url;
                 $('afterImg').style.filter = 'none';
-                $('saveBtn').href = finalPayload.download_url;
+                state.lastDownloadUrl = finalPayload.download_url;
+                state.lastFilename = finalPayload.filename || 'celora_image.png';
                 state.creations.unshift({ title: state.selected.name, meta: 'Saved', img: finalPayload.output_url });
                 renderGallery();
               } else if (state.tab === 'video') {
                 $('vidPlayer').src = finalPayload.output_url;
+                state.lastDownloadUrl = finalPayload.download_url || finalPayload.output_url;
+                state.lastFilename = finalPayload.filename || 'celora_video.mp4';
                 $('vidPlayer').style.display = 'block';
                 $('altEmpty').style.display = 'none';
               } else {
                 $('gifPlayer').src = finalPayload.output_url;
+                state.lastDownloadUrl = finalPayload.download_url || finalPayload.output_url;
+                state.lastFilename = finalPayload.filename || 'celora_loop.gif';
                 $('gifPlayer').style.display = 'block';
                 $('altEmpty').style.display = 'none';
               }
@@ -1470,6 +1505,70 @@
         } finally {
           clearInterval(tid);
           veil.classList.remove('show');
+        }
+      });
+
+
+      function showSaveToast(msg) {
+        const t = $('saveToast');
+        if (!t) return;
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(t._tid);
+        t._tid = setTimeout(() => t.classList.remove('show'), 3200);
+      }
+
+      function blobToBase64(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const res = String(reader.result || '');
+            resolve(res.includes(',') ? res.split(',')[1] : res);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      $('saveBtn').addEventListener('click', async () => {
+        const url = state.lastDownloadUrl || $('afterImg').src;
+        if (!url) return;
+
+        const folder = state.tab === 'video' ? 'Videos' : state.tab === 'gif' ? 'GIFs' : 'Images';
+        const ext = state.tab === 'video' ? 'mp4' : state.tab === 'gif' ? 'gif' : 'png';
+        const fname = state.lastFilename || `celora_${Date.now()}.${ext}`;
+        const relPath = `Celora/${folder}/${fname}`;
+
+        showSaveToast(`Saving to Celora/${folder}...`);
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error('Could not fetch file to save.');
+          const blob = await resp.blob();
+
+          const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+          if (capFs && typeof capFs.writeFile === 'function') {
+            const b64 = await blobToBase64(blob);
+            await capFs.writeFile({
+              path: relPath,
+              data: b64,
+              directory: 'DOCUMENTS',
+              recursive: true
+            });
+            showSaveToast(`Saved to Documents/Celora/${folder} ✓`);
+          } else {
+            // Browser fallback: download directly via Blob without redirecting page
+            const objUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = objUrl;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+            showSaveToast(`Downloaded ${fname} ✓`);
+          }
+        } catch (err) {
+          showSaveToast(`Save failed: ${err.message}`);
         }
       });
 
@@ -1492,7 +1591,12 @@
         bg.addEventListener('click', (e) => { if (e.target === bg) bg.classList.remove('open'); });
       });
       $('saveSettingsBtn').addEventListener('click', () => {
-        state.serverUrl = $('serverInput').value.trim().replace(/\/+$/, '');
+        const rawUrl = $('serverInput').value.trim().replace(/\/+$/, '');
+        if (rawUrl && !rawUrl.startsWith('https://')) {
+          alert('Server URL must start with https:// to keep your login token and photos encrypted.');
+          return;
+        }
+        state.serverUrl = rawUrl;
         state.hfToken = $('tokenInput').value.trim();
         localStorage.setItem('cs_server_url', state.serverUrl);
         localStorage.setItem('cs_hf_token', state.hfToken);
