@@ -47,21 +47,19 @@ jobs:
             sed -i 's/<application/<application android:usesCleartextTraffic="false"/' "$MANIFEST"
           fi
 
-      - name: Prepare Release Keystore
+      - name: Decode Permanent Release Keystore
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > celora-release.jks
-            echo "KS_PASS=$KEYSTORE_PASS" >> $GITHUB_ENV
-            echo "KS_ALIAS=${KEY_ALIAS:-celora}" >> $GITHUB_ENV
-          else
-            keytool -genkey -v -keystore celora-release.jks -storetype PKCS12               -keyalg RSA -keysize 2048 -validity 10000               -alias celora -storepass celoraRelease2026 -keypass celoraRelease2026               -dname "CN=Celora Studio, OU=Mobile, O=Celora, L=Hyderabad, S=Telangana, C=IN"
-            echo "KS_PASS=celoraRelease2026" >> $GITHUB_ENV
-            echo "KS_ALIAS=celora" >> $GITHUB_ENV
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "ERROR: RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD secrets must be set."
+            exit 1
           fi
+          echo "$KEYSTORE_B64" | base64 -d > celora-release.jks
+          echo "KS_PASS=$KEYSTORE_PASS" >> $GITHUB_ENV
+          echo "KS_ALIAS=${KEY_ALIAS:-celora}" >> $GITHUB_ENV
 
       - name: Build & Sign Non-Debuggable Release APK
         run: |
@@ -71,7 +69,9 @@ jobs:
           UNSIGNED=$(ls app/build/outputs/apk/release/*-unsigned.apk 2>/dev/null || ls app/build/outputs/apk/release/*.apk | head -n 1)
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED" ../Celora-aligned.apk
-          "$BUILD_TOOLS/apksigner" sign --ks ../celora-release.jks             --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS"             --ks-key-alias "$KS_ALIAS" --out ../Celora.apk ../Celora-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks ../celora-release.jks \
+            --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+            --ks-key-alias "$KS_ALIAS" --out ../Celora.apk ../Celora-aligned.apk
           "$BUILD_TOOLS/apksigner" verify ../Celora.apk
 
       - name: Upload Celora.apk Artifact
@@ -83,6 +83,6 @@ jobs:
       - name: Publish Release APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: Celora v1.0.1 (Signed Release)
+          tag_name: v1.0.2
+          name: Celora v1.0.2 (Production Signed)
           files: mobile/Celora.apk
