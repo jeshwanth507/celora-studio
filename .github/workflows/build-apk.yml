@@ -32,6 +32,38 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Cache Gradle Dependencies & Wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('mobile/android/**/*.gradle*', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Configure Gradle Maven Central Mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven {
+                          name = "GoogleMavenCentralMirror"
+                          url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+                      }
+                  }
+              }
+              repositories {
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+                  }
+              }
+          }
+          EOF
+
       - name: Inject App Version, Install Dependencies & Sync Capacitor
         run: |
           VER_CODE=$((40 + ${{ github.run_number }}))
@@ -91,11 +123,21 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Gradle build failed after 3 attempts."
+              exit 1
+            fi
+            echo "Gradle build attempt $attempt failed; retrying in 15s..."
+            sleep 15
+          done
           UNSIGNED=$(ls app/build/outputs/apk/release/*-unsigned.apk 2>/dev/null || ls app/build/outputs/apk/release/*.apk | head -n 1)
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED" ../Celora-aligned.apk
-          "$BUILD_TOOLS/apksigner" sign --ks ../celora-release.jks             --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS"             --ks-key-alias "$KS_ALIAS" --out ../Celora.apk ../Celora-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks ../celora-release.jks --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --out ../Celora.apk ../Celora-aligned.apk
           "$BUILD_TOOLS/apksigner" verify ../Celora.apk
 
       - name: Upload Celora.apk Artifact
