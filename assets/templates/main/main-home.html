@@ -1835,12 +1835,12 @@
     #celoraFilmGrain {
       position: fixed;
       inset: 0;
-      z-index: 1;
+      z-index: 0;
       pointer-events: none;
       opacity: 0.028;
       background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     }
-    body > *:not(#celoraAuraBg):not(#celoraFilmGrain) { position: relative; z-index: 2; }
+    main, footer { position: relative; z-index: 1; }
 
     /* Soft cursor spotlight on studio cards */
     .rail-panel, .style-card, .stage-shell {
@@ -2045,7 +2045,7 @@
             <img data-img="1" src="/static/celora_samples/sample_painted_anime.jpg" alt="illustration: Hand-painted Painted Anime watercolor portrait of the same woman at the sunny cafe window with soft ink contours and warm cel shading">
           </div>
           <span class="compare-badge badge-orig">Original</span>
-          <span class="compare-badge badge-stylized">Stylized · Painted Anime HD</span>
+          <span class="compare-badge badge-stylized">Stylized · Pastoral Watercolor</span>
           <div class="compare-handle" role="slider" tabindex="0" aria-label="Compare original and stylized portrait" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55">
             <div class="compare-knob" aria-hidden="true">≡</div>
           </div>
@@ -2274,7 +2274,7 @@
             <div class="status-row">
               <div class="status-left">
                 <span class="spinner" id="stageSpinner" aria-hidden="true"></span>
-                <span id="statusText">Ready · Graphic Novel Comic frame loaded</span>
+                <span id="statusText">Ready · Graphic Novel preview</span>
               </div>
               <span class="timer-val" id="elapsedTimer">--</span>
             </div>
@@ -2359,10 +2359,10 @@
             <div class="restyle-section" id="restyleSection">
               <div class="restyle-label">1-Click Restyle</div>
               <div class="restyle-strip">
-                <button type="button" class="restyle-pill" data-restyle="cloud_ghibli">Painted Anime HD</button>
-                <button type="button" class="restyle-pill" data-restyle="cloud_pixar">Stylized 3D HD</button>
-                <button type="button" class="restyle-pill" data-restyle="cloud_anime_hd">Anime Cinema</button>
-                <button type="button" class="restyle-pill active" data-restyle="cloud_comic">Comic Ink</button>
+                <button type="button" class="restyle-pill" data-restyle="cloud_ghibli">Pastoral Watercolor</button>
+                <button type="button" class="restyle-pill" data-restyle="cloud_pixar">3D Cinema</button>
+                <button type="button" class="restyle-pill" data-restyle="cloud_anime_hd">Celestial Anime</button>
+                <button type="button" class="restyle-pill active" data-restyle="cloud_comic">Graphic Novel</button>
               </div>
             </div>
           </div>
@@ -2717,7 +2717,7 @@
       const state = {
         mode: 'image',
         style: 'cloud_comic',
-        styleLabel: 'Graphic Novel Comic',
+        styleLabel: 'Graphic Novel',
         engine: 'cloud',
         file: null,
         imageId: null
@@ -3347,9 +3347,13 @@
               const first = (u.fullname || u.email || 'Creator').split(/[\s@]/)[0];
               greetEl.textContent = getGreetingPrefix() + ', ' + first;
               greetEl.classList.add('visible');
+              const _at = document.getElementById('webAuthTrigger');
+              if (_at) _at.textContent = 'Account';
             } catch (_) { greetEl.classList.remove('visible'); }
           } else {
             greetEl.classList.remove('visible');
+            const _at = document.getElementById('webAuthTrigger');
+            if (_at) _at.textContent = 'Sign In';
           }
         }
       }
