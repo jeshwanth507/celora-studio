@@ -64,6 +64,14 @@ jobs:
           if ! grep -q "REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application|' "$MANIFEST"
           fi
+          for PERM in READ_MEDIA_IMAGES READ_MEDIA_VIDEO POST_NOTIFICATIONS; do
+            if ! grep -q "$PERM" "$MANIFEST"; then
+              sed -i "s|<application|<uses-permission android:name=\"android.permission.${PERM}\" />\n    <application|" "$MANIFEST"
+            fi
+          done
+          if ! grep -q "READ_EXTERNAL_STORAGE" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <application|' "$MANIFEST"
+          fi
 
       - name: Decode Permanent Release Keystore
         env:

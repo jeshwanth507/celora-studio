@@ -744,6 +744,265 @@
     }
     #mobPeekBadge.show { opacity: 1; }
 
+  
+    /* === Animated Celora Splash Screen (Plays Every Launch) === */
+    #celoraSplash {
+      position: absolute;
+      inset: 0;
+      z-index: 999;
+      background: #05070a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+    }
+    #celoraSplash.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .splash-aura {
+      position: absolute;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 90, 60, 0.24) 0%, rgba(168, 85, 247, 0.10) 45%, transparent 72%);
+      filter: blur(18px);
+      animation: splashPulse 1.8s ease-in-out infinite;
+    }
+    @keyframes splashPulse {
+      0%, 100% { transform: scale(0.88); opacity: 0.55; }
+      50% { transform: scale(1.12); opacity: 1; }
+    }
+    .splash-logo-wrap {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 28px;
+    }
+    .splash-wordmark {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      opacity: 0;
+      transform: translateY(8px) scale(0.94);
+      animation: splashTextIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
+    }
+    .splash-spark {
+      display: inline-block;
+      color: #ff5a3c;
+      margin-left: 2px;
+      animation: splashSparkSpin 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards;
+      opacity: 0;
+    }
+    @keyframes splashTextIn {
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes splashSparkSpin {
+      0% { opacity: 0; transform: scale(0.3) rotate(-60deg); }
+      60% { opacity: 1; transform: scale(1.25) rotate(12deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    .splash-frame-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .splash-frame-path {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-dasharray: 120;
+      stroke-dashoffset: 120;
+      animation: splashDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+    }
+    @keyframes splashDraw {
+      to { stroke-dashoffset: 0; }
+    }
+    .splash-foot {
+      position: absolute;
+      bottom: max(28px, env(safe-area-inset-bottom));
+      text-align: center;
+      opacity: 0;
+      animation: splashTextIn 0.6s ease 0.55s forwards;
+    }
+    .splash-foot-top {
+      font-size: 11px;
+      color: #8c9aaa;
+      letter-spacing: 0.03em;
+    }
+    .splash-foot-brand {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      color: #f3f6f4;
+      margin-top: 3px;
+    }
+
+    /* === Full-Screen Flagship Onboarding Wizard === */
+    #celoraWizard {
+      position: absolute;
+      inset: 0;
+      z-index: 420;
+      background: #07090e;
+      display: none;
+      flex-direction: column;
+      padding: max(20px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
+      overflow-y: auto;
+    }
+    #celoraWizard.open { display: flex; }
+    .wiz-progress {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 22px;
+    }
+    .wiz-bar {
+      flex: 1;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .wiz-bar.active { background: #ff5a3c; }
+    .wiz-bar.done { background: rgba(255, 255, 255, 0.65); }
+    .wiz-step {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      animation: wizFade 0.28s ease;
+    }
+    .wiz-step.active { display: flex; }
+    @keyframes wizFade {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .wiz-eyebrow {
+      font-size: 13px;
+      color: #9ba8b8;
+      margin-bottom: 6px;
+    }
+    .wiz-h1 {
+      font-size: 25px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+      margin: 0 0 14px;
+      line-height: 1.2;
+    }
+    .wiz-copy {
+      font-size: 13.5px;
+      line-height: 1.62;
+      color: #b8c4d2;
+      margin: 0 0 14px;
+    }
+    .wiz-link {
+      color: #ff5a3c;
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .wiz-spacer { flex: 1; min-height: 18px; }
+    .wiz-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .wiz-card {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      width: 100%;
+      padding: 10px 14px 10px 10px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .wiz-card:active { transform: scale(0.98); }
+    .wiz-card:hover, .wiz-card.picked {
+      border-color: rgba(255, 90, 60, 0.65);
+      background: rgba(255, 90, 60, 0.10);
+    }
+    .wiz-thumb {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      color: #9ba8b8;
+    }
+    .wiz-card-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .wiz-cat {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      color: #8c9aaa;
+      text-transform: uppercase;
+    }
+    .wiz-label {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #f4f7fa;
+      margin-top: 2px;
+    }
+    .wiz-chev {
+      color: #7c8a99;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .wiz-perm-hero {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px 10px;
+    }
+    .wiz-perm-icon {
+      width: 74px;
+      height: 74px;
+      border-radius: 22px;
+      background: linear-gradient(135deg, rgba(255, 90, 60, 0.22), rgba(168, 85, 247, 0.18));
+      border: 1px solid rgba(255, 90, 60, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      box-shadow: 0 14px 36px rgba(255, 90, 60, 0.18);
+    }
+    .wiz-skip {
+      background: none;
+      border: none;
+      color: #8c9aaa;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 12px;
+      cursor: pointer;
+      text-align: center;
+      width: 100%;
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -752,6 +1011,108 @@
 <body>
 
   <div class="phone-frame">
+    <!-- Animated Celora Splash Screen (Plays Every Launch) -->
+    <div id="celoraSplash" aria-hidden="true">
+      <div class="splash-aura"></div>
+      <div class="splash-logo-wrap">
+        <svg class="splash-frame-svg" viewBox="0 0 210 86" preserveAspectRatio="none">
+          <path class="splash-frame-path" d="M 38 6 L 10 6 L 10 28 M 172 6 L 200 6 L 200 28 M 10 58 L 10 80 L 38 80 M 200 58 L 200 80 L 172 80" />
+        </svg>
+        <div class="splash-wordmark">Celora<span class="splash-spark">&#10022;</span></div>
+      </div>
+      <div class="splash-foot">
+        <div class="splash-foot-top">Made with &#9829; by</div>
+        <div class="splash-foot-brand">CELORA STUDIO</div>
+      </div>
+    </div>
+
+    <!-- Full-Screen First-Launch Onboarding Wizard -->
+    <section id="celoraWizard" aria-label="Celora Setup">
+      <div class="wiz-progress">
+        <div class="wiz-bar active" id="wizBar1"></div>
+        <div class="wiz-bar" id="wizBar2"></div>
+        <div class="wiz-bar" id="wizBar3"></div>
+      </div>
+
+      <!-- Step 1: Privacy & Media Consent -->
+      <div class="wiz-step active" id="wizStep1">
+        <div class="wiz-eyebrow">Welcome to Celora &#128075;</div>
+        <h1 class="wiz-h1">We value your privacy &#128274;</h1>
+        <p class="wiz-copy">To transform your photos and videos into illustrated artwork, Celora processes your uploaded media securely over encrypted TLS connections.</p>
+        <p class="wiz-copy">Signature styles temporarily process your image on external AI GPU servers and automatically delete temporary files within 24 hours. Instant styles and local tools keep processing lightweight and fast.</p>
+        <p class="wiz-copy">By tapping <strong>Accept &amp; Continue</strong>, you confirm you have permission to stylize the media you upload (including parental consent for any minors) and accept our <span class="wiz-link" id="wizOpenPolicy">Terms &amp; Privacy Policy</span>.</p>
+        <div class="wiz-spacer"></div>
+        <button type="button" class="pill-cta-white" id="wizPrivacyNext">
+          Accept &amp; Continue
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+
+      <!-- Step 2: Personalize Experience -->
+      <div class="wiz-step" id="wizStep2">
+        <div class="wiz-eyebrow">Welcome to Celora!</div>
+        <h1 class="wiz-h1">What brings you here?</h1>
+        <div class="wiz-list">
+          <button type="button" class="wiz-card" data-goal="watercolor" data-style="cloud_ghibli" data-tab="image">
+            <img class="wiz-thumb" src="samples/sample_painted_anime.jpg" alt="">
+            <div class="wiz-card-meta"><div class="wiz-cat">Signature</div><div class="wiz-label">Pastoral Watercolor Art</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+          <button type="button" class="wiz-card" data-goal="3d" data-style="cloud_pixar" data-tab="image">
+            <img class="wiz-thumb" src="samples/sample_stylized_3d.jpg" alt="">
+            <div class="wiz-card-meta"><div class="wiz-cat">Signature</div><div class="wiz-label">3D Cinema Portraits</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+          <button type="button" class="wiz-card" data-goal="anime" data-style="cloud_anime_hd" data-tab="image">
+            <img class="wiz-thumb" src="samples/sample_painted_anime.jpg" alt="">
+            <div class="wiz-card-meta"><div class="wiz-cat">Signature</div><div class="wiz-label">Celestial Anime Frames</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+          <button type="button" class="wiz-card" data-goal="comic" data-style="cloud_comic" data-tab="image">
+            <img class="wiz-thumb" src="samples/sample_comic.jpg" alt="">
+            <div class="wiz-card-meta"><div class="wiz-cat">Signature</div><div class="wiz-label">Graphic Novel Comics</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+          <button type="button" class="wiz-card" data-goal="video" data-style="AnimeGANv3_Hayao_36" data-tab="video">
+            <img class="wiz-thumb" src="samples/sample_cel.jpg" alt="">
+            <div class="wiz-card-meta"><div class="wiz-cat">Video &amp; GIF</div><div class="wiz-label">Animated Videos &amp; GIF Loops</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+          <button type="button" class="wiz-card" data-goal="portrait" data-style="face_paint_512_v2_0" data-tab="image">
+            <img class="wiz-thumb" src="samples/sample_orig.jpg" alt="">
+            <div class="wiz-card-meta"><div class="wiz-cat">Instant</div><div class="wiz-label">Fast Illustrated Portraits</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+          <button type="button" class="wiz-card" data-goal="explore" data-style="cloud_ghibli" data-tab="image">
+            <div class="wiz-thumb">&#10022;</div>
+            <div class="wiz-card-meta"><div class="wiz-cat">All Styles</div><div class="wiz-label">Just Exploring</div></div>
+            <span class="wiz-chev">&#8250;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Native Device Permissions -->
+      <div class="wiz-step" id="wizStep3">
+        <div class="wiz-eyebrow">One last step</div>
+        <h1 class="wiz-h1">Allow media &amp; alerts</h1>
+        <div class="wiz-perm-hero">
+          <div class="wiz-perm-icon">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff5a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+          </div>
+          <p class="wiz-copy" style="max-width:290px;">To pick photos &amp; videos, save your creations to your gallery, and notify you of new releases, Celora needs media and notification permissions.</p>
+        </div>
+        <button type="button" class="pill-cta-white" id="wizAllowPermsBtn">
+          Allow Access
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button type="button" class="wiz-skip" id="wizSkipPermsBtn">Skip for now</button>
+      </div>
+    </section>
+
     <!-- ================================================================
          STEP 1: REMINI-STYLE CINEMATIC WELCOME SCREEN
          ================================================================ -->
@@ -2469,6 +2830,121 @@
       if ($('mobExpEdited')) $('mobExpEdited').addEventListener('click', () => exportMobSocialCard('edited'));
       if ($('mobExpCollage')) $('mobExpCollage').addEventListener('click', () => exportMobSocialCard('collage'));
       if ($('mobExpStory')) $('mobExpStory').addEventListener('click', () => exportMobSocialCard('story'));
+
+
+      // === Animated Brand Splash (Plays Every Launch) + Flagship Onboarding Wizard ===
+      (function initCeloraSplashAndWizard() {
+        const splash = $('celoraSplash');
+        if (splash) {
+          setTimeout(() => { splash.classList.add('done'); }, 1850);
+          setTimeout(() => { splash.style.display = 'none'; }, 2450);
+        }
+
+        const wiz = $('celoraWizard');
+        const setWizStep = (n) => {
+          [1, 2, 3].forEach((i) => {
+            const st = $('wizStep' + i);
+            const bar = $('wizBar' + i);
+            if (st) st.classList.toggle('active', i === n);
+            if (bar) {
+              bar.classList.remove('active', 'done');
+              if (i < n) bar.classList.add('done');
+              else if (i === n) bar.classList.add('active');
+            }
+          });
+        };
+
+        const finishWizard = () => {
+          localStorage.setItem('celora_onboard_v2', '1');
+          localStorage.setItem('cs_terms_v1', '1');
+          state.termsAccepted = true;
+          if (wiz) wiz.classList.remove('open');
+          if (!state.authToken) {
+            state.pendingAuthMode = 'register';
+            if ($('authSheet')) $('authSheet').classList.add('open');
+          }
+        };
+
+        // Route Get Started -> Flagship Wizard on first launch
+        const gsBtn = $('getStartedBtn');
+        if (gsBtn && wiz) {
+          gsBtn.addEventListener('click', (e) => {
+            if (localStorage.getItem('celora_onboard_v2') !== '1') {
+              e.stopImmediatePropagation();
+              celoraHaptic(10);
+              setWizStep(1);
+              wiz.classList.add('open');
+            }
+          }, true);
+        }
+
+        if ($('wizOpenPolicy')) {
+          $('wizOpenPolicy').addEventListener('click', () => {
+            if ($('termsSheet')) $('termsSheet').classList.add('open');
+          });
+        }
+        if ($('wizPrivacyNext')) {
+          $('wizPrivacyNext').addEventListener('click', () => {
+            celoraHaptic(10);
+            localStorage.setItem('cs_terms_v1', '1');
+            state.termsAccepted = true;
+            setWizStep(2);
+          });
+        }
+
+        document.querySelectorAll('#wizStep2 .wiz-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            celoraHaptic(10);
+            const goal = card.dataset.goal || 'explore';
+            const styleId = card.dataset.style || 'cloud_ghibli';
+            const tab = card.dataset.tab || 'image';
+            localStorage.setItem('celora_pref_goal', goal);
+            localStorage.setItem('celora_pref_style', styleId);
+            localStorage.setItem('celora_pref_tab', tab);
+            const found = (state.styles || STYLES).find((s) => s.id === styleId);
+            if (found) {
+              state.selected = found;
+              if (typeof renderFilmstrip === 'function') renderFilmstrip();
+              if (typeof updateMobAura === 'function') updateMobAura(found.id);
+            }
+            if (tab !== 'image') {
+              const dockBtn = document.querySelector(`.tab-dock .dock-item[data-tab="${tab}"]`);
+              if (dockBtn) dockBtn.click();
+            }
+            // If native permissions already granted, skip straight to Sign Up
+            try {
+              if (window.CeloraNative && window.CeloraNative.hasMediaPermission && window.CeloraNative.hasMediaPermission()) {
+                finishWizard();
+                return;
+              }
+            } catch (_) {}
+            setWizStep(3);
+          });
+        });
+
+        window.__onCeloraPermissionsResult = function () {
+          finishWizard();
+        };
+
+        if ($('wizAllowPermsBtn')) {
+          $('wizAllowPermsBtn').addEventListener('click', () => {
+            celoraHaptic(12);
+            try {
+              if (window.CeloraNative && window.CeloraNative.requestAppPermissions) {
+                window.CeloraNative.requestAppPermissions();
+                return;
+              }
+            } catch (_) {}
+            finishWizard();
+          });
+        }
+        if ($('wizSkipPermsBtn')) {
+          $('wizSkipPermsBtn').addEventListener('click', () => {
+            celoraHaptic(8);
+            finishWizard();
+          });
+        }
+      })();
 
     })();
   </script>
