@@ -1921,6 +1921,93 @@
     }
     #webPeekPill.show { opacity: 1; }
 
+  
+    /* === Phase 2 Creative Studio Tools (Web) === */
+    .finish-bar {
+      display: none;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(11, 14, 20, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      flex-direction: column;
+      gap: 12px;
+    }
+    .finish-bar.show { display: flex; }
+    .finish-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .finish-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #929d9a;
+    }
+    .finish-reset-btn {
+      background: rgba(255, 255, 255, 0.06);
+      color: #dfe7e0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .finish-reset-btn:hover { border-color: rgba(255, 90, 60, 0.6); }
+    .finish-sliders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px 14px;
+    }
+    .fin-ctrl {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .fin-ctrl label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #b7c2c0;
+    }
+    .fin-ctrl input[type="range"] {
+      width: 100%;
+      accent-color: #ff5a3c;
+      cursor: pointer;
+    }
+    .export-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .export-pill {
+      background: rgba(255, 255, 255, 0.05);
+      color: #dfe7e0;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+    }
+    .export-pill:hover {
+      border-color: rgba(255, 90, 60, 0.75);
+      background: rgba(255, 90, 60, 0.12);
+      transform: translateY(-1px);
+    }
+    .export-pill.primary {
+      background: rgba(255, 90, 60, 0.18);
+      border-color: rgba(255, 90, 60, 0.55);
+      color: #fff;
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2352,6 +2439,37 @@
               <div class="telemetry-group" id="telAudioGroup">
                 <span class="dot-inline" style="background-color: var(--audio-green);"></span>
                 <span id="telAudio">CIELAB: ON</span>
+              </div>
+            </div>
+
+            <!-- Phase 2: Creative Finish & Social Export Bar (shown after photo generation) -->
+            <div class="finish-bar" id="webFinishBar">
+              <div class="finish-top">
+                <span class="finish-title">Creative Finish &amp; Social Export</span>
+                <button type="button" class="finish-reset-btn" id="webFinishReset">Reset</button>
+              </div>
+              <div class="finish-sliders">
+                <div class="fin-ctrl">
+                  <label for="webBlendRange"><span>Style Strength</span><strong id="webBlendVal">100%</strong></label>
+                  <input type="range" id="webBlendRange" min="0" max="100" value="100">
+                </div>
+                <div class="fin-ctrl">
+                  <label for="webSatRange"><span>Vibrance</span><strong id="webSatVal">100%</strong></label>
+                  <input type="range" id="webSatRange" min="50" max="150" value="100">
+                </div>
+                <div class="fin-ctrl">
+                  <label for="webConRange"><span>Contrast</span><strong id="webConVal">100%</strong></label>
+                  <input type="range" id="webConRange" min="70" max="140" value="100">
+                </div>
+                <div class="fin-ctrl">
+                  <label for="webWarmRange"><span>Warmth</span><strong id="webWarmVal">0</strong></label>
+                  <input type="range" id="webWarmRange" min="0" max="40" value="0">
+                </div>
+              </div>
+              <div class="export-row">
+                <button type="button" class="export-pill primary" id="webExpEdited">Download Finished PNG</button>
+                <button type="button" class="export-pill" id="webExpCollage">Before / After Collage</button>
+                <button type="button" class="export-pill" id="webExpStory">9:16 Story Card</button>
               </div>
             </div>
 
@@ -2858,7 +2976,7 @@
 
       mediaInput.addEventListener('change', (e) => {
         if (!requireSignInForUpload(e)) { mediaInput.value = ''; return; }
-        const _dlHide = document.getElementById('downloadBtn'); if (_dlHide) _dlHide.style.display = 'none';
+        const _dlHide = document.getElementById('downloadBtn'); if (_dlHide) _dlHide.style.display = 'none'; const _fb2 = document.getElementById('webFinishBar'); if (_fb2) _fb2.classList.remove('show');
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         state.file = file;
@@ -3036,6 +3154,8 @@
               if (data.original_url) document.getElementById('stageOrigImg').src = data.original_url;
               stageOutImg.src = data.output_url;
               if (typeof playWebRevealSweep === 'function') playWebRevealSweep();
+              if (typeof resetWebFinish === 'function') resetWebFinish();
+              if (document.getElementById('webFinishBar')) document.getElementById('webFinishBar').classList.add('show');
             }
             downloadBtn.href = data.download_url || data.output_url;
             downloadBtn.style.display = 'inline-flex';
@@ -3462,6 +3582,156 @@
         beam.classList.add('sweeping');
       }
 
+
+      // === Phase 2: Creative Finish Sliders + Client-Side Collage & 9:16 Story Export ===
+      const webFinishBar = document.getElementById('webFinishBar');
+      const webBlendRange = document.getElementById('webBlendRange');
+      const webSatRange = document.getElementById('webSatRange');
+      const webConRange = document.getElementById('webConRange');
+      const webWarmRange = document.getElementById('webWarmRange');
+
+      function _getWebFinishVals() {
+        return {
+          blend: (Number(webBlendRange ? webBlendRange.value : 100) || 0) / 100,
+          sat: Number(webSatRange ? webSatRange.value : 100) || 100,
+          con: Number(webConRange ? webConRange.value : 100) || 100,
+          warm: Number(webWarmRange ? webWarmRange.value : 0) || 0,
+        };
+      }
+
+      function applyWebFinishPreview() {
+        const v = _getWebFinishVals();
+        if (document.getElementById('webBlendVal')) document.getElementById('webBlendVal').textContent = Math.round(v.blend * 100) + '%';
+        if (document.getElementById('webSatVal')) document.getElementById('webSatVal').textContent = v.sat + '%';
+        if (document.getElementById('webConVal')) document.getElementById('webConVal').textContent = v.con + '%';
+        if (document.getElementById('webWarmVal')) document.getElementById('webWarmVal').textContent = v.warm > 0 ? ('+' + v.warm) : '0';
+        if (stageOutImg) {
+          stageOutImg.style.opacity = String(v.blend);
+          stageOutImg.style.filter = `saturate(${v.sat}%) contrast(${v.con}%) sepia(${v.warm}%)`;
+        }
+      }
+
+      function resetWebFinish() {
+        if (webBlendRange) webBlendRange.value = '100';
+        if (webSatRange) webSatRange.value = '100';
+        if (webConRange) webConRange.value = '100';
+        if (webWarmRange) webWarmRange.value = '0';
+        applyWebFinishPreview();
+      }
+
+      [webBlendRange, webSatRange, webConRange, webWarmRange].forEach((el) => {
+        if (el) el.addEventListener('input', applyWebFinishPreview);
+      });
+      const webFinishResetBtn = document.getElementById('webFinishReset');
+      if (webFinishResetBtn) webFinishResetBtn.addEventListener('click', resetWebFinish);
+
+      function _loadImgForCanvas(src) {
+        return new Promise((resolve, reject) => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = src;
+        });
+      }
+
+      function _drawBlendedOutput(ctx, origIm, outIm, x, y, w, h, v) {
+        ctx.save();
+        ctx.drawImage(origIm, x, y, w, h);
+        ctx.globalAlpha = v.blend;
+        ctx.filter = `saturate(${v.sat}%) contrast(${v.con}%) sepia(${v.warm}%)`;
+        ctx.drawImage(outIm, x, y, w, h);
+        ctx.restore();
+      }
+
+      function _triggerCanvasDownload(canvas, filename) {
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const u = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = u;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(u), 2000);
+        }, 'image/png');
+      }
+
+      async function exportWebSocialCard(kind) {
+        const origEl = document.getElementById('stageOrigImg');
+        if (!origEl || !stageOutImg || !stageOutImg.src) return;
+        const v = _getWebFinishVals();
+        const [origIm, outIm] = await Promise.all([
+          _loadImgForCanvas(origEl.src),
+          _loadImgForCanvas(stageOutImg.src),
+        ]);
+        const c = document.createElement('canvas');
+        const ctx = c.getContext('2d');
+        const styleName = state.styleLabel || 'Celora Style';
+
+        if (kind === 'edited') {
+          c.width = outIm.naturalWidth || 1024;
+          c.height = outIm.naturalHeight || 1024;
+          _drawBlendedOutput(ctx, origIm, outIm, 0, 0, c.width, c.height, v);
+          _triggerCanvasDownload(c, 'celora_finished.png');
+        } else if (kind === 'collage') {
+          const tileW = Math.min(900, outIm.naturalWidth || 800);
+          const ratio = (outIm.naturalHeight || 800) / Math.max(1, outIm.naturalWidth || 800);
+          const tileH = Math.round(tileW * ratio);
+          const pad = 28, foot = 64;
+          c.width = tileW * 2 + pad * 3;
+          c.height = tileH + pad * 2 + foot;
+          ctx.fillStyle = '#070a10';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(origIm, pad, pad, tileW, tileH);
+          _drawBlendedOutput(ctx, origIm, outIm, pad * 2 + tileW, pad, tileW, tileH, v);
+          ctx.fillStyle = 'rgba(5,7,10,0.78)';
+          ctx.fillRect(pad + 16, pad + 16, 118, 34);
+          ctx.fillRect(pad * 2 + tileW + 16, pad + 16, Math.min(tileW - 32, styleName.length * 10 + 44), 34);
+          ctx.fillStyle = '#f3f6f4';
+          ctx.font = '700 15px sans-serif';
+          ctx.fillText('ORIGINAL', pad + 32, pad + 38);
+          ctx.fillText(styleName.toUpperCase(), pad * 2 + tileW + 32, pad + 38);
+          ctx.fillStyle = '#929d9a';
+          ctx.font = '600 18px sans-serif';
+          ctx.fillText('CELORA STUDIO', pad, c.height - 24);
+          _triggerCanvasDownload(c, 'celora_before_after.png');
+        } else if (kind === 'story') {
+          c.width = 1080;
+          c.height = 1920;
+          ctx.save();
+          ctx.filter = 'blur(42px) brightness(0.45) saturate(1.25)';
+          ctx.drawImage(outIm, -120, -120, 1320, 2160);
+          ctx.restore();
+          const maxW = 940, maxH = 1360;
+          const s = Math.min(maxW / Math.max(1, outIm.naturalWidth), maxH / Math.max(1, outIm.naturalHeight));
+          const dw = Math.round(outIm.naturalWidth * s);
+          const dh = Math.round(outIm.naturalHeight * s);
+          const dx = Math.round((1080 - dw) / 2);
+          const dy = Math.round((1920 - dh) / 2) - 40;
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.65)';
+          ctx.shadowBlur = 44;
+          ctx.fillStyle = '#0b0e14';
+          ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 16);
+          ctx.restore();
+          _drawBlendedOutput(ctx, origIm, outIm, dx, dy, dw, dh, v);
+          ctx.fillStyle = '#f3f6f4';
+          ctx.font = '700 34px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(styleName, 540, dy + dh + 78);
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
+          ctx.font = '600 22px sans-serif';
+          ctx.fillText('MADE WITH CELORA STUDIO', 540, dy + dh + 118);
+          _triggerCanvasDownload(c, 'celora_story_9x16.png');
+        }
+      }
+
+      if (document.getElementById('webExpEdited')) document.getElementById('webExpEdited').addEventListener('click', () => exportWebSocialCard('edited'));
+      if (document.getElementById('webExpCollage')) document.getElementById('webExpCollage').addEventListener('click', () => exportWebSocialCard('collage'));
+      if (document.getElementById('webExpStory')) document.getElementById('webExpStory').addEventListener('click', () => exportWebSocialCard('story'));
+
       const mediaInputEl = document.getElementById('mediaInput');
       if (mediaInputEl && clearMediaBtn) {
         mediaInputEl.addEventListener('change', () => {
@@ -3474,7 +3744,7 @@
           e.stopPropagation();
           if (window._celoraResetState) window._celoraResetState();
           mediaInputEl.value = '';
-          const _dl = document.getElementById('downloadBtn'); if (_dl) _dl.style.display = 'none';
+          const _dl = document.getElementById('downloadBtn'); if (_dl) _dl.style.display = 'none'; const _fb = document.getElementById('webFinishBar'); if (_fb) _fb.classList.remove('show');
           clearMediaBtn.classList.remove('visible');
           const ut = document.getElementById('uploadThumb');
           const un = document.getElementById('uploadName');

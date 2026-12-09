@@ -977,6 +977,7 @@
       <div class="peek-hint" id="peekHint">Drag to compare</div>
 
       <div class="stage-fab-group" id="stageFabs" style="display:none;">
+        <button type="button" class="fab-pill" id="finishBtn" style="background:rgba(255,90,60,0.22);border-color:rgba(255,90,60,0.55);">Finish</button>
         <button type="button" class="fab-pill" id="saveBtn">Save</button>
         <button type="button" class="fab-pill" id="shareBtn">Share</button>
       </div>
@@ -1110,6 +1111,42 @@
         <button type="button" class="signout-btn" id="laterUpdateBtn" style="margin-top:-4px;opacity:0.75;">Later</button>
       </div>
     </div>
+
+    <!-- Creative Finish & Social Export Sheet -->
+    <div class="flow-sheet-bg" id="finishSheet">
+      <div class="flow-sheet">
+        <div class="sheet-drag"></div>
+        <div class="sheet-head-row">
+          <h2>Creative Finish</h2>
+          <button type="button" class="sheet-x" id="closeFinishBtn" data-close="finishSheet">&times;</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c7d2e0;">
+            <span style="display:flex;justify-content:space-between;"><span>Style Strength</span><strong id="mobBlendVal">100%</strong></span>
+            <input type="range" id="mobBlendRange" min="0" max="100" value="100" style="width:100%;accent-color:#ff5a3c;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c7d2e0;">
+            <span style="display:flex;justify-content:space-between;"><span>Vibrance</span><strong id="mobSatVal">100%</strong></span>
+            <input type="range" id="mobSatRange" min="50" max="150" value="100" style="width:100%;accent-color:#ff5a3c;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c7d2e0;">
+            <span style="display:flex;justify-content:space-between;"><span>Contrast</span><strong id="mobConVal">100%</strong></span>
+            <input type="range" id="mobConRange" min="70" max="140" value="100" style="width:100%;accent-color:#ff5a3c;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c7d2e0;">
+            <span style="display:flex;justify-content:space-between;"><span>Warmth</span><strong id="mobWarmVal">0</strong></span>
+            <input type="range" id="mobWarmRange" min="0" max="40" value="0" style="width:100%;accent-color:#ff5a3c;">
+          </label>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+          <button type="button" class="signout-btn" id="mobExpCollage" style="margin:0;background:rgba(255,90,60,0.16);border:1px solid rgba(255,90,60,0.45);color:#fff;">Before / After</button>
+          <button type="button" class="signout-btn" id="mobExpStory" style="margin:0;background:rgba(99,102,241,0.16);border:1px solid rgba(99,102,241,0.45);color:#fff;">9:16 Story</button>
+        </div>
+        <button type="button" class="pill-cta-red" id="mobExpEdited">Save Finished PNG</button>
+        <button type="button" class="signout-btn" id="mobFinishReset" style="margin-top:-4px;opacity:0.75;">Reset Adjustments</button>
+      </div>
+    </div>
+
   </div>
 
   <script>
@@ -1719,6 +1756,7 @@
                 $('origImg').src = finalPayload.original_url;
                 $('afterImg').src = finalPayload.output_url;
                 if (typeof playMobRevealSweep === 'function') playMobRevealSweep();
+                if (typeof resetMobFinish === 'function') resetMobFinish();
                 $('afterImg').style.filter = 'none';
                 state.lastDownloadUrl = finalPayload.download_url; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
                 state.lastFilename = finalPayload.filename || 'celora_image.png';
@@ -2273,6 +2311,164 @@
         window.addEventListener('pointerup', _endMobPeek);
         window.addEventListener('pointercancel', _endMobPeek);
       }
+
+
+      // === Phase 2: Creative Finish Sliders + Social Export (Mobile) ===
+      function _getMobFinishVals() {
+        return {
+          blend: (Number($('mobBlendRange') ? $('mobBlendRange').value : 100) || 0) / 100,
+          sat: Number($('mobSatRange') ? $('mobSatRange').value : 100) || 100,
+          con: Number($('mobConRange') ? $('mobConRange').value : 100) || 100,
+          warm: Number($('mobWarmRange') ? $('mobWarmRange').value : 0) || 0,
+        };
+      }
+      function applyMobFinishPreview() {
+        const v = _getMobFinishVals();
+        if ($('mobBlendVal')) $('mobBlendVal').textContent = Math.round(v.blend * 100) + '%';
+        if ($('mobSatVal')) $('mobSatVal').textContent = v.sat + '%';
+        if ($('mobConVal')) $('mobConVal').textContent = v.con + '%';
+        if ($('mobWarmVal')) $('mobWarmVal').textContent = v.warm > 0 ? ('+' + v.warm) : '0';
+        if ($('afterImg')) {
+          $('afterImg').style.opacity = String(v.blend);
+          $('afterImg').style.filter = `saturate(${v.sat}%) contrast(${v.con}%) sepia(${v.warm}%)`;
+        }
+      }
+      function resetMobFinish() {
+        if ($('mobBlendRange')) $('mobBlendRange').value = '100';
+        if ($('mobSatRange')) $('mobSatRange').value = '100';
+        if ($('mobConRange')) $('mobConRange').value = '100';
+        if ($('mobWarmRange')) $('mobWarmRange').value = '0';
+        applyMobFinishPreview();
+      }
+      ['mobBlendRange', 'mobSatRange', 'mobConRange', 'mobWarmRange'].forEach((id) => {
+        if ($(id)) $(id).addEventListener('input', applyMobFinishPreview);
+      });
+      if ($('mobFinishReset')) $('mobFinishReset').addEventListener('click', () => { celoraHaptic(8); resetMobFinish(); });
+      if ($('finishBtn')) {
+        $('finishBtn').addEventListener('click', () => {
+          if (state.tab !== 'image') { showSaveToast('Creative Finish is available for photos.'); return; }
+          celoraHaptic(10);
+          if ($('finishSheet')) $('finishSheet').classList.add('open');
+        });
+      }
+      if ($('closeFinishBtn')) {
+        $('closeFinishBtn').addEventListener('click', () => {
+          if ($('finishSheet')) $('finishSheet').classList.remove('open');
+        });
+      }
+
+      function _mobLoadImg(src) {
+        return new Promise((resolve, reject) => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = src;
+        });
+      }
+
+      async function _saveMobCanvasBlob(blob, filename) {
+        try {
+          const Cap = window.Capacitor;
+          if (Cap && Cap.Plugins && Cap.Plugins.Filesystem) {
+            const b64 = await blobToBase64(blob);
+            const saved = await Cap.Plugins.Filesystem.writeFile({
+              path: 'Celora/' + filename,
+              data: b64,
+              directory: 'DOCUMENTS',
+              recursive: true,
+            });
+            showSaveToast('Saved ' + filename + '!');
+            if (Cap.Plugins.Share && saved && saved.uri) {
+              try { await Cap.Plugins.Share.share({ title: 'Celora Studio', url: saved.uri }); } catch (_) {}
+            }
+            return;
+          }
+        } catch (_) {}
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = u; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 2000);
+        showSaveToast('Downloaded ' + filename);
+      }
+
+      async function exportMobSocialCard(kind) {
+        if (!$('origImg') || !$('afterImg') || !$('afterImg').src) return;
+        celoraHaptic(12);
+        showSaveToast('Rendering export...');
+        try {
+          const v = _getMobFinishVals();
+          const [origIm, outIm] = await Promise.all([
+            _mobLoadImg($('origImg').src),
+            _mobLoadImg($('afterImg').src),
+          ]);
+          const c = document.createElement('canvas');
+          const ctx = c.getContext('2d');
+          const styleName = (state.selected && state.selected.name) || 'Celora Style';
+
+          const drawOut = (x, y, w, h) => {
+            ctx.save();
+            ctx.drawImage(origIm, x, y, w, h);
+            ctx.globalAlpha = v.blend;
+            ctx.filter = `saturate(${v.sat}%) contrast(${v.con}%) sepia(${v.warm}%)`;
+            ctx.drawImage(outIm, x, y, w, h);
+            ctx.restore();
+          };
+
+          let fname = 'celora_finished.png';
+          if (kind === 'edited') {
+            c.width = outIm.naturalWidth || 1024;
+            c.height = outIm.naturalHeight || 1024;
+            drawOut(0, 0, c.width, c.height);
+          } else if (kind === 'collage') {
+            fname = 'celora_before_after.png';
+            const tileW = Math.min(800, outIm.naturalWidth || 720);
+            const tileH = Math.round(tileW * ((outIm.naturalHeight || 720) / Math.max(1, outIm.naturalWidth || 720)));
+            const pad = 24, foot = 58;
+            c.width = tileW * 2 + pad * 3;
+            c.height = tileH + pad * 2 + foot;
+            ctx.fillStyle = '#070a10';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(origIm, pad, pad, tileW, tileH);
+            drawOut(pad * 2 + tileW, pad, tileW, tileH);
+            ctx.fillStyle = '#f3f6f4';
+            ctx.font = '700 18px sans-serif';
+            ctx.fillText('ORIGINAL', pad + 14, pad + 34);
+            ctx.fillText(styleName.toUpperCase(), pad * 2 + tileW + 14, pad + 34);
+            ctx.fillStyle = '#929d9a';
+            ctx.font = '600 16px sans-serif';
+            ctx.fillText('CELORA STUDIO', pad, c.height - 20);
+          } else if (kind === 'story') {
+            fname = 'celora_story_9x16.png';
+            c.width = 1080; c.height = 1920;
+            ctx.save();
+            ctx.filter = 'blur(40px) brightness(0.45) saturate(1.25)';
+            ctx.drawImage(outIm, -120, -120, 1320, 2160);
+            ctx.restore();
+            const s = Math.min(940 / Math.max(1, outIm.naturalWidth), 1360 / Math.max(1, outIm.naturalHeight));
+            const dw = Math.round(outIm.naturalWidth * s);
+            const dh = Math.round(outIm.naturalHeight * s);
+            const dx = Math.round((1080 - dw) / 2);
+            const dy = Math.round((1920 - dh) / 2) - 40;
+            drawOut(dx, dy, dw, dh);
+            ctx.fillStyle = '#f3f6f4';
+            ctx.font = '700 34px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(styleName, 540, dy + dh + 78);
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.font = '600 22px sans-serif';
+            ctx.fillText('MADE WITH CELORA STUDIO', 540, dy + dh + 118);
+          }
+          if ($('finishSheet')) $('finishSheet').classList.remove('open');
+          c.toBlob((blob) => { if (blob) _saveMobCanvasBlob(blob, fname); }, 'image/png');
+        } catch (_) {
+          showSaveToast('Export failed — please try Save directly.');
+        }
+      }
+      if ($('mobExpEdited')) $('mobExpEdited').addEventListener('click', () => exportMobSocialCard('edited'));
+      if ($('mobExpCollage')) $('mobExpCollage').addEventListener('click', () => exportMobSocialCard('collage'));
+      if ($('mobExpStory')) $('mobExpStory').addEventListener('click', () => exportMobSocialCard('story'));
 
     })();
   </script>
