@@ -55,7 +55,7 @@ def _is_truthy(val) -> bool:
 
 _LOGIN_ATTEMPTS = {}
 _OTP_ATTEMPTS = {}
-_JOB_EXECUTOR = ThreadPoolExecutor(max_workers=1)
+_JOB_EXECUTOR = ThreadPoolExecutor(max_workers=max(1, int(os.getenv("JOB_WORKERS", "1"))))
 _FILE_SIGNER = TimestampSigner(salt="celora-private-media-v1")
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}

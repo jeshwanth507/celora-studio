@@ -1,3 +1,4 @@
+from django.http import JsonResponse
 from django.shortcuts import render
 from userapp.cartoon_engine import get_available_styles
 
@@ -15,3 +16,7 @@ def home(request):
             "local_styles": local_styles,
         },
     )
+
+
+def health(request):
+    return JsonResponse({"ok": True})
