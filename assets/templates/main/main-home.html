@@ -2236,6 +2236,129 @@
       margin-top: 8px; font-size: 12px; min-height: 18px; color: #6ee7b7;
     }
 
+
+    /* === Premium Single-Line Jelly Radio Studio Bar & Frosted Glass Capsule === */
+    .tab-track {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center;
+      justify-content: center;
+      gap: 9px !important;
+      width: fit-content;
+      max-width: 100%;
+      margin: 0 auto 30px !important;
+      padding: 8px 12px !important;
+      border-radius: 999px !important;
+      background: linear-gradient(135deg, rgba(46, 40, 68, 0.56) 0%, rgba(16, 18, 28, 0.88) 55%, rgba(12, 14, 22, 0.94) 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tab-track::-webkit-scrollbar { display: none; }
+
+    .tab-track-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px 0 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #c4b5fd;
+      white-space: nowrap;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .tab-track-brand::after {
+      content: "";
+      display: inline-block;
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.18);
+      margin-left: 4px;
+    }
+    @media (max-width: 720px) {
+      .tab-track-brand { display: none; }
+      .tab-track { justify-content: flex-start; padding: 7px 9px !important; }
+    }
+
+    .tab-pill {
+      position: relative;
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 18px !important;
+      border-radius: 999px !important;
+      border: 1px solid rgba(255, 255, 255, 0.06) !important;
+      background: rgba(24, 26, 35, 0.88) !important;
+      color: #e2e8f0 !important;
+      font-size: 12.5px !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition:
+        padding 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        margin 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 220ms ease,
+        color 220ms ease,
+        box-shadow 300ms ease,
+        border-color 220ms ease !important;
+      will-change: transform, padding, margin;
+    }
+    .tab-pill:hover:not(.active) {
+      background: rgba(40, 44, 58, 0.95) !important;
+      color: #ffffff !important;
+      border-color: rgba(255, 255, 255, 0.15) !important;
+      transform: translateY(-1px);
+    }
+    .tab-pill.active {
+      background: #ffffff !important;
+      color: #090c12 !important;
+      font-weight: 700 !important;
+      padding: 11px 26px !important;
+      margin: 0 5px !important;
+      transform: scale(1.06);
+      border-color: rgba(255, 255, 255, 0.9) !important;
+      box-shadow: 0 0 26px rgba(255, 255, 255, 0.30), 0 6px 18px rgba(0, 0, 0, 0.35);
+      z-index: 2;
+      animation: jellySwell 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    /* Neighbour barge nudge */
+    .tab-pill.active + .tab-pill {
+      transform: translateX(3px) scale(0.97);
+    }
+    .tab-pill:has(+ .tab-pill.active) {
+      transform: translateX(-3px) scale(0.97);
+    }
+    @keyframes jellySwell {
+      0%   { transform: scale(0.92, 1.08); }
+      45%  { transform: scale(1.11, 0.96); }
+      75%  { transform: scale(1.04, 1.02); }
+      100% { transform: scale(1.06, 1.06); }
+    }
+    .tab-pill .tab-dot {
+      display: none !important;
+    }
+
+    /* Matching subtle glow polish on top navbar capsule */
+    header .nav-links {
+      border-radius: 999px !important;
+      border: 1px solid rgba(255, 255, 255, 0.13) !important;
+      background: linear-gradient(135deg, rgba(46, 40, 68, 0.48), rgba(14, 16, 26, 0.88)) !important;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    header .nav-links a.is-active {
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.26);
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2381,6 +2504,7 @@
 
         <!-- Mode Tabs -->
         <div class="tab-track" role="tablist" aria-label="Studio Mode">
+          <span class="tab-track-brand">CELORA</span>
           <button class="tab-pill active" role="tab" aria-selected="true" data-mode="image">
             <span class="tab-dot" aria-hidden="true"></span>
             <span>Image Studio</span>
