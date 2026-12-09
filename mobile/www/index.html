@@ -43,27 +43,21 @@
 
     .phone-frame {
       position: relative;
-      width: 100%;
+      width: 100vw;
       height: 100dvh;
-      max-width: 440px;
-      margin: 0 auto;
+      height: 100svh;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      border-radius: 0;
+      border: none;
+      box-shadow: none;
       background: var(--bg);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-    }
-    @media (min-width: 520px) {
-      body {
-        display: grid;
-        place-items: center;
-        background: radial-gradient(circle at 30% 20%, #17121b 0%, #030407 70%);
-      }
-      .phone-frame {
-        height: min(92dvh, 860px);
-        border-radius: 36px;
-        border: 1px solid rgba(255,255,255,0.12);
-        box-shadow: 0 32px 96px rgba(0, 0, 0, 0.88), 0 0 0 8px #0c0e13;
-      }
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
     }
 
     /* ======================================================================
@@ -542,7 +536,7 @@
     .pick-btn { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; height: 46px; border-radius: 13px; border: 1px solid var(--line-hi); background: var(--surface-2); color: var(--ink); font-size: 12.5px; font-weight: 600; cursor: pointer; overflow: hidden; }
     .pick-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
     .go-btn { height: 46px; width: 100%; border: 0; border-radius: 13px; background: linear-gradient(135deg, var(--vermilion), var(--vermilion-hi)); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; box-shadow: 0 8px 24px rgba(224,35,28,0.36); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-    .tab-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(5,7,10,0.96); }
+    .tab-dock { display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(5,7,10,0.96); }
     .dock-item { appearance: none; border: 0; background: transparent; color: var(--ink-faint); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 0; font-size: 10px; font-weight: 600; cursor: pointer; }
     .dock-item.active { color: var(--vermilion-hi); }
 
@@ -1193,6 +1187,141 @@
       box-shadow: 0 0 0 1px rgba(255,255,255,0.16);
     }
 
+
+    /* === Cross-Platform Full-Screen, Tablet Split-View & Visual Crop Ratio Shapes === */
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: #05070a;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .lr-topbar {
+      padding-top: calc(10px + env(safe-area-inset-top));
+    }
+    .lr-body-layout {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .lr-aspect-strip {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 4px 2px 6px;
+    }
+    .lr-aspect-strip::-webkit-scrollbar { display: none; }
+    .lr-aspect-card {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      min-width: 58px;
+    }
+    .lr-aspect-card.active {
+      background: rgba(255, 90, 60, 0.18);
+      border-color: #ff5a3c;
+      color: #fff;
+      box-shadow: 0 0 14px rgba(255, 90, 60, 0.25);
+    }
+    .lr-aspect-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.8px solid rgba(226, 232, 240, 0.65);
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.05);
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+    .lr-aspect-box.dashed {
+      border-style: dashed;
+    }
+    .lr-aspect-card.active .lr-aspect-box {
+      border-color: #ff7a5c;
+      background: rgba(255, 90, 60, 0.22);
+      color: #fff;
+    }
+    .lr-aspect-sub {
+      font-size: 9px;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+    .lr-aspect-card.active .lr-aspect-sub { color: #ffb4a2; }
+
+    /* Tablet / Foldable / Landscape / Desktop adaptive optimization */
+    @media (min-width: 768px) {
+      .dock {
+        max-width: 560px;
+        width: calc(100% - 32px);
+        margin: 0 auto calc(10px + env(safe-area-inset-bottom)) !important;
+        border-radius: 22px;
+      }
+      .control-deck {
+        max-width: 780px;
+        width: 100%;
+        margin: 0 auto;
+      }
+      .flow-sheet {
+        max-width: 520px;
+        margin: 0 auto;
+        border-radius: 24px 24px 0 0;
+      }
+      .wiz-body, .wiz-step {
+        max-width: 520px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      /* Lightroom Tablet/Desktop Split-Screen: Big Photo Left + Dedicated Controls Right */
+      .lr-body-layout {
+        flex-direction: row;
+      }
+      .lr-stage {
+        flex: 1 1 auto;
+        height: 100%;
+        padding: 18px;
+      }
+      .lr-panel {
+        width: 350px;
+        max-width: 40vw;
+        max-height: none;
+        height: 100%;
+        border-top: none;
+        border-left: 1px solid rgba(255, 255, 255, 0.09);
+        padding: 14px 16px;
+      }
+      .lr-controls-body {
+        max-height: none;
+        flex: 1 1 auto;
+      }
+      .lr-curve-canvas {
+        width: 210px;
+        height: 210px;
+      }
+      .lr-wheel-canvas {
+        width: 150px;
+        height: 150px;
+      }
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1522,7 +1651,7 @@
 
       <div class="stage-pill-top" id="stagePill">
         <span class="tag-red" id="stageEngineTag">STUDIO</span>
-        <span id="stageStyleName">Painted Anime HD</span>
+        <span id="stageStyleName">Pastoral Watercolor</span>
       </div>
 
       <div class="peek-hint" id="peekHint">Drag to compare</div>
@@ -1586,7 +1715,8 @@
           </div>
         </div>
 
-        <div class="lr-stage" id="lrStage">
+        <div class="lr-body-layout">
+          <div class="lr-stage" id="lrStage">
           <canvas class="lr-canvas" id="lrCanvas"></canvas>
           <div class="lr-empty" id="lrEmpty">
             <span class="lr-empty-badge">100% FREE IN CELORA APP</span>
@@ -1612,6 +1742,7 @@
             <button type="button" class="lr-cat-pill" data-cat="crop">Crop</button>
           </div>
           <div class="lr-controls-body" id="lrControlsBody"></div>
+        </div>
         </div>
         <input type="file" id="lrFileInput" accept="image/*" style="display:none;">
       </section>
@@ -2179,6 +2310,8 @@
 
         $('galleryView').classList.toggle('show', isGallery);
         if ($('lrStudioView')) $('lrStudioView').classList.toggle('show', isEdit);
+        const topBarEl = document.querySelector('.top-bar');
+        if (topBarEl) topBarEl.style.display = isEdit ? 'none' : '';
         $('canvasView').style.display = isImg ? '' : 'none';
         $('stagePill').style.display = hideDeck ? 'none' : 'inline-flex';
         $('peekHint').style.display = isImg ? '' : 'none';
@@ -3758,14 +3891,22 @@
             });
           } else if (activeCat === 'crop') {
             const aspRow = document.createElement('div');
-            aspRow.className = 'lr-seg-row';
-            ['free', '1:1', '4:5', '16:9', '9:16', '3:2'].forEach((asp) => {
+            aspRow.className = 'lr-aspect-strip';
+            const ASPECT_SHAPES = [
+              { id: 'free', label: 'Free', sub: 'Original', w: 34, h: 26, dashed: true },
+              { id: '1:1',  label: '1:1',  sub: 'Square',   w: 30, h: 30, dashed: false },
+              { id: '4:5',  label: '4:5',  sub: 'Portrait', w: 26, h: 33, dashed: false },
+              { id: '9:16', label: '9:16', sub: 'Story',    w: 22, h: 38, dashed: false },
+              { id: '3:2',  label: '3:2',  sub: 'Classic',  w: 38, h: 26, dashed: false },
+              { id: '16:9', label: '16:9', sub: 'Wide',     w: 46, h: 26, dashed: false }
+            ];
+            ASPECT_SHAPES.forEach((sh) => {
               const b = document.createElement('button');
               b.type = 'button';
-              b.className = 'lr-seg-btn' + (a.aspect === asp ? ' active' : '');
-              b.textContent = asp === 'free' ? 'Free' : asp;
+              b.className = 'lr-aspect-card' + (a.aspect === sh.id ? ' active' : '');
+              b.innerHTML = `<div class="lr-aspect-box${sh.dashed ? ' dashed' : ''}" style="width:${sh.w}px;height:${sh.h}px;">${sh.label}</div><span class="lr-aspect-sub">${sh.sub}</span>`;
               b.addEventListener('click', () => {
-                engine.adj.aspect = asp;
+                engine.adj.aspect = sh.id;
                 pushHistory();
                 renderControls();
                 renderAndSync();
