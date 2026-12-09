@@ -696,7 +696,7 @@
             </span>
             <span>CELORA</span>
           </div>
-          <span class="rem-style-chip" id="remSlideChip">FLUX.1 · PAINTED ANIME HD</span>
+          <span class="rem-style-chip" id="remSlideChip">CLOUD HD · PAINTED ANIME</span>
         </div>
 
         <div class="rem-split-tags">
@@ -1018,16 +1018,15 @@
         <div id="appVersionTap" style="text-align:center;font-size:11px;color:#8c9aaa;margin-top:4px;cursor:pointer;">Celora v1.4</div>
       </div>
     </div>
-  </div>
 
-  <!-- Auto-Update Bottom Sheet -->
-  <div class="sheet-bg" id="updateSheet">
-    <div class="sheet-card">
-      <div class="sheet-head">
-        <div class="sheet-title">Update Available</div>
-        <button type="button" class="sheet-x" id="closeUpdateBtn">&times;</button>
-      </div>
-      <div class="sheet-body" style="display:flex;flex-direction:column;gap:12px;">
+    <!-- Auto-Update Bottom Sheet -->
+    <div class="flow-sheet-bg" id="updateSheet">
+      <div class="flow-sheet">
+        <div class="sheet-drag"></div>
+        <div class="sheet-head-row">
+          <h2>Update Available</h2>
+          <button type="button" class="sheet-x" id="closeUpdateBtn" data-close="updateSheet">&times;</button>
+        </div>
         <div id="updateVerLine" style="font-size:13px;font-weight:700;color:#10b981;">New version available</div>
         <div id="updateNotesBox" style="font-size:12px;line-height:1.55;color:#c7d2e0;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:12px;max-height:160px;overflow-y:auto;white-space:pre-wrap;"></div>
         <button type="button" class="pill-cta-red" id="installUpdateBtn" style="background:linear-gradient(135deg,#10b981,#059669);">Download &amp; Install Update</button>
@@ -2060,7 +2059,7 @@
         if ($('updateNotesBox')) {
           $('updateNotesBox').textContent = info.release_notes || 'Bug fixes, faster Cloud HD rendering, and security improvements.';
         }
-        if ($('updateSheet')) $('updateSheet').classList.add('show');
+        if ($('updateSheet')) $('updateSheet').classList.add('open');
       }
 
       async function checkForAppUpdates(manual) {
@@ -2075,7 +2074,7 @@
           if (_compareSemver(data.latest_version, APP_VERSION) > 0) {
             const dismissed = localStorage.getItem('celora_dismissed_ver') || '';
             if (!manual && dismissed === data.latest_version) return;
-            if ($('settingsSheet')) $('settingsSheet').classList.remove('show');
+            if ($('settingsSheet')) $('settingsSheet').classList.remove('open');
             openUpdateSheet(data);
           } else if (manual) {
             showSaveToast('Celora v' + APP_VERSION + ' is up to date!');
@@ -2093,7 +2092,7 @@
       }
       if ($('closeUpdateBtn')) {
         $('closeUpdateBtn').addEventListener('click', () => {
-          if ($('updateSheet')) $('updateSheet').classList.remove('show');
+          if ($('updateSheet')) $('updateSheet').classList.remove('open');
         });
       }
       if ($('laterUpdateBtn')) {
@@ -2101,7 +2100,7 @@
           if (_pendingUpdate && _pendingUpdate.latest_version) {
             localStorage.setItem('celora_dismissed_ver', _pendingUpdate.latest_version);
           }
-          if ($('updateSheet')) $('updateSheet').classList.remove('show');
+          if ($('updateSheet')) $('updateSheet').classList.remove('open');
         });
       }
       if ($('installUpdateBtn')) {
@@ -2109,7 +2108,7 @@
           if (!_pendingUpdate || !_pendingUpdate.download_url) return;
           const url = _pendingUpdate.download_url;
           showSaveToast('Downloading Celora v' + _pendingUpdate.latest_version + ' APK...');
-          if ($('updateSheet')) $('updateSheet').classList.remove('show');
+          if ($('updateSheet')) $('updateSheet').classList.remove('open');
           try {
             if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
               window.Capacitor.Plugins.Browser.open({ url });
