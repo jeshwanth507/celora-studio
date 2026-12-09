@@ -1203,7 +1203,7 @@ def rate_limited_admin_login(request, *args, **kwargs):
 
 @csrf_exempt
 def api_app_version(request):
-    """Return latest Celora Android APK version and direct download URL from GitHub Releases (cached 10m)."""
+    """Return latest Celora Android APK version and direct download URL from GitHub Releases."""
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     if request.method != "GET":
@@ -1229,16 +1229,18 @@ def api_app_version(request):
         )
 
     now = time.time()
+    force_fresh = _is_truthy(request.GET.get("fresh", "0"))
     cached = _APP_VERSION_CACHE.get("data")
-    if cached and (now - _APP_VERSION_CACHE.get("ts", 0.0) < 600):
+    if cached and not force_fresh and (now - _APP_VERSION_CACHE.get("ts", 0.0) < 120):
         return _cors(JsonResponse(cached))
 
     repo_slug = os.getenv("GITHUB_REPO", "jeshwanth507/celora-studio").strip()
+    default_notes = "New Celora release available with latest fixes and improvements."
     fallback_payload = {
         "ok": True,
         "latest_version": "1.4.0",
         "download_url": f"https://github.com/{repo_slug}/releases/latest/download/Celora.apk",
-        "release_notes": "Celora v1.4 — Qwen 2511 Fast Cloud HD, security hardening, and in-app updater.",
+        "release_notes": default_notes,
         "min_version": min_ver,
         "force_update": False,
     }
@@ -1246,27 +1248,56 @@ def api_app_version(request):
     try:
         import requests as _req
 
-        gh_headers = {"Accept": "application/vnd.github+json", "User-Agent": "Celora-Studio-Server"}
+        ua = {"User-Agent": "Celora-Studio-Server"}
+        tag = None
+        apk_url = None
+        notes = ""
+        published_at = ""
+
+        # 1. Try GitHub REST API first (gives release notes + exact asset URL)
+        gh_headers = {**ua, "Accept": "application/vnd.github+json"}
         gh_tok = os.getenv("GITHUB_TOKEN", "").strip()
         if gh_tok:
             gh_headers["Authorization"] = f"Bearer {gh_tok}"
-        resp = _req.get(f"https://api.github.com/repos/{repo_slug}/releases/latest", headers=gh_headers, timeout=8)
-        if resp.ok:
-            rel = resp.json()
-            tag = str(rel.get("tag_name") or "1.4.0").lstrip("vV")
-            apk_url = fallback_payload["download_url"]
-            for asset in rel.get("assets") or []:
-                name = str(asset.get("name") or "").lower()
-                if name.endswith(".apk") and asset.get("browser_download_url"):
-                    apk_url = asset["browser_download_url"]
-                    break
-            notes = (rel.get("body") or "").strip()[:600] or fallback_payload["release_notes"]
+        try:
+            resp = _req.get(
+                f"https://api.github.com/repos/{repo_slug}/releases/latest",
+                headers=gh_headers,
+                timeout=6,
+            )
+            if resp.ok:
+                rel = resp.json()
+                tag = str(rel.get("tag_name") or "").strip()
+                notes = (rel.get("body") or "").strip()[:600]
+                published_at = rel.get("published_at") or ""
+                for asset in rel.get("assets") or []:
+                    name = str(asset.get("name") or "").lower()
+                    if name.endswith(".apk") and asset.get("browser_download_url"):
+                        apk_url = asset["browser_download_url"]
+                        break
+        except Exception:
+            pass
+
+        # 2. Rate-limit-free fallback: follow /releases/latest 302 Location header -> /releases/tag/vX.Y.Z
+        if not tag:
+            redir = _req.head(
+                f"https://github.com/{repo_slug}/releases/latest",
+                headers=ua,
+                allow_redirects=False,
+                timeout=6,
+            )
+            loc = redir.headers.get("Location", "")
+            if "/releases/tag/" in loc:
+                tag = loc.rsplit("/releases/tag/", 1)[-1].split("?")[0].strip()
+
+        if tag:
+            clean_ver = tag.lstrip("vV")
             payload = {
                 "ok": True,
-                "latest_version": tag,
-                "download_url": apk_url,
-                "release_notes": notes,
-                "published_at": rel.get("published_at") or "",
+                "latest_version": clean_ver,
+                "download_url": apk_url or f"https://github.com/{repo_slug}/releases/download/{tag}/Celora.apk",
+                "release_notes": notes or f"Celora v{clean_ver} is ready to download and install.",
+                "published_at": published_at,
                 "min_version": min_ver,
                 "force_update": False,
             }
