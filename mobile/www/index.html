@@ -1322,6 +1322,36 @@
       }
     }
 
+
+    /* === Step 2: Local Masks & .XMP Presets === */
+    .lr-mask-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #cbd5e1; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .lr-mask-chip.active {
+      background: rgba(255,90,60,0.22);
+      border-color: #ff5a3c; color: #fff;
+    }
+    .lr-mask-chip.disabled { opacity: 0.48; }
+    .lr-mask-hint {
+      font-size: 11px; color: #94a3b8;
+      background: rgba(255,255,255,0.04);
+      border: 1px dashed rgba(255,255,255,0.12);
+      border-radius: 10px; padding: 7px 10px; line-height: 1.4;
+    }
+    .lr-preset-card { position: relative; }
+    .lr-preset-del {
+      position: absolute; top: 3px; right: 3px;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: rgba(5,7,11,0.85); color: #fda4af;
+      border: 1px solid rgba(255,255,255,0.18);
+      font-size: 11px; line-height: 14px; text-align: center;
+      cursor: pointer; padding: 0;
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1739,12 +1769,14 @@
             <button type="button" class="lr-cat-pill" data-cat="hsl">HSL</button>
             <button type="button" class="lr-cat-pill" data-cat="grade">Grade</button>
             <button type="button" class="lr-cat-pill" data-cat="effects">Effects</button>
+            <button type="button" class="lr-cat-pill" data-cat="masks">Masks</button>
             <button type="button" class="lr-cat-pill" data-cat="crop">Crop</button>
           </div>
           <div class="lr-controls-body" id="lrControlsBody"></div>
         </div>
         </div>
         <input type="file" id="lrFileInput" accept="image/*" style="display:none;">
+        <input type="file" id="lrXmpInput" accept=".xmp,application/xml,text/xml" style="display:none;">
       </section>
     </main>
 
@@ -3333,6 +3365,14 @@
         let activeHslBand = 0;
         let activeCurveCh = 'rgb';
         let activeGradeZone = 'shadows';
+        let activeMaskIdx = -1;
+        let showMaskOverlay = true;
+        let brushEraseMode = false;
+        let customPresets = [];
+        try { customPresets = JSON.parse(localStorage.getItem('celora_custom_presets_v1') || '[]') || []; } catch (_) { customPresets = []; }
+        function saveCustomPresets() {
+          try { localStorage.setItem('celora_custom_presets_v1', JSON.stringify(customPresets)); } catch (_) {}
+        }
         let showHist = true;
         let undoStack = [];
         let redoStack = [];
@@ -3409,6 +3449,39 @@
           e.target.value = '';
         });
 
+        if ($('lrXmpInput')) {
+          $('lrXmpInput').addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const parsed = LR.parseXmpPreset(String(reader.result || ''), file.name);
+                customPresets.unshift(parsed);
+                saveCustomPresets();
+                const fresh = LR.createDefaultAdjustments();
+                fresh.rotate = engine.adj.rotate;
+                fresh.straighten = engine.adj.straighten;
+                fresh.flipH = engine.adj.flipH;
+                fresh.flipV = engine.adj.flipV;
+                fresh.aspect = engine.adj.aspect;
+                fresh.masks = engine.adj.masks || [];
+                Object.assign(fresh, JSON.parse(JSON.stringify(parsed.values)));
+                engine.adj = fresh;
+                activePreset = parsed.id;
+                pushHistory();
+                renderControls();
+                renderAndSync();
+                showSaveToast(`Imported "${parsed.name}" .XMP ✓`);
+              } catch (err) {
+                showSaveToast('Could not read .XMP preset');
+              }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+          });
+        }
+
         // AI-to-Edit handoff button from Photo Studio result
         if ($('handoffEditBtn')) {
           $('handoffEditBtn').addEventListener('click', () => {
@@ -3433,29 +3506,93 @@
           });
         }
 
-        // Hold-to-Compare original
+        // Canvas Pointer: Mask Paint/Drag in Masks mode, Hold-to-Compare in all other modes
         const lrCanvas = $('lrCanvas');
-        function startCompare(e) {
+        let maskDragActive = false;
+
+        function getNormUV(e) {
+          const rect = lrCanvas.getBoundingClientRect();
+          return {
+            x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
+            y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)))
+          };
+        }
+
+        function currentMask() {
+          const list = engine.adj.masks || [];
+          if (activeMaskIdx < 0 || activeMaskIdx >= list.length) return null;
+          return list[activeMaskIdx];
+        }
+
+        function syncMaskOverlay() {
+          const mk = currentMask();
+          engine.overlayMaskIdx = (activeCat === 'masks' && showMaskOverlay && mk && mk.enabled) ? activeMaskIdx : -1;
+        }
+
+        lrCanvas.addEventListener('pointerdown', (e) => {
           if (!engine.image) return;
+          const mk = currentMask();
+          if (activeCat === 'masks' && mk) {
+            maskDragActive = true;
+            lrCanvas.setPointerCapture(e.pointerId);
+            const pt = getNormUV(e);
+            if (mk.type === 'linear') {
+              mk.x1 = pt.x; mk.y1 = pt.y; mk.x2 = pt.x + 0.01; mk.y2 = pt.y + 0.01;
+            } else if (mk.type === 'radial') {
+              mk.cx = pt.x; mk.cy = pt.y; mk.rx = 0.04; mk.ry = 0.04;
+            } else if (mk.type === 'brush') {
+              if (!Array.isArray(mk.strokes)) mk.strokes = [];
+              mk.strokes.push({ x: pt.x, y: pt.y, r: (mk.brushSize || 12) * 0.008, erase: brushEraseMode });
+            }
+            engine.markMasksDirty();
+            syncMaskOverlay();
+            renderAndSync();
+            return;
+          }
           engine.showOriginal = true;
           engine.render();
           $('lrComparePill').textContent = 'ORIGINAL';
-        }
-        function endCompare() {
+        });
+
+        lrCanvas.addEventListener('pointermove', (e) => {
+          if (!maskDragActive) return;
+          const mk = currentMask();
+          if (!mk) return;
+          const pt = getNormUV(e);
+          if (mk.type === 'linear') {
+            mk.x2 = pt.x; mk.y2 = pt.y;
+          } else if (mk.type === 'radial') {
+            mk.rx = Math.max(0.04, Math.abs(pt.x - mk.cx) * 1.15);
+            mk.ry = Math.max(0.04, Math.abs(pt.y - mk.cy) * 1.15);
+          } else if (mk.type === 'brush') {
+            mk.strokes.push({ x: pt.x, y: pt.y, r: (mk.brushSize || 12) * 0.008, erase: brushEraseMode });
+          }
+          engine.markMasksDirty();
+          syncMaskOverlay();
+          renderAndSync();
+        });
+
+        function endPointer() {
+          if (maskDragActive) {
+            maskDragActive = false;
+            pushHistory();
+            return;
+          }
           if (!engine.showOriginal) return;
           engine.showOriginal = false;
           engine.render();
-          $('lrComparePill').textContent = 'HOLD PHOTO TO COMPARE';
+          $('lrComparePill').textContent = activeCat === 'masks' ? 'DRAG ON PHOTO TO EDIT MASK' : 'HOLD PHOTO TO COMPARE';
         }
-        lrCanvas.addEventListener('pointerdown', startCompare);
-        window.addEventListener('pointerup', endCompare);
-        window.addEventListener('pointercancel', endCompare);
+        window.addEventListener('pointerup', endPointer);
+        window.addEventListener('pointercancel', endPointer);
 
         // Topbar actions
         $('lrUndoBtn').addEventListener('click', () => {
           if (undoStack.length <= 1) return;
           redoStack.push(undoStack.pop());
           engine.adj = LR.cloneAdjustments(undoStack[undoStack.length - 1]);
+          engine.markMasksDirty();
+          syncMaskOverlay();
           renderControls();
           renderAndSync();
         });
@@ -3464,6 +3601,8 @@
           const next = redoStack.pop();
           undoStack.push(next);
           engine.adj = LR.cloneAdjustments(next);
+          engine.markMasksDirty();
+          syncMaskOverlay();
           renderControls();
           renderAndSync();
         });
@@ -3486,6 +3625,9 @@
           if (!engine.image) return;
           engine.adj = LR.createDefaultAdjustments();
           activePreset = 'original';
+          activeMaskIdx = -1;
+          engine.markMasksDirty();
+          syncMaskOverlay();
           pushHistory();
           renderControls();
           renderAndSync();
@@ -3537,7 +3679,10 @@
           if (!btn) return;
           activeCat = btn.dataset.cat;
           document.querySelectorAll('.lr-cat-pill').forEach((p) => p.classList.toggle('active', p === btn));
+          syncMaskOverlay();
+          $('lrComparePill').textContent = (activeCat === 'masks' && currentMask()) ? 'DRAG ON PHOTO TO EDIT MASK' : 'HOLD PHOTO TO COMPARE';
           renderControls();
+          renderAndSync();
         });
 
         function makeSlider(label, min, max, step, val, defVal, fmt, onChange) {
@@ -3592,19 +3737,42 @@
           if (activeCat === 'presets') {
             const strip = document.createElement('div');
             strip.className = 'lr-preset-strip';
-            LR.PRESETS.forEach((p) => {
+
+            // + Import .XMP Lightroom Preset button
+            const impCard = document.createElement('button');
+            impCard.type = 'button';
+            impCard.className = 'lr-preset-card';
+            impCard.innerHTML = `<div class="lr-preset-swatch" style="background:rgba(255,90,60,0.14);border:1.5px dashed rgba(255,90,60,0.65);display:flex;align-items:center;justify-content:center;font-size:18px;color:#ff8a70;font-weight:800;">+</div><span class="lr-preset-name">Import .XMP</span>`;
+            impCard.addEventListener('click', () => { if ($('lrXmpInput')) $('lrXmpInput').click(); });
+            strip.appendChild(impCard);
+
+            const allPresets = [...customPresets, ...LR.PRESETS];
+            allPresets.forEach((p) => {
               const card = document.createElement('button');
               card.type = 'button';
               card.className = 'lr-preset-card' + (activePreset === p.id ? ' active' : '');
               card.innerHTML = `<div class="lr-preset-swatch" style="background:${p.swatch}"></div><span class="lr-preset-name">${p.name}</span>`;
+              if (p.custom) {
+                const del = document.createElement('span');
+                del.className = 'lr-preset-del';
+                del.textContent = '×';
+                del.title = 'Remove custom preset';
+                del.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  customPresets = customPresets.filter((x) => x.id !== p.id);
+                  saveCustomPresets();
+                  renderControls();
+                });
+                card.appendChild(del);
+              }
               card.addEventListener('click', () => {
                 const fresh = LR.createDefaultAdjustments();
-                // Preserve geometry when switching presets
                 fresh.rotate = a.rotate;
                 fresh.straighten = a.straighten;
                 fresh.flipH = a.flipH;
                 fresh.flipV = a.flipV;
                 fresh.aspect = a.aspect;
+                fresh.masks = a.masks || [];
                 Object.assign(fresh, JSON.parse(JSON.stringify(p.values)));
                 engine.adj = fresh;
                 activePreset = p.id;
@@ -3889,6 +4057,149 @@
                 if (commit) pushHistory();
               }));
             });
+          } else if (activeCat === 'masks') {
+            if (!Array.isArray(a.masks)) a.masks = [];
+            const addRow = document.createElement('div');
+            addRow.className = 'lr-seg-row';
+            [['linear', '+ Linear'], ['radial', '+ Radial'], ['brush', '+ Brush']].forEach(([tp, lbl]) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'lr-seg-btn';
+              b.textContent = lbl;
+              b.disabled = a.masks.length >= LR.MAX_MASKS;
+              b.addEventListener('click', () => {
+                if (a.masks.length >= LR.MAX_MASKS) return;
+                const mk = LR.createMask(tp, a.masks.length);
+                a.masks.push(mk);
+                activeMaskIdx = a.masks.length - 1;
+                showMaskOverlay = true;
+                brushEraseMode = false;
+                engine.markMasksDirty();
+                syncMaskOverlay();
+                $('lrComparePill').textContent = 'DRAG ON PHOTO TO EDIT MASK';
+                pushHistory();
+                renderControls();
+                renderAndSync();
+              });
+              addRow.appendChild(b);
+            });
+            const ovBtn = document.createElement('button');
+            ovBtn.type = 'button';
+            ovBtn.className = 'lr-seg-btn' + (showMaskOverlay ? ' active' : '');
+            ovBtn.textContent = showMaskOverlay ? 'Overlay: ON' : 'Overlay: OFF';
+            ovBtn.addEventListener('click', () => {
+              showMaskOverlay = !showMaskOverlay;
+              syncMaskOverlay();
+              renderControls();
+              renderAndSync();
+            });
+            addRow.appendChild(ovBtn);
+            body.appendChild(addRow);
+
+            if (!a.masks.length) {
+              const hint = document.createElement('div');
+              hint.className = 'lr-mask-hint';
+              hint.textContent = 'Add a Linear gradient (sky/horizon), Radial spotlight, or Freehand Brush mask, then drag directly on the photo to shape it.';
+              body.appendChild(hint);
+            } else {
+              if (activeMaskIdx < 0 || activeMaskIdx >= a.masks.length) activeMaskIdx = 0;
+              const chipRow = document.createElement('div');
+              chipRow.className = 'lr-seg-row';
+              a.masks.forEach((mk, idx) => {
+                const c = document.createElement('button');
+                c.type = 'button';
+                c.className = 'lr-mask-chip' + (idx === activeMaskIdx ? ' active' : '') + (!mk.enabled ? ' disabled' : '');
+                c.textContent = mk.name;
+                c.addEventListener('click', () => {
+                  activeMaskIdx = idx;
+                  syncMaskOverlay();
+                  renderControls();
+                  renderAndSync();
+                });
+                chipRow.appendChild(c);
+              });
+              body.appendChild(chipRow);
+
+              const mk = a.masks[activeMaskIdx];
+              const actRow = document.createElement('div');
+              actRow.className = 'lr-seg-row';
+
+              const enBtn = document.createElement('button');
+              enBtn.type = 'button'; enBtn.className = 'lr-seg-btn' + (mk.enabled ? ' active' : '');
+              enBtn.textContent = mk.enabled ? 'Visible' : 'Hidden';
+              enBtn.addEventListener('click', () => {
+                mk.enabled = !mk.enabled;
+                engine.markMasksDirty(); syncMaskOverlay(); pushHistory(); renderControls(); renderAndSync();
+              });
+
+              const invBtn = document.createElement('button');
+              invBtn.type = 'button'; invBtn.className = 'lr-seg-btn' + (mk.invert ? ' active' : '');
+              invBtn.textContent = 'Invert';
+              invBtn.addEventListener('click', () => {
+                mk.invert = !mk.invert;
+                engine.markMasksDirty(); pushHistory(); renderControls(); renderAndSync();
+              });
+
+              actRow.append(enBtn, invBtn);
+
+              if (mk.type === 'brush') {
+                const erBtn = document.createElement('button');
+                erBtn.type = 'button'; erBtn.className = 'lr-seg-btn' + (brushEraseMode ? ' active' : '');
+                erBtn.textContent = brushEraseMode ? 'Mode: Erase' : 'Mode: Paint';
+                erBtn.addEventListener('click', () => { brushEraseMode = !brushEraseMode; renderControls(); });
+
+                const clrBtn = document.createElement('button');
+                clrBtn.type = 'button'; clrBtn.className = 'lr-seg-btn';
+                clrBtn.textContent = 'Clear';
+                clrBtn.addEventListener('click', () => {
+                  mk.strokes = [];
+                  engine.markMasksDirty(); pushHistory(); renderAndSync();
+                });
+                actRow.append(erBtn, clrBtn);
+              }
+
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button'; delBtn.className = 'lr-seg-btn';
+              delBtn.style.color = '#fda4af';
+              delBtn.textContent = 'Delete';
+              delBtn.addEventListener('click', () => {
+                a.masks.splice(activeMaskIdx, 1);
+                activeMaskIdx = a.masks.length ? Math.min(activeMaskIdx, a.masks.length - 1) : -1;
+                engine.markMasksDirty(); syncMaskOverlay(); pushHistory(); renderControls(); renderAndSync();
+              });
+              actRow.appendChild(delBtn);
+              body.appendChild(actRow);
+
+              if (mk.type === 'brush') {
+                body.appendChild(makeSlider('Brush Size', 3, 35, 1, mk.brushSize || 12, 12, (v) => String(Math.round(v)), (v) => {
+                  mk.brushSize = v;
+                }));
+              }
+              body.appendChild(makeSlider('Feather', 0, 100, 1, mk.feather != null ? mk.feather : 50, 50, (v) => String(Math.round(v)), (v, commit) => {
+                mk.feather = v;
+                engine.markMasksDirty();
+                renderAndSync();
+                if (commit) pushHistory();
+              }));
+
+              const localItems = [
+                ['Mask Exposure', 'exposure', -4, 4, 0.05, 0, (v) => (v >= 0 ? '+' : '') + v.toFixed(2)],
+                ['Mask Contrast', 'contrast', -100, 100, 1, 0, (v) => String(Math.round(v))],
+                ['Mask Highlights', 'highlights', -100, 100, 1, 0, (v) => String(Math.round(v))],
+                ['Mask Shadows', 'shadows', -100, 100, 1, 0, (v) => String(Math.round(v))],
+                ['Mask Temp', 'temperature', -100, 100, 1, 0, (v) => String(Math.round(v))],
+                ['Mask Saturation', 'saturation', -100, 100, 1, 0, (v) => String(Math.round(v))],
+                ['Mask Clarity', 'clarity', -100, 100, 1, 0, (v) => String(Math.round(v))],
+                ['Mask Dehaze', 'dehaze', -100, 100, 1, 0, (v) => String(Math.round(v))]
+              ];
+              localItems.forEach(([lbl, key, mn, mx, st, df, fm]) => {
+                body.appendChild(makeSlider(lbl, mn, mx, st, mk[key] || 0, df, fm, (v, commit) => {
+                  mk[key] = v;
+                  renderAndSync();
+                  if (commit) pushHistory();
+                }));
+              });
+            }
           } else if (activeCat === 'crop') {
             const aspRow = document.createElement('div');
             aspRow.className = 'lr-aspect-strip';
