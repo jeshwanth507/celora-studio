@@ -39,6 +39,7 @@ from userapp.cartoon_engine import (
 )
 from userapp.models import (
     ConversionJob,
+    ProWaitlist,
     EmailOTP,
     Gif_c,
     Image_c,
@@ -1308,3 +1309,48 @@ def api_app_version(request):
         pass
 
     return _cors(JsonResponse(fallback_payload))
+
+
+@csrf_exempt
+def api_pro_waitlist(request):
+    """POST /api/waitlist - Joins the Celora Pro Web Photo Edit waitlist."""
+    if request.method == "OPTIONS":
+        return _cors(HttpResponse(status=204))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "Method not allowed."}, status=405))
+
+    ip = _client_ip(request)
+    if not _check_rate_limit(f"waitlist:{ip}"):
+        return _cors(JsonResponse({"ok": False, "error": "Too many requests. Please try again later."}, status=429))
+
+    try:
+        body = json.loads((request.body or b"{}").decode("utf-8"))
+    except Exception:
+        body = {}
+
+    email = str(body.get("email") or "").strip().lower()
+    plan = str(body.get("plan") or "monthly").strip().lower()
+    if plan not in ("monthly", "yearly"):
+        plan = "monthly"
+
+    if not email or "@" not in email or "." not in email.split("@")[-1] or len(email) > 250:
+        return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
+
+    obj, created = ProWaitlist.objects.get_or_create(
+        email=email,
+        defaults={"plan": plan, "source": "web_photo_edit"},
+    )
+    if not created and obj.plan != plan:
+        obj.plan = plan
+        obj.save(update_fields=["plan"])
+
+    return _cors(JsonResponse({
+        "ok": True,
+        "already_joined": not created,
+        "plan": obj.plan,
+        "message": (
+            "You're already on the Celora Pro waitlist! Meanwhile, enjoy Photo Edit 100% free in the Android app."
+            if not created
+            else "You're on the Celora Pro waitlist! Meanwhile, unlock Photo Edit 100% free in the Android app."
+        ),
+    }))

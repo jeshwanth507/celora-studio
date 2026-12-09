@@ -310,3 +310,36 @@ class CeloraApiSecurityTests(TestCase):
         self.assertTrue(body.get("ok"))
         self.assertEqual(body.get("latest_version"), "1.4.9")
         self.assertTrue(body.get("download_url", "").endswith("Celora.apk"))
+
+
+    def test_pro_waitlist_endpoint(self):
+        # Invalid email rejected
+        r_bad = self.client.post(
+            "/api/waitlist",
+            data=json.dumps({"email": "not-an-email", "plan": "yearly"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertFalse(r_bad.json().get("ok"))
+
+        # Valid join succeeds
+        r_ok = self.client.post(
+            "/api/waitlist",
+            data=json.dumps({"email": "creator@example.com", "plan": "yearly"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        d_ok = r_ok.json()
+        self.assertTrue(d_ok.get("ok"))
+        self.assertFalse(d_ok.get("already_joined"))
+        self.assertEqual(d_ok.get("plan"), "yearly")
+
+        # Duplicate join updates plan cleanly
+        r_dup = self.client.post(
+            "/api/waitlist",
+            data=json.dumps({"email": "creator@example.com", "plan": "monthly"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_dup.status_code, 200)
+        self.assertTrue(r_dup.json().get("already_joined"))
+        self.assertEqual(r_dup.json().get("plan"), "monthly")

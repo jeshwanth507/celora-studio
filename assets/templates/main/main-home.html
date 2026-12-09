@@ -2008,6 +2008,234 @@
       color: #fff;
     }
 
+
+    /* === Photo Edit PRO Web Showcase === */
+    .pro-tab-badge {
+      display: inline-flex; align-items: center;
+      padding: 2px 7px; border-radius: 999px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+      background: linear-gradient(135deg, #ff5a3c, #f59e0b);
+      color: #0b0e14; margin-left: 4px;
+    }
+    .pro-showcase {
+      display: none;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+      gap: 24px;
+      margin-top: 22px;
+      align-items: start;
+    }
+    .pro-showcase.active { display: grid; }
+    @media (max-width: 980px) {
+      .pro-showcase { grid-template-columns: 1fr; }
+    }
+    .pro-demo-card {
+      background: rgba(13, 18, 28, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 22px;
+      padding: 18px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .pro-demo-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .pro-live-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 11px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
+      background: rgba(255, 90, 60, 0.14);
+      border: 1px solid rgba(255, 90, 60, 0.35);
+      color: #ff9c88;
+    }
+    .pro-live-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #ff5a3c;
+      box-shadow: 0 0 10px #ff5a3c;
+      animation: proPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes proPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    .pro-reel-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #060910;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .pro-reel-stage img {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%; object-fit: cover;
+      user-select: none; pointer-events: none;
+    }
+    .pro-reel-after-wrap {
+      position: absolute; inset: 0;
+      overflow: hidden;
+      clip-path: inset(0 0 0 50%);
+      animation: proWipe 5.4s ease-in-out infinite;
+    }
+    @keyframes proWipe {
+      0%, 100% { clip-path: inset(0 0 0 18%); }
+      50% { clip-path: inset(0 0 0 82%); }
+    }
+    .pro-reel-divider {
+      position: absolute; top: 0; bottom: 0; left: 50%;
+      width: 2px; background: rgba(255,255,255,0.88);
+      box-shadow: 0 0 16px rgba(255,90,60,0.8);
+      pointer-events: none;
+      animation: proDivider 5.4s ease-in-out infinite;
+    }
+    @keyframes proDivider {
+      0%, 100% { left: 18%; }
+      50% { left: 82%; }
+    }
+    .pro-reel-tag {
+      position: absolute; top: 12px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+      background: rgba(5, 8, 14, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e2e8f0; backdrop-filter: blur(8px);
+    }
+    .pro-reel-tag.left { left: 12px; }
+    .pro-reel-tag.right { right: 12px; color: #ffb4a2; border-color: rgba(255,90,60,0.4); }
+    .pro-hud-bar {
+      position: absolute; left: 12px; right: 12px; bottom: 12px;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 10px; pointer-events: none;
+    }
+    .pro-hud-chips {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .pro-hud-chip {
+      padding: 5px 9px; border-radius: 9px;
+      background: rgba(7, 10, 18, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px);
+      font-size: 11px; color: #f8fafc; font-weight: 600;
+    }
+    .pro-hud-chip span { color: #ff8a70; font-family: ui-monospace, monospace; margin-left: 5px; }
+    .pro-hud-hist {
+      width: 128px; height: 48px; border-radius: 10px;
+      background: rgba(7, 10, 18, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 4px;
+    }
+    .pro-reel-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 8px; margin-top: 14px;
+    }
+    @media (max-width: 640px) {
+      .pro-reel-tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+    .pro-reel-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px; padding: 10px 8px;
+      color: #cbd5e1; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.2s ease; text-align: center;
+    }
+    .pro-reel-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+    .pro-reel-btn.active {
+      background: rgba(255, 90, 60, 0.16);
+      border-color: rgba(255, 90, 60, 0.55);
+      color: #fff;
+    }
+    .pro-paywall-card {
+      background: linear-gradient(165deg, rgba(20, 26, 40, 0.92), rgba(10, 14, 22, 0.95));
+      border: 1px solid rgba(255, 90, 60, 0.28);
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .pro-lock-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fbbf24; margin-bottom: 12px;
+    }
+    .pro-title {
+      font-size: 24px; font-weight: 800; color: #fff;
+      line-height: 1.2; margin: 0 0 8px;
+    }
+    .pro-sub {
+      font-size: 13.5px; color: #94a3b8; line-height: 1.55; margin: 0 0 16px;
+    }
+    .pro-free-app-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 182, 212, 0.12));
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      border-radius: 16px; padding: 14px; margin-bottom: 18px;
+    }
+    .pro-free-app-box strong {
+      display: block; color: #6ee7b7; font-size: 13px; letter-spacing: 0.03em; margin-bottom: 4px;
+    }
+    .pro-free-app-box p {
+      margin: 0 0 12px; font-size: 12.5px; color: #cbd5e1; line-height: 1.45;
+    }
+    .pro-app-cta {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 11px 16px; border-radius: 12px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #04120c; font-weight: 800; font-size: 13.5px;
+      text-decoration: none; border: none; cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .pro-app-cta:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(16, 185, 129, 0.32); }
+    .pro-plan-toggle {
+      display: inline-flex; padding: 4px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 12px;
+    }
+    .pro-plan-btn {
+      padding: 6px 12px; border-radius: 9px; border: none;
+      background: transparent; color: #94a3b8;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .pro-plan-btn.active { background: #ff5a3c; color: #fff; }
+    .pro-price-row {
+      display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px;
+    }
+    .pro-price-amt { font-size: 30px; font-weight: 800; color: #fff; }
+    .pro-price-per { font-size: 13px; color: #94a3b8; }
+    .pro-save-tag {
+      padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      background: rgba(255, 90, 60, 0.18); color: #ff9c88;
+    }
+    .pro-feat-list {
+      list-style: none; padding: 0; margin: 0 0 16px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px;
+    }
+    .pro-feat-list li {
+      font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 6px;
+    }
+    .pro-feat-list li::before { content: "✓"; color: #ff7a5c; font-weight: 800; }
+    .pro-waitlist-form {
+      display: flex; gap: 8px;
+    }
+    .pro-waitlist-input {
+      flex: 1; min-width: 0; padding: 10px 12px; border-radius: 11px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff; font-size: 13px; outline: none;
+    }
+    .pro-waitlist-input:focus { border-color: #ff5a3c; }
+    .pro-waitlist-btn {
+      padding: 10px 14px; border-radius: 11px; border: none;
+      background: linear-gradient(135deg, #ff5a3c, #f97316);
+      color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer;
+      white-space: nowrap;
+    }
+    .pro-waitlist-msg {
+      margin-top: 8px; font-size: 12px; min-height: 18px; color: #6ee7b7;
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2165,9 +2393,14 @@
             <span class="tab-dot" aria-hidden="true"></span>
             <span>GIF Studio</span>
           </button>
+          <button class="tab-pill tab-pill-pro" role="tab" aria-selected="false" data-mode="photo_edit">
+            <span class="tab-dot" aria-hidden="true"></span>
+            <span>Photo Edit</span>
+            <span class="pro-tab-badge">PRO</span>
+          </button>
         </div>
 
-        <div class="studio-grid">
+        <div class="studio-grid" id="mainStudioGrid">
           <!-- Left Control Rail -->
           <form class="control-rail" id="studioForm">
             <!-- Upload Panel -->
@@ -2485,7 +2718,81 @@
             </div>
           </div>
         </div>
-      </div>
+      
+        <!-- Locked Photo Edit PRO Showcase (Web Paywall + Free Android App CTA) -->
+        <div class="pro-showcase" id="proPhotoEditView" aria-label="Celora Pro Photo Edit Showcase">
+          <div class="pro-demo-card">
+            <div class="pro-demo-head">
+              <div class="pro-live-pill"><span class="pro-live-dot"></span> LIVE PREMIUM PREVIEW</div>
+              <span style="font-size:12px;color:#94a3b8;" id="proReelSubtitle">Exposure, 6-Zone Tone &amp; Auto-Tone</span>
+            </div>
+
+            <div class="pro-reel-stage">
+              <img src="/static/celora_samples/sample_orig.jpg" alt="Original unedited photo">
+              <div class="pro-reel-after-wrap" id="proReelAfterWrap">
+                <img src="/static/celora_samples/sample_orig.jpg" id="proReelAfterImg" alt="Celora Pro graded preview" style="filter:contrast(1.18) saturate(1.24) brightness(1.06) sepia(0.08);">
+              </div>
+              <div class="pro-reel-divider"></div>
+              <span class="pro-reel-tag left">ORIGINAL</span>
+              <span class="pro-reel-tag right" id="proReelBadge">CELORA PRO · AUTO-TONE</span>
+
+              <div class="pro-hud-bar">
+                <div class="pro-hud-chips" id="proHudChips">
+                  <div class="pro-hud-chip">Exposure<span>+0.45</span></div>
+                  <div class="pro-hud-chip">Shadows<span>+32</span></div>
+                  <div class="pro-hud-chip">Highlights<span>-24</span></div>
+                </div>
+                <canvas class="pro-hud-hist" id="proDemoHist" width="128" height="48"></canvas>
+              </div>
+            </div>
+
+            <div class="pro-reel-tabs" role="tablist" aria-label="Premium Feature Demos">
+              <button type="button" class="pro-reel-btn active" data-reel="tone">Light &amp; Auto-Tone</button>
+              <button type="button" class="pro-reel-btn" data-reel="hsl">HSL &amp; Color Grade</button>
+              <button type="button" class="pro-reel-btn" data-reel="curve">RGB Tone Curve</button>
+              <button type="button" class="pro-reel-btn" data-reel="effects">Dehaze &amp; Film Grain</button>
+            </div>
+          </div>
+
+          <div class="pro-paywall-card">
+            <div class="pro-lock-pill">&#128274; CELORA PRO · WEB LOCKED</div>
+            <h3 class="pro-title">Lightroom-Grade Photo Edit</h3>
+            <p class="pro-sub">Web Photo Edit is reserved for upcoming Celora Pro web subscribers. Want every single tool unlocked right now for ₹0?</p>
+
+            <div class="pro-free-app-box">
+              <strong>100% FREE IN THE CELORA ANDROID APP</strong>
+              <p>Install the Celora Android APK and sign in with your free account to unlock the entire GPU Photo Editor—Exposure, Curves, 8-Channel HSL, Color Grading, Presets &amp; Crop—completely free.</p>
+              <a href="#download-app" class="pro-app-cta" id="proDownloadAppBtn">Download Android App Free &rarr;</a>
+            </div>
+
+            <div class="pro-plan-toggle" role="group" aria-label="Billing Cycle">
+              <button type="button" class="pro-plan-btn active" data-plan="monthly">Monthly</button>
+              <button type="button" class="pro-plan-btn" data-plan="yearly">Yearly</button>
+            </div>
+
+            <div class="pro-price-row">
+              <span class="pro-price-amt" id="proPriceAmt">₹199</span>
+              <span class="pro-price-per" id="proPricePer">/month</span>
+              <span class="pro-save-tag" id="proSaveTag" style="display:none;">Save 37%</span>
+            </div>
+
+            <ul class="pro-feat-list">
+              <li>6-Zone Light &amp; Auto-Tone</li>
+              <li>8-Channel HSL Mixer</li>
+              <li>3-Way Color Grading</li>
+              <li>Interactive RGB Curve</li>
+              <li>Clarity, Dehaze &amp; Grain</li>
+              <li>Crop, Straighten &amp; Presets</li>
+            </ul>
+
+            <form class="pro-waitlist-form" id="proWaitlistForm">
+              <input type="email" class="pro-waitlist-input" id="proWaitlistEmail" placeholder="Enter email for Web Pro early access" required>
+              <button type="submit" class="pro-waitlist-btn" id="proWaitlistBtn">Join Waitlist</button>
+            </form>
+            <div class="pro-waitlist-msg" id="proWaitlistMsg" aria-live="polite"></div>
+          </div>
+        </div>
+</div>
     </section>
 
     <!-- Style Showcase Gallery -->
@@ -2882,6 +3189,13 @@
         const isImage = mode === 'image';
         const isVideo = mode === 'video';
         const isGif = mode === 'gif';
+        const isProEdit = mode === 'photo_edit';
+
+        const mainGrid = document.getElementById('mainStudioGrid');
+        const proView = document.getElementById('proPhotoEditView');
+        if (mainGrid) mainGrid.style.display = isProEdit ? 'none' : '';
+        if (proView) proView.classList.toggle('active', isProEdit);
+        if (isProEdit) return;
 
         cloudPanel.style.display = isImage ? '' : 'none';
         rowUpscale.hidden = !isImage;
@@ -4100,6 +4414,162 @@
 
       const modeTrack = document.querySelector('.mode-tabs');
       attachRubber(modeTrack, '.tab-pill', 'active', (btn) => btn.click());
+
+      // === Photo Edit PRO Showcase Controller ===
+      (function initProPhotoEditShowcase() {
+        const REELS = {
+          tone: {
+            subtitle: 'Exposure, 6-Zone Tone & Auto-Tone',
+            badge: 'CELORA PRO · AUTO-TONE',
+            filter: 'contrast(1.18) saturate(1.22) brightness(1.07)',
+            chips: [['Exposure', '+0.45'], ['Shadows', '+32'], ['Highlights', '-24']]
+          },
+          hsl: {
+            subtitle: '8-Channel HSL Mixer & 3-Way Color Grading',
+            badge: 'CELORA PRO · TEAL & ORANGE',
+            filter: 'contrast(1.22) saturate(1.32) hue-rotate(-8deg) sepia(0.14)',
+            chips: [['Aqua Hue', '-14'], ['Orange Sat', '+24'], ['Shadows', '192° Teal']]
+          },
+          curve: {
+            subtitle: 'Interactive RGB & Channel Spline Tone Curve',
+            badge: 'CELORA PRO · MOODY CURVE',
+            filter: 'contrast(1.28) brightness(0.95) saturate(0.92)',
+            chips: [['Blacks Lift', '+18'], ['Mid Contrast', '+26'], ['S-Curve', 'Active']]
+          },
+          effects: {
+            subtitle: 'Clarity, Atmospheric Dehaze, Vignette & Film Grain',
+            badge: 'CELORA PRO · KODAK PORTRA',
+            filter: 'contrast(1.14) saturate(1.16) sepia(0.18) brightness(1.03)',
+            chips: [['Clarity', '+18'], ['Dehaze', '+14'], ['Film Grain', '22%']]
+          }
+        };
+
+        const afterImg = document.getElementById('proReelAfterImg');
+        const subtitle = document.getElementById('proReelSubtitle');
+        const badge = document.getElementById('proReelBadge');
+        const chipsEl = document.getElementById('proHudChips');
+        const histCanvas = document.getElementById('proDemoHist');
+        let activeReel = 'tone';
+
+        function applyReel(key) {
+          const r = REELS[key] || REELS.tone;
+          activeReel = key;
+          if (afterImg) afterImg.style.filter = r.filter;
+          if (subtitle) subtitle.textContent = r.subtitle;
+          if (badge) badge.textContent = r.badge;
+          if (chipsEl) {
+            chipsEl.innerHTML = r.chips.map(([k, v]) => `<div class="pro-hud-chip">${k}<span>${v}</span></div>`).join('');
+          }
+          document.querySelectorAll('.pro-reel-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.reel === key);
+          });
+        }
+
+        document.querySelectorAll('.pro-reel-btn').forEach((btn) => {
+          btn.addEventListener('click', () => applyReel(btn.dataset.reel));
+        });
+
+        // Smooth animated RGB histogram in the demo HUD
+        if (histCanvas) {
+          const ctx = histCanvas.getContext('2d');
+          let phase = 0;
+          function drawDemoHist() {
+            const proView = document.getElementById('proPhotoEditView');
+            if (proView && proView.classList.contains('active')) {
+              phase += 0.035;
+              const w = histCanvas.width, h = histCanvas.height;
+              ctx.clearRect(0, 0, w, h);
+              const shift = activeReel === 'hsl' ? 0.8 : activeReel === 'curve' ? 1.5 : activeReel === 'effects' ? 2.2 : 0;
+              const channels = [
+                ['rgba(239,68,68,0.45)', 0.32, 0.22],
+                ['rgba(34,197,94,0.42)', 0.50, 0.25],
+                ['rgba(59,130,246,0.45)', 0.66, 0.21]
+              ];
+              ctx.globalCompositeOperation = 'screen';
+              channels.forEach(([col, center, spread], idx) => {
+                ctx.beginPath();
+                ctx.moveTo(0, h);
+                const cPos = center + Math.sin(phase + idx + shift) * 0.09;
+                for (let x = 0; x <= w; x += 4) {
+                  const nx = x / w;
+                  const g = Math.exp(-Math.pow((nx - cPos) / spread, 2));
+                  const ripple = 0.88 + 0.12 * Math.sin(nx * 14 + phase + idx);
+                  const y = h - g * ripple * (h - 6);
+                  ctx.lineTo(x, y);
+                }
+                ctx.lineTo(w, h);
+                ctx.closePath();
+                ctx.fillStyle = col;
+                ctx.fill();
+              });
+              ctx.globalCompositeOperation = 'source-over';
+            }
+            requestAnimationFrame(drawDemoHist);
+          }
+          requestAnimationFrame(drawDemoHist);
+        }
+
+        // Billing cycle toggle (₹199/month vs ₹1,499/year)
+        let selectedPlan = 'monthly';
+        const priceAmt = document.getElementById('proPriceAmt');
+        const pricePer = document.getElementById('proPricePer');
+        const saveTag = document.getElementById('proSaveTag');
+        document.querySelectorAll('.pro-plan-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedPlan = btn.dataset.plan;
+            document.querySelectorAll('.pro-plan-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            if (selectedPlan === 'yearly') {
+              priceAmt.textContent = '₹1,499';
+              pricePer.textContent = '/year';
+              saveTag.style.display = 'inline-flex';
+            } else {
+              priceAmt.textContent = '₹199';
+              pricePer.textContent = '/month';
+              saveTag.style.display = 'none';
+            }
+          });
+        });
+
+        // Waitlist form submit -> POST /api/waitlist
+        const wlForm = document.getElementById('proWaitlistForm');
+        const wlEmail = document.getElementById('proWaitlistEmail');
+        const wlBtn = document.getElementById('proWaitlistBtn');
+        const wlMsg = document.getElementById('proWaitlistMsg');
+        if (wlForm) {
+          wlForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = (wlEmail.value || '').trim();
+            if (!email) return;
+            wlBtn.disabled = true;
+            wlBtn.textContent = 'Joining...';
+            wlMsg.style.color = '#94a3b8';
+            wlMsg.textContent = '';
+            try {
+              const resp = await fetch('/api/waitlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, plan: selectedPlan })
+              });
+              const data = await resp.json();
+              if (resp.ok && data.ok) {
+                wlMsg.style.color = '#6ee7b7';
+                wlMsg.textContent = data.message || 'Joined the Celora Pro waitlist!';
+                wlEmail.value = '';
+              } else {
+                wlMsg.style.color = '#fca5a5';
+                wlMsg.textContent = data.error || 'Could not join waitlist. Please check your email.';
+              }
+            } catch (err) {
+              wlMsg.style.color = '#fca5a5';
+              wlMsg.textContent = 'Network error. Please try again.';
+            } finally {
+              wlBtn.disabled = false;
+              wlBtn.textContent = 'Join Waitlist';
+            }
+          });
+        }
+      })();
+
     })();
   </script>
 

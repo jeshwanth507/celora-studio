@@ -128,3 +128,14 @@ class ConversionJob(models.Model):
 
     class Meta:
         db_table = "conversion_jobs"
+
+
+class ProWaitlist(models.Model):
+    """Tracks users joining the Celora Pro Web Photo Edit waitlist."""
+    email = models.EmailField(unique=True, db_index=True)
+    plan = models.CharField(max_length=24, default="monthly")
+    source = models.CharField(max_length=40, default="web_photo_edit")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "pro_waitlist"

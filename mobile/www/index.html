@@ -1003,6 +1003,196 @@
       width: 100%;
     }
 
+
+    /* === Celora Free Lightroom Photo Edit Studio (Android App) === */
+    .lr-studio-view {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      background: #05070b;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .lr-studio-view.show { display: flex; }
+    .lr-topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; padding: 10px 12px 8px;
+      background: rgba(9, 13, 21, 0.94);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+    .lr-top-group { display: flex; align-items: center; gap: 6px; }
+    .lr-icon-btn {
+      height: 32px; padding: 0 10px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e2e8f0; font-size: 11.5px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 5px;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    .lr-icon-btn:active { transform: scale(0.95); }
+    .lr-icon-btn:disabled { opacity: 0.35; pointer-events: none; }
+    .lr-icon-btn.active { background: rgba(255, 90, 60, 0.22); border-color: rgba(255, 90, 60, 0.55); color: #ffb4a2; }
+    .lr-icon-btn.primary {
+      background: linear-gradient(135deg, #ff5a3c, #f97316);
+      border-color: transparent; color: #fff;
+    }
+    .lr-stage {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 180px;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 45%, rgba(255,90,60,0.06), #04060a 72%);
+      overflow: hidden;
+      padding: 10px;
+    }
+    .lr-canvas {
+      max-width: 100%; max-height: 100%;
+      border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+      touch-action: none;
+      display: none;
+    }
+    .lr-empty {
+      text-align: center; padding: 24px 20px; max-width: 280px;
+      background: rgba(15, 20, 32, 0.78);
+      border: 1px dashed rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+    }
+    .lr-empty-badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #6ee7b7; font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+      margin-bottom: 10px;
+    }
+    .lr-empty h3 { margin: 0 0 6px; font-size: 16px; color: #fff; }
+    .lr-empty p { margin: 0 0 14px; font-size: 12px; color: #94a3b8; line-height: 1.45; }
+    .lr-pick-cta {
+      width: 100%; padding: 11px 16px; border-radius: 12px; border: none;
+      background: linear-gradient(135deg, #ff5a3c, #f97316);
+      color: #fff; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .lr-hist-wrap {
+      position: absolute; top: 10px; right: 10px;
+      width: 126px; height: 48px; padding: 4px;
+      border-radius: 10px;
+      background: rgba(5, 8, 14, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      display: none;
+      pointer-events: none;
+    }
+    .lr-hist-wrap.show { display: block; }
+    .lr-compare-pill {
+      position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(5, 8, 14, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1; font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+      pointer-events: none; display: none;
+    }
+    .lr-compare-pill.show { display: inline-flex; }
+    .lr-panel {
+      flex-shrink: 0;
+      background: rgba(11, 15, 24, 0.96);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 8px 12px 10px;
+      max-height: 44%;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .lr-cat-bar {
+      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+      padding-bottom: 2px; flex-shrink: 0;
+    }
+    .lr-cat-bar::-webkit-scrollbar { display: none; }
+    .lr-cat-pill {
+      padding: 6px 12px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #94a3b8; font-size: 11.5px; font-weight: 700;
+      white-space: nowrap; cursor: pointer;
+    }
+    .lr-cat-pill.active {
+      background: rgba(255, 90, 60, 0.2);
+      border-color: rgba(255, 90, 60, 0.55);
+      color: #fff;
+    }
+    .lr-controls-body {
+      overflow-y: auto; flex: 1 1 auto;
+      padding-right: 2px;
+      display: flex; flex-direction: column; gap: 9px;
+      max-height: 185px;
+    }
+    .lr-slider-row {
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .lr-slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11.5px; color: #cbd5e1; font-weight: 600;
+    }
+    .lr-slider-val {
+      font-family: ui-monospace, monospace; font-size: 11px; color: #ff8a70;
+    }
+    .lr-range {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 5px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14); outline: none;
+    }
+    .lr-range::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 17px; height: 17px; border-radius: 50%;
+      background: #ff5a3c; border: 2px solid #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+    .lr-preset-strip {
+      display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0;
+    }
+    .lr-preset-strip::-webkit-scrollbar { display: none; }
+    .lr-preset-card {
+      flex: 0 0 82px; padding: 6px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: #e2e8f0; cursor: pointer; text-align: center;
+    }
+    .lr-preset-card.active {
+      border-color: #ff5a3c; background: rgba(255, 90, 60, 0.16);
+    }
+    .lr-preset-swatch {
+      width: 100%; height: 42px; border-radius: 8px; margin-bottom: 5px;
+    }
+    .lr-preset-name { font-size: 10.5px; font-weight: 700; display: block; line-height: 1.2; }
+    .lr-band-row, .lr-seg-row {
+      display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+    }
+    .lr-band-dot {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.2); cursor: pointer;
+    }
+    .lr-band-dot.active { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 10px rgba(255,255,255,0.45); }
+    .lr-seg-btn {
+      padding: 5px 10px; border-radius: 8px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+      color: #cbd5e1; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .lr-seg-btn.active { background: #ff5a3c; border-color: #ff5a3c; color: #fff; }
+    .lr-curve-wrap {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .lr-curve-canvas {
+      width: 150px; height: 150px; border-radius: 12px;
+      background: #070b12; border: 1px solid rgba(255,255,255,0.14);
+      touch-action: none;
+    }
+    .lr-wheel-wrap {
+      display: flex; align-items: center; gap: 14px; justify-content: center;
+    }
+    .lr-wheel-canvas {
+      width: 120px; height: 120px; border-radius: 50%;
+      touch-action: none; cursor: crosshair;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.16);
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1338,6 +1528,7 @@
       <div class="peek-hint" id="peekHint">Drag to compare</div>
 
       <div class="stage-fab-group" id="stageFabs" style="display:none;">
+        <button type="button" class="fab-pill" id="handoffEditBtn" style="background:rgba(16,185,129,0.22);border-color:rgba(16,185,129,0.55);color:#a7f3d0;">Edit</button>
         <button type="button" class="fab-pill" id="finishBtn" style="background:rgba(255,90,60,0.22);border-color:rgba(255,90,60,0.55);">Finish</button>
         <button type="button" class="fab-pill" id="saveBtn">Save</button>
         <button type="button" class="fab-pill" id="shareBtn">Share</button>
@@ -1378,6 +1569,52 @@
         </div>
         <div class="gallery-grid" id="galleryGrid"></div>
       </section>
+
+      <!-- Free Lightroom-Grade Photo Edit Studio (100% Free in Android App) -->
+      <section class="lr-studio-view" id="lrStudioView" aria-label="Celora Photo Edit Studio">
+        <div class="lr-topbar">
+          <div class="lr-top-group">
+            <button type="button" class="lr-icon-btn" id="lrPickTopBtn">Photo</button>
+            <button type="button" class="lr-icon-btn" id="lrUndoBtn" disabled title="Undo">&#8630;</button>
+            <button type="button" class="lr-icon-btn" id="lrRedoBtn" disabled title="Redo">&#8631;</button>
+          </div>
+          <div class="lr-top-group">
+            <button type="button" class="lr-icon-btn" id="lrAutoBtn" disabled>&#10024; Auto</button>
+            <button type="button" class="lr-icon-btn" id="lrHistToggleBtn" title="Toggle Histogram">Hist</button>
+            <button type="button" class="lr-icon-btn" id="lrResetBtn" disabled>Reset</button>
+            <button type="button" class="lr-icon-btn primary" id="lrExportBtn" disabled>Save</button>
+          </div>
+        </div>
+
+        <div class="lr-stage" id="lrStage">
+          <canvas class="lr-canvas" id="lrCanvas"></canvas>
+          <div class="lr-empty" id="lrEmpty">
+            <span class="lr-empty-badge">100% FREE IN CELORA APP</span>
+            <h3>Lightroom Photo Studio</h3>
+            <p>Full GPU Exposure, 6-Zone Tone, 8-Channel HSL, RGB Curves, Color Grading, Dehaze, Grain &amp; Crop.</p>
+            <button type="button" class="lr-pick-cta" id="lrPickEmptyBtn">Pick Photo to Edit</button>
+          </div>
+          <div class="lr-hist-wrap" id="lrHistWrap">
+            <canvas id="lrHistCanvas" width="118" height="40"></canvas>
+          </div>
+          <div class="lr-compare-pill" id="lrComparePill">HOLD PHOTO TO COMPARE</div>
+        </div>
+
+        <div class="lr-panel" id="lrPanel" style="display:none;">
+          <div class="lr-cat-bar" id="lrCatBar">
+            <button type="button" class="lr-cat-pill active" data-cat="presets">Presets</button>
+            <button type="button" class="lr-cat-pill" data-cat="light">Light</button>
+            <button type="button" class="lr-cat-pill" data-cat="color">Color</button>
+            <button type="button" class="lr-cat-pill" data-cat="curve">Curve</button>
+            <button type="button" class="lr-cat-pill" data-cat="hsl">HSL</button>
+            <button type="button" class="lr-cat-pill" data-cat="grade">Grade</button>
+            <button type="button" class="lr-cat-pill" data-cat="effects">Effects</button>
+            <button type="button" class="lr-cat-pill" data-cat="crop">Crop</button>
+          </div>
+          <div class="lr-controls-body" id="lrControlsBody"></div>
+        </div>
+        <input type="file" id="lrFileInput" accept="image/*" style="display:none;">
+      </section>
     </main>
 
     <section class="control-deck">
@@ -1405,6 +1642,7 @@
 
       <nav class="tab-dock">
         <button type="button" class="dock-item active" data-tab="image">Photo</button>
+        <button type="button" class="dock-item" data-tab="edit">Edit</button>
         <button type="button" class="dock-item" data-tab="video">Video</button>
         <button type="button" class="dock-item" data-tab="gif">GIF</button>
         <button type="button" class="dock-item" data-tab="gallery">Gallery</button>
@@ -1510,6 +1748,7 @@
 
   </div>
 
+  <script src="celora-lightroom.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1932,20 +2171,23 @@
         state.tab = tab;
         document.querySelectorAll('.dock-item').forEach((d) => d.classList.toggle('active', d.dataset.tab === tab));
         const isGallery = tab === 'gallery';
+        const isEdit = tab === 'edit';
         const isImg = tab === 'image';
         const isVid = tab === 'video';
         const isGif = tab === 'gif';
+        const hideDeck = isGallery || isEdit;
 
         $('galleryView').classList.toggle('show', isGallery);
+        if ($('lrStudioView')) $('lrStudioView').classList.toggle('show', isEdit);
         $('canvasView').style.display = isImg ? '' : 'none';
-        $('stagePill').style.display = isGallery ? 'none' : 'inline-flex';
+        $('stagePill').style.display = hideDeck ? 'none' : 'inline-flex';
         $('peekHint').style.display = isImg ? '' : 'none';
-        $('stageFabs').style.display = isGallery ? 'none' : 'flex';
+        $('stageFabs').style.display = (!hideDeck && state.lastDownloadUrl) ? 'flex' : 'none';
         $('altStage').classList.toggle('show', isVid || isGif);
 
-        $('filmstrip').style.display = isGallery ? 'none' : 'flex';
-        $('stripHead').style.display = isGallery ? 'none' : 'flex';
-        $('ctaRow').style.display = isGallery ? 'none' : 'grid';
+        $('filmstrip').style.display = hideDeck ? 'none' : 'flex';
+        $('stripHead').style.display = hideDeck ? 'none' : 'flex';
+        $('ctaRow').style.display = hideDeck ? 'none' : 'grid';
 
         $('engineFilter').style.display = isImg ? 'flex' : 'none';
         $('rowUpscale').style.display = isImg ? 'flex' : 'none';
@@ -2943,6 +3185,624 @@
             celoraHaptic(8);
             finishWizard();
           });
+        }
+      })();
+
+
+      // === Celora Free Lightroom Photo Edit Controller ===
+      (function initCeloraPhotoEditor() {
+        const LR = window.CeloraLightroom;
+        if (!LR || !$('lrCanvas')) return;
+
+        const engine = new LR.LightroomEngine($('lrCanvas'));
+        let activeCat = 'presets';
+        let activePreset = 'original';
+        let activeHslBand = 0;
+        let activeCurveCh = 'rgb';
+        let activeGradeZone = 'shadows';
+        let showHist = true;
+        let undoStack = [];
+        let redoStack = [];
+        let histTimer = null;
+
+        function pushHistory() {
+          undoStack.push(LR.cloneAdjustments(engine.adj));
+          if (undoStack.length > 35) undoStack.shift();
+          redoStack = [];
+          syncTopButtons();
+        }
+
+        function syncTopButtons() {
+          const hasImg = !!engine.image;
+          $('lrUndoBtn').disabled = undoStack.length <= 1;
+          $('lrRedoBtn').disabled = redoStack.length === 0;
+          $('lrAutoBtn').disabled = !hasImg;
+          $('lrResetBtn').disabled = !hasImg;
+          $('lrExportBtn').disabled = !hasImg;
+          $('lrHistToggleBtn').classList.toggle('active', showHist && hasImg);
+          $('lrHistWrap').classList.toggle('show', showHist && hasImg);
+        }
+
+        function scheduleHistogram() {
+          if (!showHist || !engine.image) return;
+          clearTimeout(histTimer);
+          histTimer = setTimeout(() => {
+            LR.renderHistogram($('lrCanvas'), $('lrHistCanvas'));
+          }, 55);
+        }
+
+        function renderAndSync() {
+          engine.render();
+          scheduleHistogram();
+          syncTopButtons();
+        }
+
+        function loadImageIntoEditor(imgEl) {
+          engine.adj = LR.createDefaultAdjustments();
+          activePreset = 'original';
+          engine.setImage(imgEl);
+          undoStack = [LR.cloneAdjustments(engine.adj)];
+          redoStack = [];
+          $('lrEmpty').style.display = 'none';
+          $('lrCanvas').style.display = 'block';
+          $('lrPanel').style.display = 'flex';
+          $('lrComparePill').classList.add('show');
+          renderControls();
+          renderAndSync();
+        }
+
+        function requireSignInAndPick() {
+          if (!state.authToken) {
+            showSaveToast('Sign in free to unlock Photo Edit Studio');
+            openAuthWithTermsCheck('login');
+            return;
+          }
+          $('lrFileInput').click();
+        }
+
+        $('lrPickEmptyBtn').addEventListener('click', requireSignInAndPick);
+        $('lrPickTopBtn').addEventListener('click', requireSignInAndPick);
+
+        $('lrFileInput').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            loadImageIntoEditor(img);
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+          e.target.value = '';
+        });
+
+        // AI-to-Edit handoff button from Photo Studio result
+        if ($('handoffEditBtn')) {
+          $('handoffEditBtn').addEventListener('click', () => {
+            if (!state.authToken) {
+              openAuthWithTermsCheck('login');
+              return;
+            }
+            const srcUrl = state.lastDownloadUrl || ($('afterImg') && $('afterImg').src);
+            if (!srcUrl) return;
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+              switchTab('edit');
+              loadImageIntoEditor(img);
+              showSaveToast('Opened in Photo Edit Studio');
+            };
+            img.onerror = () => {
+              switchTab('edit');
+              showSaveToast('Pick your saved image to edit');
+            };
+            img.src = srcUrl;
+          });
+        }
+
+        // Hold-to-Compare original
+        const lrCanvas = $('lrCanvas');
+        function startCompare(e) {
+          if (!engine.image) return;
+          engine.showOriginal = true;
+          engine.render();
+          $('lrComparePill').textContent = 'ORIGINAL';
+        }
+        function endCompare() {
+          if (!engine.showOriginal) return;
+          engine.showOriginal = false;
+          engine.render();
+          $('lrComparePill').textContent = 'HOLD PHOTO TO COMPARE';
+        }
+        lrCanvas.addEventListener('pointerdown', startCompare);
+        window.addEventListener('pointerup', endCompare);
+        window.addEventListener('pointercancel', endCompare);
+
+        // Topbar actions
+        $('lrUndoBtn').addEventListener('click', () => {
+          if (undoStack.length <= 1) return;
+          redoStack.push(undoStack.pop());
+          engine.adj = LR.cloneAdjustments(undoStack[undoStack.length - 1]);
+          renderControls();
+          renderAndSync();
+        });
+        $('lrRedoBtn').addEventListener('click', () => {
+          if (!redoStack.length) return;
+          const next = redoStack.pop();
+          undoStack.push(next);
+          engine.adj = LR.cloneAdjustments(next);
+          renderControls();
+          renderAndSync();
+        });
+        $('lrAutoBtn').addEventListener('click', () => {
+          if (!engine.image) return;
+          const autoVals = LR.computeAutoTone(engine.image);
+          Object.assign(engine.adj, autoVals);
+          activePreset = '';
+          pushHistory();
+          renderControls();
+          renderAndSync();
+          showSaveToast('Auto-Tone applied ✓');
+        });
+        $('lrHistToggleBtn').addEventListener('click', () => {
+          showHist = !showHist;
+          syncTopButtons();
+          if (showHist) scheduleHistogram();
+        });
+        $('lrResetBtn').addEventListener('click', () => {
+          if (!engine.image) return;
+          engine.adj = LR.createDefaultAdjustments();
+          activePreset = 'original';
+          pushHistory();
+          renderControls();
+          renderAndSync();
+          showSaveToast('Edits reset');
+        });
+
+        // Full-res local Save / Export
+        $('lrExportBtn').addEventListener('click', async () => {
+          if (!engine.image) return;
+          showSaveToast('Exporting full-res photo...');
+          try {
+            const dataUrl = engine.exportFullRes('image/jpeg', 0.94);
+            if (!dataUrl) throw new Error('Export failed');
+            const fname = `celora_edit_${Date.now()}.jpg`;
+            const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+            if (capFs && typeof capFs.writeFile === 'function') {
+              const b64 = dataUrl.split(',')[1];
+              await capFs.writeFile({
+                path: `Pictures/Celora/${fname}`,
+                data: b64,
+                directory: 'DOCUMENTS',
+                recursive: true
+              }).catch(async () => {
+                await capFs.writeFile({
+                  path: `Celora/${fname}`,
+                  data: b64,
+                  directory: 'CACHE',
+                  recursive: true
+                });
+              });
+              showSaveToast('Saved edited photo ✓');
+            } else {
+              const a = document.createElement('a');
+              a.href = dataUrl;
+              a.download = fname;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              showSaveToast('Downloaded edited photo ✓');
+            }
+          } catch (err) {
+            showSaveToast('Export failed: ' + (err.message || 'error'));
+          }
+        });
+
+        // Category switching
+        $('lrCatBar').addEventListener('click', (e) => {
+          const btn = e.target.closest('.lr-cat-pill');
+          if (!btn) return;
+          activeCat = btn.dataset.cat;
+          document.querySelectorAll('.lr-cat-pill').forEach((p) => p.classList.toggle('active', p === btn));
+          renderControls();
+        });
+
+        function makeSlider(label, min, max, step, val, defVal, fmt, onChange) {
+          const row = document.createElement('div');
+          row.className = 'lr-slider-row';
+          const head = document.createElement('div');
+          head.className = 'lr-slider-head';
+          const lbl = document.createElement('span');
+          lbl.textContent = label;
+          const valSpan = document.createElement('span');
+          valSpan.className = 'lr-slider-val';
+          valSpan.textContent = fmt ? fmt(val) : String(val);
+          head.append(lbl, valSpan);
+
+          const inp = document.createElement('input');
+          inp.type = 'range';
+          inp.className = 'lr-range';
+          inp.min = String(min);
+          inp.max = String(max);
+          inp.step = String(step);
+          inp.value = String(val);
+
+          let lastTap = 0;
+          inp.addEventListener('pointerdown', () => {
+            const now = Date.now();
+            if (now - lastTap < 300) {
+              inp.value = String(defVal);
+              valSpan.textContent = fmt ? fmt(defVal) : String(defVal);
+              onChange(defVal, true);
+            }
+            lastTap = now;
+          });
+          inp.addEventListener('input', () => {
+            const v = parseFloat(inp.value);
+            valSpan.textContent = fmt ? fmt(v) : String(v);
+            onChange(v, false);
+          });
+          inp.addEventListener('change', () => {
+            const v = parseFloat(inp.value);
+            onChange(v, true);
+          });
+
+          row.append(head, inp);
+          return row;
+        }
+
+        function renderControls() {
+          const body = $('lrControlsBody');
+          body.innerHTML = '';
+          const a = engine.adj;
+
+          if (activeCat === 'presets') {
+            const strip = document.createElement('div');
+            strip.className = 'lr-preset-strip';
+            LR.PRESETS.forEach((p) => {
+              const card = document.createElement('button');
+              card.type = 'button';
+              card.className = 'lr-preset-card' + (activePreset === p.id ? ' active' : '');
+              card.innerHTML = `<div class="lr-preset-swatch" style="background:${p.swatch}"></div><span class="lr-preset-name">${p.name}</span>`;
+              card.addEventListener('click', () => {
+                const fresh = LR.createDefaultAdjustments();
+                // Preserve geometry when switching presets
+                fresh.rotate = a.rotate;
+                fresh.straighten = a.straighten;
+                fresh.flipH = a.flipH;
+                fresh.flipV = a.flipV;
+                fresh.aspect = a.aspect;
+                Object.assign(fresh, JSON.parse(JSON.stringify(p.values)));
+                engine.adj = fresh;
+                activePreset = p.id;
+                pushHistory();
+                renderControls();
+                renderAndSync();
+              });
+              strip.appendChild(card);
+            });
+            body.appendChild(strip);
+          } else if (activeCat === 'light') {
+            const items = [
+              ['Exposure', 'exposure', -5, 5, 0.05, 0, (v) => (v >= 0 ? '+' : '') + v.toFixed(2)],
+              ['Contrast', 'contrast', -100, 100, 1, 0, (v) => String(Math.round(v))],
+              ['Highlights', 'highlights', -100, 100, 1, 0, (v) => String(Math.round(v))],
+              ['Shadows', 'shadows', -100, 100, 1, 0, (v) => String(Math.round(v))],
+              ['Whites', 'whites', -100, 100, 1, 0, (v) => String(Math.round(v))],
+              ['Blacks', 'blacks', -100, 100, 1, 0, (v) => String(Math.round(v))]
+            ];
+            items.forEach(([lbl, key, mn, mx, st, df, fm]) => {
+              body.appendChild(makeSlider(lbl, mn, mx, st, a[key], df, fm, (v, commit) => {
+                engine.adj[key] = v;
+                activePreset = '';
+                renderAndSync();
+                if (commit) pushHistory();
+              }));
+            });
+          } else if (activeCat === 'color') {
+            const bwRow = document.createElement('div');
+            bwRow.className = 'lr-seg-row';
+            const bwBtn = document.createElement('button');
+            bwBtn.type = 'button';
+            bwBtn.className = 'lr-seg-btn' + (a.monochrome ? ' active' : '');
+            bwBtn.textContent = a.monochrome ? 'B&W Monochrome: ON' : 'B&W Monochrome: OFF';
+            bwBtn.addEventListener('click', () => {
+              engine.adj.monochrome = !engine.adj.monochrome;
+              pushHistory();
+              renderControls();
+              renderAndSync();
+            });
+            bwRow.appendChild(bwBtn);
+            body.appendChild(bwRow);
+
+            const items = [
+              ['Temperature', 'temperature', -100, 100, 1, 0],
+              ['Tint', 'tint', -100, 100, 1, 0],
+              ['Vibrance', 'vibrance', -100, 100, 1, 0],
+              ['Saturation', 'saturation', -100, 100, 1, 0]
+            ];
+            items.forEach(([lbl, key, mn, mx, st, df]) => {
+              body.appendChild(makeSlider(lbl, mn, mx, st, a[key], df, (v) => String(Math.round(v)), (v, commit) => {
+                engine.adj[key] = v;
+                activePreset = '';
+                renderAndSync();
+                if (commit) pushHistory();
+              }));
+            });
+          } else if (activeCat === 'curve') {
+            const wrap = document.createElement('div');
+            wrap.className = 'lr-curve-wrap';
+            const seg = document.createElement('div');
+            seg.className = 'lr-seg-row';
+            [['rgb', 'RGB'], ['r', 'Red'], ['g', 'Green'], ['b', 'Blue']].forEach(([k, lbl]) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'lr-seg-btn' + (activeCurveCh === k ? ' active' : '');
+              b.textContent = lbl;
+              b.addEventListener('click', () => { activeCurveCh = k; renderControls(); });
+              seg.appendChild(b);
+            });
+            const rst = document.createElement('button');
+            rst.type = 'button';
+            rst.className = 'lr-seg-btn';
+            rst.textContent = 'Reset';
+            rst.addEventListener('click', () => {
+              engine.adj.curve[activeCurveCh] = [[0,0],[0.25,0.25],[0.5,0.5],[0.75,0.75],[1,1]];
+              pushHistory();
+              renderControls();
+              renderAndSync();
+            });
+            seg.appendChild(rst);
+
+            const cv = document.createElement('canvas');
+            cv.className = 'lr-curve-canvas';
+            cv.width = 150;
+            cv.height = 150;
+
+            function drawCurve() {
+              const ctx = cv.getContext('2d');
+              const w = cv.width, h = cv.height;
+              ctx.clearRect(0, 0, w, h);
+              ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+              ctx.lineWidth = 1;
+              for (let i = 1; i <= 3; i++) {
+                ctx.beginPath(); ctx.moveTo((w * i) / 4, 0); ctx.lineTo((w * i) / 4, h); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, (h * i) / 4); ctx.lineTo(w, (h * i) / 4); ctx.stroke();
+              }
+              ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+              ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(w, 0); ctx.stroke();
+
+              const pts = engine.adj.curve[activeCurveCh];
+              const lut = LR.buildCurveLUT(pts);
+              const colMap = { rgb: '#ffffff', r: '#ef4444', g: '#22c55e', b: '#3b82f6' };
+              ctx.strokeStyle = colMap[activeCurveCh] || '#fff';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              for (let i = 0; i < 256; i++) {
+                const x = (i / 255) * w;
+                const y = h - (lut[i] / 255) * h;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+              pts.forEach(([px, py]) => {
+                ctx.fillStyle = '#ff5a3c';
+                ctx.beginPath();
+                ctx.arc(px * w, (1 - py) * h, 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+              });
+            }
+
+            let dragIdx = -1;
+            cv.addEventListener('pointerdown', (e) => {
+              const rect = cv.getBoundingClientRect();
+              const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+              const pts = engine.adj.curve[activeCurveCh];
+              let best = 0, bestD = 99;
+              pts.forEach((p, idx) => {
+                const d = Math.hypot(p[0] - nx, p[1] - ny);
+                if (d < bestD) { bestD = d; best = idx; }
+              });
+              dragIdx = best;
+              cv.setPointerCapture(e.pointerId);
+            });
+            cv.addEventListener('pointermove', (e) => {
+              if (dragIdx < 0) return;
+              const rect = cv.getBoundingClientRect();
+              const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+              engine.adj.curve[activeCurveCh][dragIdx][1] = ny;
+              drawCurve();
+              renderAndSync();
+            });
+            cv.addEventListener('pointerup', () => {
+              if (dragIdx >= 0) { dragIdx = -1; pushHistory(); }
+            });
+
+            drawCurve();
+            wrap.append(seg, cv);
+            body.appendChild(wrap);
+          } else if (activeCat === 'hsl') {
+            const bandRow = document.createElement('div');
+            bandRow.className = 'lr-band-row';
+            LR.HSL_BANDS.forEach((b, idx) => {
+              const dot = document.createElement('button');
+              dot.type = 'button';
+              dot.className = 'lr-band-dot' + (activeHslBand === idx ? ' active' : '');
+              dot.style.background = b.color;
+              dot.title = b.label;
+              dot.addEventListener('click', () => { activeHslBand = idx; renderControls(); });
+              bandRow.appendChild(dot);
+            });
+            const bandName = document.createElement('span');
+            bandName.style.cssText = 'font-size:11.5px;font-weight:700;color:#fff;margin-left:4px;';
+            bandName.textContent = LR.HSL_BANDS[activeHslBand].label;
+            bandRow.appendChild(bandName);
+            body.appendChild(bandRow);
+
+            [['Hue', 'hue'], ['Saturation', 'sat'], ['Luminance', 'lum']].forEach(([lbl, axis]) => {
+              body.appendChild(makeSlider(`${LR.HSL_BANDS[activeHslBand].label} ${lbl}`, -100, 100, 1, a.hsl[axis][activeHslBand], 0, (v) => String(Math.round(v)), (v, commit) => {
+                engine.adj.hsl[axis][activeHslBand] = v;
+                renderAndSync();
+                if (commit) pushHistory();
+              }));
+            });
+          } else if (activeCat === 'grade') {
+            const seg = document.createElement('div');
+            seg.className = 'lr-seg-row';
+            [['shadows', 'Shadows'], ['midtones', 'Midtones'], ['highlights', 'Highlights']].forEach(([z, lbl]) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'lr-seg-btn' + (activeGradeZone === z ? ' active' : '');
+              b.textContent = lbl;
+              b.addEventListener('click', () => { activeGradeZone = z; renderControls(); });
+              seg.appendChild(b);
+            });
+            const rst = document.createElement('button');
+            rst.type = 'button';
+            rst.className = 'lr-seg-btn';
+            rst.textContent = 'Reset';
+            rst.addEventListener('click', () => {
+              engine.adj.grade[activeGradeZone] = { h: 0, s: 0, l: 0 };
+              pushHistory();
+              renderControls();
+              renderAndSync();
+            });
+            seg.appendChild(rst);
+            body.appendChild(seg);
+
+            const wrap = document.createElement('div');
+            wrap.className = 'lr-wheel-wrap';
+            const wc = document.createElement('canvas');
+            wc.className = 'lr-wheel-canvas';
+            wc.width = 120;
+            wc.height = 120;
+
+            function drawWheel() {
+              const ctx = wc.getContext('2d');
+              const r = 60;
+              ctx.clearRect(0, 0, 120, 120);
+              for (let deg = 0; deg < 360; deg += 2) {
+                const rad1 = ((deg - 1) * Math.PI) / 180;
+                const rad2 = ((deg + 2) * Math.PI) / 180;
+                const grad = ctx.createRadialGradient(r, r, 0, r, r, r);
+                grad.addColorStop(0, '#1e293b');
+                grad.addColorStop(1, `hsl(${deg}, 85%, 52%)`);
+                ctx.beginPath();
+                ctx.moveTo(r, r);
+                ctx.arc(r, r, r, rad1, rad2);
+                ctx.closePath();
+                ctx.fillStyle = grad;
+                ctx.fill();
+              }
+              const g = engine.adj.grade[activeGradeZone];
+              const rad = (g.h * Math.PI) / 180;
+              const dist = (g.s / 100) * (r - 6);
+              const px = r + Math.cos(rad) * dist;
+              const py = r + Math.sin(rad) * dist;
+              ctx.beginPath();
+              ctx.arc(px, py, 6, 0, Math.PI * 2);
+              ctx.fillStyle = '#fff';
+              ctx.fill();
+              ctx.strokeStyle = '#05070b';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            let draggingW = false;
+            function updateWheel(e) {
+              const rect = wc.getBoundingClientRect();
+              const dx = (e.clientX - rect.left) - rect.width / 2;
+              const dy = (e.clientY - rect.top) - rect.height / 2;
+              const maxR = rect.width / 2;
+              const sat = Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100));
+              let hue = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+              if (hue < 0) hue += 360;
+              engine.adj.grade[activeGradeZone].h = hue;
+              engine.adj.grade[activeGradeZone].s = sat;
+              drawWheel();
+              renderAndSync();
+            }
+            wc.addEventListener('pointerdown', (e) => { draggingW = true; wc.setPointerCapture(e.pointerId); updateWheel(e); });
+            wc.addEventListener('pointermove', (e) => { if (draggingW) updateWheel(e); });
+            wc.addEventListener('pointerup', () => { if (draggingW) { draggingW = false; pushHistory(); } });
+            drawWheel();
+
+            const lumWrap = document.createElement('div');
+            lumWrap.style.flex = '1';
+            lumWrap.appendChild(makeSlider('Luminance', -100, 100, 1, a.grade[activeGradeZone].l, 0, (v) => String(Math.round(v)), (v, commit) => {
+              engine.adj.grade[activeGradeZone].l = v;
+              renderAndSync();
+              if (commit) pushHistory();
+            }));
+            wrap.append(wc, lumWrap);
+            body.appendChild(wrap);
+          } else if (activeCat === 'effects') {
+            const items = [
+              ['Clarity', 'clarity', -100, 100, 1, 0],
+              ['Texture', 'texture', -100, 100, 1, 0],
+              ['Dehaze', 'dehaze', -100, 100, 1, 0],
+              ['Sharpening', 'sharpen', 0, 100, 1, 0],
+              ['Vignette', 'vignette', -100, 100, 1, 0],
+              ['Vignette Midpoint', 'vignetteMidpoint', 0, 100, 1, 50],
+              ['Film Grain', 'grain', 0, 100, 1, 0]
+            ];
+            items.forEach(([lbl, key, mn, mx, st, df]) => {
+              body.appendChild(makeSlider(lbl, mn, mx, st, a[key], df, (v) => String(Math.round(v)), (v, commit) => {
+                engine.adj[key] = v;
+                renderAndSync();
+                if (commit) pushHistory();
+              }));
+            });
+          } else if (activeCat === 'crop') {
+            const aspRow = document.createElement('div');
+            aspRow.className = 'lr-seg-row';
+            ['free', '1:1', '4:5', '16:9', '9:16', '3:2'].forEach((asp) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'lr-seg-btn' + (a.aspect === asp ? ' active' : '');
+              b.textContent = asp === 'free' ? 'Free' : asp;
+              b.addEventListener('click', () => {
+                engine.adj.aspect = asp;
+                pushHistory();
+                renderControls();
+                renderAndSync();
+              });
+              aspRow.appendChild(b);
+            });
+            body.appendChild(aspRow);
+
+            const actRow = document.createElement('div');
+            actRow.className = 'lr-seg-row';
+            const rotBtn = document.createElement('button');
+            rotBtn.type = 'button'; rotBtn.className = 'lr-seg-btn'; rotBtn.textContent = 'Rotate 90°';
+            rotBtn.addEventListener('click', () => {
+              engine.adj.rotate = (engine.adj.rotate + 90) % 360;
+              pushHistory(); renderAndSync();
+            });
+            const fhBtn = document.createElement('button');
+            fhBtn.type = 'button'; fhBtn.className = 'lr-seg-btn' + (a.flipH ? ' active' : ''); fhBtn.textContent = 'Flip H';
+            fhBtn.addEventListener('click', () => {
+              engine.adj.flipH = !engine.adj.flipH;
+              pushHistory(); renderControls(); renderAndSync();
+            });
+            const fvBtn = document.createElement('button');
+            fvBtn.type = 'button'; fvBtn.className = 'lr-seg-btn' + (a.flipV ? ' active' : ''); fvBtn.textContent = 'Flip V';
+            fvBtn.addEventListener('click', () => {
+              engine.adj.flipV = !engine.adj.flipV;
+              pushHistory(); renderControls(); renderAndSync();
+            });
+            actRow.append(rotBtn, fhBtn, fvBtn);
+            body.appendChild(actRow);
+
+            body.appendChild(makeSlider('Straighten', -45, 45, 0.5, a.straighten, 0, (v) => v.toFixed(1) + '°', (v, commit) => {
+              engine.adj.straighten = v;
+              renderAndSync();
+              if (commit) pushHistory();
+            }));
+          }
         }
       })();
 
