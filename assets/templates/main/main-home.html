@@ -1882,7 +1882,7 @@
       <span>Settings</span><span style="color:#9eb0c4;">&#9881;</span>
     </button>
 
-    <div class="acc-settings-box" id="drawerSettingsBox">
+    <div class="acc-settings-box" id="drawerSettingsBox" style="display:none;">
       <label for="webHfTokenInput" style="font-size:12px;color:#c2cedb;">Personal Hugging Face Token (Optional)</label>
       <input type="password" class="acc-input" id="webHfTokenInput" placeholder="hf_... (stored in your browser)">
       <button type="button" class="acc-save-btn" id="webSaveSettingsBtn">Save Settings</button>
@@ -2483,7 +2483,7 @@
           <input type="checkbox" id="wtAll"><strong>I agree to all Terms &amp; Privacy Policies</strong>
         </label>
         <label class="w-term"><input type="checkbox" class="wt-c"><span><strong>Terms of Service<span class="req-star">*</span></strong><br>Private family &amp; friends studio. No unlawful or abusive content.</span></label>
-        <label class="w-term"><input type="checkbox" class="wt-c"><span><strong>Privacy &amp; Media Handling<span class="req-star">*</span></strong><br>TLS 1.3 encrypted; media is never sold or used for AI training.</span></label>
+        <label class="w-term"><input type="checkbox" class="wt-c"><span><strong>Privacy &amp; Media Handling<span class="req-star">*</span></strong><br>TLS 1.3 encrypted; Cloud HD and offloaded ONNX photo styles are processed via Hugging Face Spaces, while OpenCV &amp; video/GIF fallback run on our server. Files auto-delete after 24h and are never sold.</span></label>
         <label class="w-term"><input type="checkbox" class="wt-c"><span><strong>Permission &amp; Fair Use<span class="req-star">*</span></strong><br>I own or have permission to stylize uploaded media.</span></label>
         <button type="button" class="btn btn-vermilion" id="wtContinue" disabled style="width:100%;">Agree &amp; Continue</button>
       </div>
@@ -2503,6 +2503,21 @@
           <button type="button" class="btn btn-light" id="wmSendOtp" style="height:42px;padding:0 14px;">Send Code</button>
         </div>
         <button type="button" class="btn btn-vermilion" id="wmSubmit" style="width:100%;">Sign In</button>
+        <button type="button" id="wmForgotBtn" style="background:none;border:0;color:#9eb0c4;font-size:12px;cursor:pointer;text-align:center;margin-top:2px;text-decoration:underline;">Forgot password?</button>
+      </div>
+
+      <!-- Step C: Reset Password via 6-Digit Email Code -->
+      <div id="wmResetStep" style="display:none;flex-direction:column;gap:11px;">
+        <div id="wmResetErr" style="display:none;color:#ff8a75;font-size:12px;"></div>
+        <div id="wmResetOk" style="display:none;color:#6ee7b7;font-size:12px;"></div>
+        <div class="otp-row">
+          <input class="w-inp" id="wmResetEmail" type="email" placeholder="Account Email Address">
+          <button type="button" class="btn btn-light" id="wmSendResetOtp" style="height:42px;padding:0 14px;">Send Code</button>
+        </div>
+        <input class="w-inp" id="wmResetCode" maxlength="6" inputmode="numeric" placeholder="6-Digit Reset Code">
+        <input class="w-inp" id="wmResetPass" type="password" placeholder="New Password (8+ chars, A-Z, a-z, 0-9)">
+        <button type="button" class="btn btn-vermilion" id="wmResetSubmit" style="width:100%;">Update Password</button>
+        <button type="button" id="wmBackToLogin" style="background:none;border:0;color:#9eb0c4;font-size:12px;cursor:pointer;text-align:center;">&larr; Back to Sign In</button>
       </div>
     </div>
   </div>
@@ -2845,6 +2860,7 @@
                 fetch('/api/job/' + activeJobId + '/cancel', { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok } }).catch(() => {});
               };
               if (pj.status === 'done') { data = pj.result || {}; break; }
+              if (pj.status === 'cancelled') throw new Error('Cancelled by user.');
               if (pj.status === 'error') throw new Error(pj.error || 'Conversion failed.');
             }
           }
@@ -2972,6 +2988,16 @@
             if (window.openAccountSideMenu) window.openAccountSideMenu();
             return;
           }
+          const resetEl = document.getElementById('wmResetStep');
+          const authEl = document.getElementById('wmAuthStep');
+          const termsEl = document.getElementById('wmTermsStep');
+          if (resetEl && resetEl.style.display !== 'none') {
+            resetEl.style.display = 'none';
+            if (termsEl && termsEl.style.display === 'none' && authEl) {
+              authEl.style.display = 'flex';
+              setWmMode('login');
+            }
+          }
           modal.classList.add('open');
         });
         document.getElementById('wmClose').addEventListener('click', () => modal.classList.remove('open'));
@@ -2999,6 +3025,8 @@
         document.getElementById('wmOtpRow').style.display = reg ? 'grid' : 'none';
         document.getElementById('wmSubmit').textContent = reg ? 'Create Account' : 'Sign In';
         document.getElementById('wmTitle').textContent = reg ? 'Create Celora Account' : 'Sign in to Celora';
+        const fBtn = document.getElementById('wmForgotBtn');
+        if (fBtn) fBtn.style.display = reg ? 'none' : 'block';
       };
       document.getElementById('wmTabLogin').addEventListener('click', () => setWmMode('login'));
       document.getElementById('wmTabReg').addEventListener('click', () => setWmMode('register'));
@@ -3056,6 +3084,92 @@
         } finally { btn.disabled = false; }
       });
 
+
+      // v1.3 Website Forgot Password / Reset Flow (masked password input)
+      const wmForgotBtn = document.getElementById('wmForgotBtn');
+      const wmBackToLogin = document.getElementById('wmBackToLogin');
+      const wmResetStep = document.getElementById('wmResetStep');
+      const wmResetErr = document.getElementById('wmResetErr');
+      const wmResetOk = document.getElementById('wmResetOk');
+      const showResetMsg = (errMsg, okMsg) => {
+        if (wmResetErr) { wmResetErr.textContent = errMsg || ''; wmResetErr.style.display = errMsg ? 'block' : 'none'; }
+        if (wmResetOk) { wmResetOk.textContent = okMsg || ''; wmResetOk.style.display = okMsg ? 'block' : 'none'; }
+      };
+      if (wmForgotBtn && wmResetStep) {
+        wmForgotBtn.addEventListener('click', () => {
+          document.getElementById('wmAuthStep').style.display = 'none';
+          wmResetStep.style.display = 'flex';
+          document.getElementById('wmTitle').textContent = 'Reset Password';
+          const preEmail = document.getElementById('wmEmail').value.trim();
+          if (preEmail) document.getElementById('wmResetEmail').value = preEmail;
+          showResetMsg('', '');
+        });
+      }
+      if (wmBackToLogin && wmResetStep) {
+        wmBackToLogin.addEventListener('click', () => {
+          wmResetStep.style.display = 'none';
+          document.getElementById('wmAuthStep').style.display = 'flex';
+          setWmMode('login');
+          showResetMsg('', '');
+        });
+      }
+      const wmSendResetOtp = document.getElementById('wmSendResetOtp');
+      if (wmSendResetOtp) {
+        wmSendResetOtp.addEventListener('click', async () => {
+          const email = document.getElementById('wmResetEmail').value.trim();
+          if (!email || !email.includes('@')) { showResetMsg('Enter a valid email address first.', ''); return; }
+          showResetMsg('', '');
+          wmSendResetOtp.disabled = true; wmSendResetOtp.textContent = 'Sending...';
+          try {
+            const r = await fetch('/api/auth/forgot-password', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email })
+            });
+            const d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || 'Could not send reset code.');
+            wmSendResetOtp.textContent = 'Sent ✓';
+            showResetMsg('', d.message || 'Reset code sent to your email.');
+          } catch (err) {
+            showResetMsg(err.message, '');
+            wmSendResetOtp.textContent = 'Send Code';
+          } finally { wmSendResetOtp.disabled = false; }
+        });
+      }
+      const wmResetSubmit = document.getElementById('wmResetSubmit');
+      if (wmResetSubmit) {
+        wmResetSubmit.addEventListener('click', async () => {
+          const email = document.getElementById('wmResetEmail').value.trim();
+          const otp_code = document.getElementById('wmResetCode').value.trim();
+          const new_password = document.getElementById('wmResetPass').value;
+          if (!email || !otp_code || !new_password) {
+            showResetMsg('Enter email, 6-digit code, and new password.', '');
+            return;
+          }
+          showResetMsg('', '');
+          wmResetSubmit.disabled = true;
+          try {
+            const r = await fetch('/api/auth/reset-password', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, otp_code, new_password })
+            });
+            const d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || 'Could not reset password.');
+            showResetMsg('', 'Password updated! Switching to Sign In...');
+            document.getElementById('wmEmail').value = email;
+            document.getElementById('wmPass').value = '';
+            document.getElementById('wmResetPass').value = '';
+            setTimeout(() => {
+              wmResetStep.style.display = 'none';
+              document.getElementById('wmAuthStep').style.display = 'flex';
+              setWmMode('login');
+            }, 1200);
+          } catch (err) {
+            showResetMsg(err.message, '');
+          } finally { wmResetSubmit.disabled = false; }
+        });
+      }
 
       // v1.3 Auth UI Visibility (hide My Creations when signed out + personalized greeting)
       function getGreetingPrefix() {
@@ -3370,11 +3484,17 @@
           if (r.ok && d.ok && Array.isArray(d.items) && d.items.length) {
             if (creationsEmpty) creationsEmpty.style.display = 'none';
             if (creationsGrid) {
-              creationsGrid.innerHTML = d.items.map((it) => `
+              creationsGrid.innerHTML = d.items.map((it) => {
+                const isVid = it.media_type === 'video' || /\.(mp4|mov|webm)$/i.test(it.filename || '');
+                const mediaEl = isVid
+                  ? `<video src="${it.output_url}" muted playsinline controls preload="metadata" style="width:100%;height:150px;object-fit:cover;background:#000;"></video>`
+                  : `<img src="${it.output_url}" alt="${it.style}" onclick="window.openCeloraLightbox && window.openCeloraLightbox('${it.output_url}')">`;
+                return `
                 <div class="creation-tile">
-                  <img src="${it.output_url}" alt="${it.style}" onclick="window.openCeloraLightbox && window.openCeloraLightbox('${it.output_url}')">
-                  <div class="ct-meta"><span>${it.style}</span><a href="${it.download_url || it.output_url}" download="${it.filename || 'celora.png'}" style="color:#ff5a3c;text-decoration:none;font-weight:600;">Save</a></div>
-                </div>`).join('');
+                  ${mediaEl}
+                  <div class="ct-meta"><span>${it.style}</span><a href="${it.download_url || it.output_url}" download="${it.filename || (isVid ? 'celora.mp4' : 'celora.png')}" style="color:#ff5a3c;text-decoration:none;font-weight:600;">Save</a></div>
+                </div>`;
+              }).join('');
             }
           } else {
             if (creationsEmpty) { creationsEmpty.textContent = 'No creations yet. Stylize a photo, video, or GIF to see it here.'; creationsEmpty.style.display = 'block'; }
@@ -3397,7 +3517,21 @@
       const settingsToggle = document.getElementById('drawerSettingsToggle');
       const settingsBox = document.getElementById('drawerSettingsBox');
       if (settingsToggle && settingsBox) {
-        settingsToggle.addEventListener('click', () => settingsBox.classList.toggle('open'));
+        settingsToggle.addEventListener('click', () => {
+          const isOpen = settingsBox.classList.toggle('open');
+          settingsBox.style.display = isOpen ? 'flex' : 'none';
+        });
+      }
+      let webDevTaps = 0;
+      const accEmailEl = document.getElementById('accEmail');
+      if (accEmailEl && settingsToggle) {
+        accEmailEl.style.cursor = 'pointer';
+        accEmailEl.addEventListener('click', () => {
+          webDevTaps += 1;
+          if (webDevTaps >= 5) {
+            settingsToggle.style.display = 'flex';
+          }
+        });
       }
       const saveSettingsBtn = document.getElementById('webSaveSettingsBtn');
       if (saveSettingsBtn) {

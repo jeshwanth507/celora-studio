@@ -696,7 +696,7 @@
             </span>
             <span>CELORA</span>
           </div>
-          <span class="rem-style-chip" id="remSlideChip">FLUX.1 · GHIBLI HD</span>
+          <span class="rem-style-chip" id="remSlideChip">FLUX.1 · PAINTED ANIME HD</span>
         </div>
 
         <div class="rem-split-tags">
@@ -752,7 +752,7 @@
           <input type="checkbox" class="term-check" id="t2">
           <span class="term-text">
             <strong>Privacy &amp; Media Handling<span class="req-star">*</span></strong>
-            <span>Encrypted via TLS 1.3 in transit. Local ONNX runs on our server; Cloud HD styles send your photo to Hugging Face ZeroGPU for generation.</span>
+            <span>Encrypted via TLS 1.3 in transit. Cloud HD and offloaded ONNX photo styles send your photo to Hugging Face Spaces for generation; OpenCV &amp; video/GIF fallback run on our server.</span>
           </span>
         </label>
 
@@ -768,7 +768,7 @@
         <div class="terms-doc" id="fullTermsDoc">
           <b>1. Private Access:</b> Celora is a private creative application shared with invited family and friends.<br><br>
           <b>2. Security &amp; Data:</b> Passwords are protected using PBKDF2 hashing and session tokens are stored as SHA-256 hashes in Supabase Postgres. All transfers use TLS 1.3 HTTPS.<br><br>
-          <b>3. Media Processing:</b> Uploaded media is temporarily processed by our Django/ONNX server or Hugging Face ZeroGPU (for Cloud HD styles) solely to return your stylized artwork. Personal Hugging Face tokens remain stored only on your device.<br><br>
+          <b>3. Media Processing:</b> Uploaded photos for Cloud HD and offloaded ONNX styles are temporarily processed via Hugging Face Spaces, while OpenCV styles, video/GIF processing, and fallback inference run on our server. Files auto-delete after 24 hours.<br><br>
           <b>4. Acceptable Use:</b> You agree not to upload unlawful, harmful, or unauthorized content. Violations may result in immediate account revocation.
         </div>
 
@@ -825,11 +825,39 @@
             <button type="button" class="otp-send-btn" id="sendOtpBtn">Send Code</button>
           </div>
           <button type="submit" class="pill-cta-red" id="authSubmitBtn">Sign In</button>
+          <button type="button" id="appForgotBtn" style="background:none;border:0;color:#9eb0c4;font-size:13px;cursor:pointer;text-align:center;margin-top:2px;text-decoration:underline;">Forgot password?</button>
         </form>
+      </div>
+    </div>
 
-
-
-
+    <!-- Bottom Sheet: Masked Password Reset (No prompt() boxes) -->
+    <div class="flow-sheet-bg" id="resetSheet">
+      <div class="flow-sheet">
+        <div class="sheet-drag"></div>
+        <div class="sheet-head-row">
+          <h2>Reset Password</h2>
+          <button type="button" class="sheet-x" data-close="resetSheet">&times;</button>
+        </div>
+        <div class="auth-err" id="resetErr"></div>
+        <form id="resetForm" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="otp-group show">
+            <div class="inp-wrap">
+              <label class="inp-label" for="resetEmail">Account Email</label>
+              <input class="inp-box" type="email" id="resetEmail" placeholder="you@example.com" required>
+            </div>
+            <button type="button" class="otp-send-btn" id="sendResetCodeBtn">Send Code</button>
+          </div>
+          <div class="inp-wrap">
+            <label class="inp-label" for="resetCode">6-Digit Reset Code</label>
+            <input class="inp-box" type="text" id="resetCode" maxlength="6" inputmode="numeric" placeholder="123456" required>
+          </div>
+          <div class="inp-wrap">
+            <label class="inp-label" for="resetNewPw">New Password</label>
+            <input class="inp-box" type="password" id="resetNewPw" placeholder="Min 8 chars, A-Z, a-z &amp; 0-9" required style="padding-right:58px;">
+            <button type="button" class="eye-btn" id="toggleResetPw">Show</button>
+          </div>
+          <button type="submit" class="pill-cta-red" id="resetSubmitBtn">Update Password</button>
+        </form>
       </div>
     </div>
 
@@ -973,18 +1001,20 @@
           <h2 id="profileHeading">Account &amp; Settings</h2>
           <button type="button" class="sheet-x" data-close="settingsSheet">&times;</button>
         </div>
-        <div id="devServerRow" style="display:none;">
-          <label class="inp-label" for="serverInput">Custom Server URL (Developer)</label>
-          <input class="inp-box" type="url" id="serverInput" placeholder="https://celora-studio.onrender.com">
+        <div id="devServerRow" style="display:none;flex-direction:column;gap:11px;">
+          <div>
+            <label class="inp-label" for="serverInput">Custom Server URL (Developer)</label>
+            <input class="inp-box" type="url" id="serverInput" placeholder="https://celora-studio.onrender.com">
+          </div>
+          <div>
+            <label class="inp-label" for="tokenInput">Personal HF Token (Developer)</label>
+            <input class="inp-box" type="password" id="tokenInput" placeholder="hf_... (stays private on your phone)">
+          </div>
+          <button type="button" class="pill-cta-red" id="saveSettingsBtn">Save Developer Settings</button>
         </div>
-        <div>
-          <label class="inp-label" for="tokenInput">Your Personal HF Token (Optional)</label>
-          <input class="inp-box" type="password" id="tokenInput" placeholder="hf_... (stays private on your phone)">
-        </div>
-        <button type="button" class="pill-cta-red" id="saveSettingsBtn">Save Settings</button>
         <button type="button" class="signout-btn" id="signOutBtn">Sign Out</button>
         <button type="button" class="signout-btn" id="deleteAccBtn" style="opacity:0.75;margin-top:-4px;">Delete Account</button>
-        <div id="appVersionTap" style="text-align:center;font-size:11px;color:#8c9aaa;margin-top:4px;cursor:pointer;">Celora v1.2</div>
+        <div id="appVersionTap" style="text-align:center;font-size:11px;color:#8c9aaa;margin-top:4px;cursor:pointer;">Celora v1.3</div>
       </div>
     </div>
   </div>
@@ -1000,7 +1030,7 @@
         {
           before: 'samples/sample_orig.jpg',
           after: 'samples/sample_painted_anime.jpg',
-          chip: 'FLUX.1 · GHIBLI HD',
+          chip: 'FLUX.1 · PAINTED ANIME HD',
           afterTag: 'After · Painted Anime HD',
           title: 'Turn Every Photo<br>Into Living Art.',
           sub: 'Studio Painted Anime, Stylized 3D HD, Anime Cinema & Video with audio — private studio for family & friends.'
@@ -1176,6 +1206,7 @@
         $('authSheet').classList.remove('open');
         $('termsSheet').classList.remove('open');
         $('onboardLayer').classList.add('hidden');
+        if (typeof loadRealHistory === 'function') loadRealHistory();
       }
 
       $('sendOtpBtn').addEventListener('click', async () => {
@@ -1239,16 +1270,48 @@
 
 
 
-      $('deleteAccBtn').addEventListener('click', async () => {
-        if (!confirm('Permanently delete your Celora account and history?')) return;
-        if (state.serverUrl && state.authToken) {
-          await fetch(state.serverUrl + '/api/auth/delete-account', { method: 'POST', headers: { 'Authorization': 'Bearer ' + state.authToken } }).catch(() => {});
-        }
+      function clearLocalSessionUI() {
+        state.authToken = '';
+        state.user = null;
+        state.creations = [];
+        state.userFile = null;
+        state.lastDownloadUrl = '';
+        state.lastFilename = '';
         localStorage.removeItem('cs_auth_token');
         localStorage.removeItem('cs_user');
+        renderGallery();
+        $('origImg').src = 'samples/sample_orig.jpg';
+        $('afterImg').src = (state.selected && state.selected.preview) || 'samples/sample_painted_anime.jpg';
+        if ($('vidPlayer')) { $('vidPlayer').pause(); $('vidPlayer').removeAttribute('src'); $('vidPlayer').style.display = 'none'; }
+        if ($('gifPlayer')) { $('gifPlayer').removeAttribute('src'); $('gifPlayer').style.display = 'none'; }
         $('settingsSheet').classList.remove('open');
         $('onboardLayer').classList.remove('hidden');
-        showSaveToast('Account deleted.');
+      }
+
+      $('deleteAccBtn').addEventListener('click', async () => {
+        if (!confirm('Permanently delete your Celora account, history, and uploaded files?')) return;
+        const base = state.serverUrl || DEFAULT_SERVER_URL;
+        if (!state.authToken) {
+          showSaveToast('Please sign in again before deleting your account.');
+          return;
+        }
+        $('deleteAccBtn').disabled = true;
+        try {
+          const resp = await fetch(base + '/api/auth/delete-account', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + state.authToken }
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || ('Server error (' + resp.status + ')'));
+          }
+          clearLocalSessionUI();
+          showSaveToast('Account and files permanently deleted.');
+        } catch (err) {
+          showSaveToast('Could not delete account: ' + (err.message || 'Network error'));
+        } finally {
+          $('deleteAccBtn').disabled = false;
+        }
       });
 
       $('signOutBtn').addEventListener('click', async () => {
@@ -1260,12 +1323,7 @@
             });
           } catch (_) {}
         }
-        state.authToken = '';
-        state.user = null;
-        localStorage.removeItem('cs_auth_token');
-        localStorage.removeItem('cs_user');
-        $('settingsSheet').classList.remove('open');
-        $('onboardLayer').classList.remove('hidden');
+        clearLocalSessionUI();
       });
 
       /* ==================== CLIENT-SIDE 1920PX COMPRESSION ==================== */
@@ -1347,11 +1405,31 @@
         state.creations.forEach((item) => {
           const card = document.createElement('div');
           card.className = 'gal-item';
-          card.innerHTML = `<img src="${item.img}" alt="${item.title}"><div class="gal-cap">${item.title}<small>${item.meta}</small></div>`;
+          const isVid = item.mediaType === 'video' || /\.(mp4|mov|webm)$/i.test(item.filename || '');
+          const isGif = item.mediaType === 'gif' || /\.gif$/i.test(item.filename || '');
+          if (isVid) {
+            card.innerHTML = `<video src="${item.img}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video><div class="gal-cap">${item.title}<small>VIDEO · ${item.meta}</small></div>`;
+          } else {
+            card.innerHTML = `<img src="${item.img}" alt="${item.title}"><div class="gal-cap">${item.title}<small>${item.meta}</small></div>`;
+          }
           card.addEventListener('click', () => {
-            $('afterImg').src = item.img;
-            $('afterImg').style.filter = 'none';
-            switchTab('image');
+            state.lastDownloadUrl = item.downloadUrl || item.img;
+            state.lastFilename = item.filename || (isVid ? 'celora_video.mp4' : isGif ? 'celora_loop.gif' : 'celora_image.png');
+            if (isVid) {
+              $('vidPlayer').src = item.img;
+              $('vidPlayer').style.display = 'block';
+              $('altEmpty').style.display = 'none';
+              switchTab('video');
+            } else if (isGif) {
+              $('gifPlayer').src = item.img;
+              $('gifPlayer').style.display = 'block';
+              $('altEmpty').style.display = 'none';
+              switchTab('gif');
+            } else {
+              $('afterImg').src = item.img;
+              $('afterImg').style.filter = 'none';
+              switchTab('image');
+            }
           });
           grid.appendChild(card);
         });
@@ -1477,8 +1555,11 @@
               fd.append('media_file', readyFile);
             }
 
+            state.jobCancelled = false;
+            state.activeJobId = null;
             const startResp = await new Promise((resolve, reject) => {
               const xhr = new XMLHttpRequest();
+              state.activeXhr = xhr;
               xhr.open('POST', state.serverUrl + ep);
               xhr.setRequestHeader('X-Mobile-App', '1');
               if (state.authToken) xhr.setRequestHeader('Authorization', 'Bearer ' + state.authToken);
@@ -1490,23 +1571,28 @@
                 }
               };
               xhr.onload = () => {
+                state.activeXhr = null;
                 try { resolve(JSON.parse(xhr.responseText)); }
                 catch (_) { reject(new Error('Invalid server response.')); }
               };
-              xhr.onerror = () => reject(new Error('Network error reaching server.'));
+              xhr.onerror = () => { state.activeXhr = null; reject(new Error('Network error reaching server.')); };
+              xhr.onabort = () => { state.activeXhr = null; reject(new Error('Cancelled by user.')); };
               xhr.send(fd);
             });
 
+            if (state.jobCancelled) throw new Error('Cancelled by user.');
             if (!startResp.ok || !startResp.job_id) throw new Error(startResp.error || 'Could not start job.');
+            state.activeJobId = startResp.job_id;
             let finalPayload = null;
             const pollDeadline = Date.now() + 180000;
             while (Date.now() < pollDeadline) {
+              if (state.jobCancelled) throw new Error('Cancelled by user.');
               await new Promise((r) => setTimeout(r, 850));
+              if (state.jobCancelled) throw new Error('Cancelled by user.');
               const pollHeaders = state.authToken ? { 'Authorization': 'Bearer ' + state.authToken } : {};
               const pollResp = await fetch(state.serverUrl + '/api/job/' + startResp.job_id, { headers: pollHeaders });
               if (pollResp.status === 401) {
-                localStorage.removeItem('cs_auth_token');
-                $('onboardLayer').classList.remove('hidden');
+                clearLocalSessionUI();
                 throw new Error('Session expired. Please sign in again.');
               }
               if (pollResp.status === 404 || pollResp.status >= 500) {
@@ -1517,8 +1603,10 @@
               const p = poll.percent || 40;
               updateProgress(p, poll.stage || 'Processing...', ['done', p >= 45 ? 'done' : 'active', p >= 90 ? 'done' : p >= 45 ? 'active' : '', p >= 100 ? 'done' : p >= 90 ? 'active' : '']);
               if (poll.status === 'done') { finalPayload = poll.result; break; }
+              if (poll.status === 'cancelled') throw new Error('Cancelled by user.');
               if (poll.status === 'error') throw new Error(poll.error || 'Conversion failed.');
             }
+            state.activeJobId = null;
             if (!finalPayload) throw new Error('Processing timed out. Please try again.');
             if (finalPayload) {
               if (state.tab === 'image') {
@@ -1658,7 +1746,7 @@
           const r = await fetch(state.serverUrl + '/api/history', { headers: { 'Authorization': 'Bearer ' + state.authToken } });
           const d = await r.json();
           if (r.ok && d.ok && Array.isArray(d.items)) {
-            state.creations = d.items.map((it) => ({ title: it.style, meta: it.created_at, img: it.output_url }));
+            state.creations = d.items.map((it) => ({ title: it.style, meta: it.created_at, img: it.output_url, downloadUrl: it.download_url || it.output_url, filename: it.filename || '', mediaType: it.media_type || 'image' }));
             renderGallery();
           }
         } catch (_) {}
@@ -1685,10 +1773,10 @@
             STYLES.length = 0;
             d.styles.forEach((s) => {
               const t = thumbMap[s.id] || 'samples/sample_painted_anime.jpg';
-              STYLES.push({ id: s.id, name: s.title, cat: s.engine === 'cloud_hd' ? 'cloud' : 'local', thumb: t, preview: t, css: 'none' });
+              STYLES.push({ id: s.id, name: s.title, cat: (s.type === 'cloud' || s.engine === 'cloud_hd') ? 'cloud' : 'local', thumb: t, preview: t, css: 'none' });
             });
             state.selected = STYLES[0];
-            renderStrip();
+            renderFilmstrip();
           }
         } catch (_) {}
       }
@@ -1749,8 +1837,8 @@
         $('appVersionTap').addEventListener('click', () => {
           verTaps += 1;
           if (verTaps >= 5 && $('devServerRow')) {
-            $('devServerRow').style.display = 'block';
-            showSaveToast('Developer server setting unlocked');
+            $('devServerRow').style.display = 'flex';
+            showSaveToast('Developer settings unlocked');
           }
         });
       }
@@ -1766,30 +1854,109 @@
         $('fsClose').addEventListener('click', () => $('fsViewer').classList.remove('open'));
       }
 
-      // Cancel active job button
+      // Cancel active job button (aborts upload & notifies backend to stop worker)
       if ($('cancelJobBtn')) {
         $('cancelJobBtn').addEventListener('click', () => {
+          state.jobCancelled = true;
+          if (state.activeXhr) {
+            try { state.activeXhr.abort(); } catch (_) {}
+            state.activeXhr = null;
+          }
+          if (state.activeJobId) {
+            const jid = state.activeJobId;
+            state.activeJobId = null;
+            const base = state.serverUrl || DEFAULT_SERVER_URL;
+            const hdrs = state.authToken ? { 'Authorization': 'Bearer ' + state.authToken } : {};
+            fetch(base + '/api/job/' + jid + '/cancel', { method: 'POST', headers: hdrs }).catch(() => {});
+          }
           $('procVeil').classList.remove('show');
-          showSaveToast('Cancelled.');
+          showSaveToast('Job cancelled.');
         });
       }
 
-      // Forgot Password flow in mobile app
+      // Forgot Password flow in mobile app (masked password sheet — zero prompt() boxes)
       if ($('appForgotBtn')) {
-        $('appForgotBtn').addEventListener('click', async () => {
-          const email = prompt('Enter your Celora account email for a 6-digit reset code:');
-          if (!email) return;
-          const base = state.serverUrl || DEFAULT_SERVER_URL;
-          const r1 = await fetch(base + '/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim() }) });
-          const d1 = await r1.json();
-          if (!r1.ok || !d1.ok) { showSaveToast(d1.error || 'Could not send reset code.'); return; }
-          const code = prompt('Enter the 6-digit reset code sent to ' + email + ':');
-          if (!code) return;
-          const newPw = prompt('New password (8+ chars, 1 letter, 1 number):');
-          if (!newPw) return;
-          const r2 = await fetch(base + '/api/auth/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), otp_code: code.trim(), new_password: newPw }) });
-          const d2 = await r2.json();
-          showSaveToast(d2.ok ? 'Password updated! Sign in now.' : (d2.error || 'Reset failed.'));
+        $('appForgotBtn').addEventListener('click', () => {
+          $('authSheet').classList.remove('open');
+          $('resetErr').classList.remove('show');
+          if ($('authEmail') && $('authEmail').value.trim()) {
+            $('resetEmail').value = $('authEmail').value.trim();
+          }
+          $('resetSheet').classList.add('open');
+        });
+      }
+      if ($('toggleResetPw') && $('resetNewPw')) {
+        $('toggleResetPw').addEventListener('click', () => {
+          const isPw = $('resetNewPw').type === 'password';
+          $('resetNewPw').type = isPw ? 'text' : 'password';
+          $('toggleResetPw').textContent = isPw ? 'Hide' : 'Show';
+        });
+      }
+      if ($('sendResetCodeBtn')) {
+        $('sendResetCodeBtn').addEventListener('click', async () => {
+          const email = $('resetEmail').value.trim();
+          if (!email || !email.includes('@')) {
+            $('resetErr').textContent = 'Enter a valid email address first.';
+            $('resetErr').classList.add('show');
+            return;
+          }
+          $('resetErr').classList.remove('show');
+          $('sendResetCodeBtn').disabled = true;
+          $('sendResetCodeBtn').textContent = 'Sending...';
+          try {
+            const base = state.serverUrl || DEFAULT_SERVER_URL;
+            const r1 = await fetch(base + '/api/auth/forgot-password', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email })
+            });
+            const d1 = await r1.json();
+            if (!r1.ok || !d1.ok) throw new Error(d1.error || 'Could not send reset code.');
+            $('sendResetCodeBtn').textContent = 'Sent ✓';
+            showSaveToast(d1.message || 'Reset code sent to your email.');
+          } catch (err) {
+            $('resetErr').textContent = err.message || 'Could not send reset code.';
+            $('resetErr').classList.add('show');
+            $('sendResetCodeBtn').textContent = 'Send Code';
+          } finally {
+            $('sendResetCodeBtn').disabled = false;
+          }
+        });
+      }
+      if ($('resetForm')) {
+        $('resetForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = $('resetEmail').value.trim();
+          const code = $('resetCode').value.trim();
+          const newPw = $('resetNewPw').value;
+          if (!email || !code || !newPw) {
+            $('resetErr').textContent = 'Fill in email, 6-digit code, and new password.';
+            $('resetErr').classList.add('show');
+            return;
+          }
+          $('resetErr').classList.remove('show');
+          $('resetSubmitBtn').disabled = true;
+          try {
+            const base = state.serverUrl || DEFAULT_SERVER_URL;
+            const r2 = await fetch(base + '/api/auth/reset-password', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, otp_code: code, new_password: newPw })
+            });
+            const d2 = await r2.json();
+            if (!r2.ok || !d2.ok) throw new Error(d2.error || 'Password reset failed.');
+            $('resetNewPw').value = '';
+            $('resetCode').value = '';
+            $('resetSheet').classList.remove('open');
+            if ($('authEmail')) $('authEmail').value = email;
+            $('authSheet').classList.add('open');
+            showSaveToast('Password updated! Sign in now.');
+          } catch (err) {
+            $('resetErr').textContent = err.message || 'Password reset failed.';
+            $('resetErr').classList.add('show');
+          } finally {
+            $('resetSubmitBtn').disabled = false;
+          }
         });
       }
 

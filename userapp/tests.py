@@ -1,9 +1,30 @@
-from django.test import TestCase, Client
+import json
+import os
+import tempfile
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+import cv2
+import numpy as np
+from django.conf import settings
+from django.test import Client, TestCase, override_settings
+from django.utils import timezone
+
+from userapp import cartoon_engine, views
+from userapp.models import ConversionJob, Image_c, MobileAuthToken, MyUser
 
 
 class CeloraApiSecurityTests(TestCase):
     def setUp(self):
         self.client = Client()
+        views._LOGIN_ATTEMPTS.clear()
+        views._OTP_ATTEMPTS.clear()
+        self.user = MyUser.objects.create_user(email="creator@example.com", password="Password123")
+        self.user.fullname = "Test Creator"
+        self.user.save()
+        self.token = views._issue_token(self.user, "Test Device")
+        self.auth_headers = {"HTTP_AUTHORIZATION": f"Bearer {self.token}"}
 
     def test_styles_endpoint_lists_public_safe_names(self):
         resp = self.client.get("/api/styles")
@@ -15,7 +36,7 @@ class CeloraApiSecurityTests(TestCase):
         self.assertNotIn("Pixar 3D Animation", titles)
 
     def test_legacy_routes_redirect_to_celora_home(self):
-        for route in ("/user-login", "/about", "/contact", "/base"):
+        for route in ("/user-login", "/about", "/contact", "/base", "/forget-password"):
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 302)
             self.assertEqual(resp["Location"], "/")
@@ -31,3 +52,191 @@ class CeloraApiSecurityTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 400)
+
+    def test_admin_login_post_and_rate_limit_lockout(self):
+        admin_user = MyUser.objects.create_superuser(email="admin@example.com", password="AdminPass123")
+        self.assertTrue(admin_user.is_staff)
+
+        # 5 bad POST attempts must not crash with NameError and must lock out on 6th
+        for _ in range(5):
+            resp = self.client.post(
+                "/admin/login/",
+                {"username": "admin@example.com", "password": "wrong"},
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        locked = self.client.post(
+            "/admin/login/",
+            {"username": "admin@example.com", "password": "AdminPass123"},
+        )
+        self.assertEqual(locked.status_code, 429)
+
+        # After clearing failures, valid admin login redirects cleanly (302)
+        views._LOGIN_ATTEMPTS.clear()
+        ok_resp = self.client.post(
+            "/admin/login/",
+            {"username": "admin@example.com", "password": "AdminPass123"},
+        )
+        self.assertEqual(ok_resp.status_code, 302)
+
+    def test_job_cancel_sets_cancelled_and_blocks_overwrite(self):
+        job = ConversionJob.objects.create(
+            job_id="canceltest000001",
+            owner=self.user,
+            status="running",
+            percent=40,
+            stage="Processing...",
+        )
+        resp = self.client.post(f"/api/job/{job.job_id}/cancel", **self.auth_headers)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json().get("status"), "cancelled")
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, "cancelled")
+
+        # Subsequent worker updates must NOT overwrite cancelled status back to done/running
+        views._update_job(job.job_id, status="done", percent=100, stage="Complete!")
+        job.refresh_from_db()
+        self.assertEqual(job.status, "cancelled")
+
+        # Cooperative cancel check raises JobCancelledError inside engine
+        with self.assertRaises(cartoon_engine.JobCancelledError):
+            cartoon_engine.stylize_frame_bgr(
+                np.zeros((64, 64, 3), dtype=np.uint8),
+                style_id="opencv_comic",
+                cancel_check=lambda: views._is_job_cancelled(job.job_id),
+            )
+
+        # Unknown or other user's job returns 404
+        other = MyUser.objects.create_user(email="other@example.com", password="Password123")
+        other_tok = views._issue_token(other, "Other")
+        resp_404 = self.client.post(
+            f"/api/job/{job.job_id}/cancel",
+            HTTP_AUTHORIZATION=f"Bearer {other_tok}",
+        )
+        self.assertEqual(resp_404.status_code, 404)
+
+    def test_signed_file_valid_and_bad_range_headers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "output"
+            (out_dir / "video").mkdir(parents=True, exist_ok=True)
+            sample_file = out_dir / "video" / "clip.mp4"
+            payload = b"0123456789abcdefghij"  # 20 bytes
+            sample_file.write_bytes(payload)
+
+            with override_settings(OUTPUT_DIRS=str(out_dir)):
+                token = views._FILE_SIGNER.sign_object({"k": "output", "p": "video/clip.mp4", "u": self.user.id})
+
+                # Valid range
+                r_ok = self.client.get(f"/api/file/{token}", HTTP_RANGE="bytes=0-4")
+                self.assertEqual(r_ok.status_code, 206)
+                self.assertEqual(r_ok["Content-Range"], "bytes 0-4/20")
+                self.assertEqual(b"".join(r_ok.streaming_content), b"01234")
+
+                # Valid suffix range
+                r_suf = self.client.get(f"/api/file/{token}", HTTP_RANGE="bytes=-5")
+                self.assertEqual(r_suf.status_code, 206)
+                self.assertEqual(r_suf["Content-Range"], "bytes 15-19/20")
+                self.assertEqual(b"".join(r_suf.streaming_content), b"fghij")
+
+                # Malformed / out-of-bounds / inverted ranges must return 416, never 500
+                for bad_range in (
+                    "bytes=abc-def",
+                    "bytes=-",
+                    "bytes=10-5",
+                    "bytes=999-1000",
+                    "bytes=0-1,2-3",
+                    "items=0-5",
+                ):
+                    r_bad = self.client.get(f"/api/file/{token}", HTTP_RANGE=bad_range)
+                    self.assertEqual(r_bad.status_code, 416, f"Expected 416 for {bad_range}")
+                    self.assertEqual(r_bad["Content-Range"], "bytes */20")
+
+    def test_history_resigns_live_files_prunes_missing_and_returns_media_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "output"
+            (out_dir / "video").mkdir(parents=True, exist_ok=True)
+            (out_dir / "image").mkdir(parents=True, exist_ok=True)
+            live_vid = out_dir / "video" / "demo_opencv_comic.mp4"
+            live_vid.write_bytes(b"fake-mp4-data")
+
+            with override_settings(OUTPUT_DIRS=str(out_dir)):
+                # Live video job
+                ConversionJob.objects.create(
+                    job_id="histlive00000001",
+                    owner=self.user,
+                    status="done",
+                    percent=100,
+                    result_json=json.dumps({
+                        "style_used": "opencv_comic",
+                        "media_type": "video",
+                        "out_rel": "video/demo_opencv_comic.mp4",
+                        "filename": "demo_opencv_comic.mp4",
+                        "output_url": "https://old.invalid/expired",
+                    }),
+                )
+                # Stale job whose file was already deleted
+                ConversionJob.objects.create(
+                    job_id="histmiss00000002",
+                    owner=self.user,
+                    status="done",
+                    percent=100,
+                    result_json=json.dumps({
+                        "style_used": "opencv_comic",
+                        "media_type": "image",
+                        "out_rel": "image/deleted_file.png",
+                        "filename": "deleted_file.png",
+                    }),
+                )
+
+                resp = self.client.get("/api/history", **self.auth_headers)
+                self.assertEqual(resp.status_code, 200)
+                items = resp.json().get("items", [])
+                self.assertEqual(len(items), 1)
+                self.assertEqual(items[0]["job_id"], "histlive00000001")
+                self.assertEqual(items[0]["media_type"], "video")
+                self.assertIn("/api/file/", items[0]["output_url"])
+
+                # Missing-file DB row was pruned
+                self.assertFalse(ConversionJob.objects.filter(job_id="histmiss00000002").exists())
+
+                # Re-signed URL actually serves 200
+                rel_url = items[0]["output_url"].split("/api/file/", 1)[1]
+                file_resp = self.client.get(f"/api/file/{rel_url}")
+                self.assertEqual(file_resp.status_code, 200)
+
+    def test_delete_account_removes_user_and_disk_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            media_dir = Path(tmp) / "media"
+            out_dir = Path(tmp) / "output"
+            (media_dir / "image").mkdir(parents=True, exist_ok=True)
+            (out_dir / "image").mkdir(parents=True, exist_ok=True)
+            up_file = media_dir / "image" / "pic1.png"
+            out_file = out_dir / "image" / "pic1_opencv_comic.png"
+            up_file.write_bytes(b"img-bytes")
+            out_file.write_bytes(b"out-bytes")
+
+            with override_settings(MEDIA_ROOT=str(media_dir), OUTPUT_DIRS=str(out_dir)):
+                Image_c.objects.create(owner=self.user, image="image/pic1.png")
+                ConversionJob.objects.create(
+                    job_id="deljob0000000001",
+                    owner=self.user,
+                    status="done",
+                    percent=100,
+                    result_json=json.dumps({
+                        "out_rel": "image/pic1_opencv_comic.png",
+                        "filename": "pic1_opencv_comic.png",
+                    }),
+                )
+
+                resp = self.client.post("/api/auth/delete-account", **self.auth_headers)
+                self.assertEqual(resp.status_code, 200)
+                self.assertFalse(MyUser.objects.filter(pk=self.user.pk).exists())
+                self.assertFalse(up_file.exists())
+                self.assertFalse(out_file.exists())
+
+    def test_onnx_worker_failure_falls_back_cleanly(self):
+        img = np.full((64, 64, 3), 120, dtype=np.uint8)
+        with patch.object(cartoon_engine, "_call_hf_onnx_worker", side_effect=RuntimeError("Space asleep")):
+            out = cartoon_engine.stylize_frame_bgr(img, style_id="AnimeGANv3_Hayao_36", use_remote=True)
+        self.assertEqual(out.shape, img.shape)

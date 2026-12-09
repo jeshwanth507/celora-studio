@@ -15,12 +15,3 @@ def home(request):
             "local_styles": local_styles,
         },
     )
-
-
-def about(request):
-    styles = get_available_styles(include_cloud=True)
-    return render(request, "main/main-about.html", {"styles": styles})
-
-
-def contact(request):
-    return render(request, "main/main-contact.html")

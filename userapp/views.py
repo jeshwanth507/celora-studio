@@ -1,354 +1,61 @@
+"""
+Celora Studio API Views.
+- Hardened Email OTP + SHA-256 Bearer token auth (shared by web & mobile)
+- Private HMAC-signed, expiring media/output delivery with strict HTTP Range parsing
+- Persistent DB-backed async conversion jobs with cooperative cancellation
+- Rate-limited Django admin login & full account/file deletion
+"""
+
 from concurrent.futures import ThreadPoolExecutor
-from django.http import StreamingHttpResponse
+from datetime import timedelta
+import hashlib
 import json
 import mimetypes
-from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.http import FileResponse, Http404
-from userapp.models import ConversionJob
-
-import hashlib
-import secrets
-import threading
-from datetime import timedelta
-from django.utils import timezone
 import os
-import requests as _http
-from userapp.models import EmailOTP, MobileAuthToken
-
-import uuid
 from pathlib import Path
-
-from django.conf import settings
-from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.hashers import check_password
-from django.core.mail import send_mail
-from django.db import IntegrityError
+import secrets
 import time
-from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+import uuid
+
+import requests as _http
+from django.conf import settings
+from django.contrib.auth import authenticate
+from django.core.mail import send_mail
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
+from django.db import IntegrityError
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
 
 from userapp.cartoon_engine import (
+    JobCancelledError,
     cartoonize_gif_or_video_to_gif,
     cartoonize_image,
     cartoonize_video,
+    check_video_duration,
     get_available_styles,
 )
-from userapp.models import Gif_c, Image_c, MyUser, Profile, Video_c
+from userapp.models import (
+    ConversionJob,
+    EmailOTP,
+    Gif_c,
+    Image_c,
+    MobileAuthToken,
+    MyUser,
+    Profile,
+    Video_c,
+)
 
 
 def _is_truthy(val) -> bool:
     return str(val).strip().lower() in ("true", "1", "on", "yes")
 
 
-def user_login(request):
-    if request.user.is_authenticated:
-        return redirect("base")
-    if request.method == "POST":
-        email = request.POST.get("email", "").strip()
-        password = request.POST.get("password", "")
-        user = authenticate(request, email=email, password=password)
-        if user is not None:
-            login(request, user)
-            messages.success(request, "Welcome back to Cartoonify Studio.")
-            return redirect("base")
-        messages.error(request, "Invalid email or password.")
-        return redirect("user_login")
-    return render(request, "main/main-userlogin.html")
-
-
-def user_register(request):
-    messages.info(request, "Please create your Celora account with email verification.")
-    return redirect("home")
-
-
-def forget_password(request):
-    if request.method == "POST":
-        email = request.POST.get("email", "").strip()
-        try:
-            user = MyUser.objects.get(email=email)
-            profile, _ = Profile.objects.get_or_create(
-                user=user, defaults={"forget_token": str(uuid.uuid4())}
-            )
-            reset_url = request.build_absolute_uri(
-                f"/reset-password/{profile.forget_token}/"
-            )
-            _send_generic_email(
-                user.email,
-                "Celora Studio — Password Reset",
-                f"<p>Reset your Celora password using this link (expires in 1 hour): <a href='{reset_url}'>{reset_url}</a></p>",
-                f"Reset your Celora password: {reset_url}",
-            )
-            messages.info(
-                request,
-                "Password reset link sent (check your inbox or server terminal in dev mode).",
-            )
-        except MyUser.DoesNotExist:
-            messages.warning(request, "No account found with that email address.")
-    return render(request, "main/main-forgot-password.html")
-
-
-def reset_password(request, id):
-    if request.method == "POST":
-        password = request.POST.get("password", "")
-        profile = get_object_or_404(Profile, forget_token=id)
-        user = profile.user
-        pw_err = _validate_strong_password(password)
-        if pw_err:
-            messages.error(request, pw_err)
-            return render(request, "main/main-reset-password.html")
-        user.set_password(password)
-        user.save()
-        MobileAuthToken.objects.filter(user=user).delete()
-        profile.forget_token = str(uuid.uuid4())
-        profile.save()
-        messages.success(request, "Password updated. Please sign in.")
-        return redirect("user_login")
-    return render(request, "main/main-reset-password.html")
-
-
-def log_out(request):
-    logout(request)
-    messages.info(request, "You have been signed out.")
-    return redirect("user_login")
-
-
-@login_required(login_url="user_login")
-def base(request):
-    styles = get_available_styles(include_cloud=True)
-    context = {
-        "styles": styles,
-        "onnx_count": sum(1 for s in styles if s["type"] == "onnx"),
-        "image_count": Image_c.objects.filter(owner=request.user).count(),
-        "video_count": Video_c.objects.filter(owner=request.user).count(),
-        "gif_count": Gif_c.objects.filter(owner=request.user).count(),
-    }
-    return render(request, "user/user-base.html", context)
-
-
-@login_required(login_url="user_login")
-def myprofile(request):
-    user = request.user
-    if request.method == "POST":
-        user.fullname = request.POST.get("fullname", user.fullname).strip()
-        user.contact = request.POST.get("contact", user.contact).strip()
-        user.city = request.POST.get("city", user.city).strip()
-        if "pic" in request.FILES:
-            user.image = request.FILES["pic"]
-        user.save()
-        messages.success(request, "Profile updated successfully.")
-        return redirect("myprofile")
-    return render(request, "user/user-myprofile.html", {"user": user})
-
-
-@login_required(login_url="user_login")
-def change_password(request):
-    user = request.user
-    if request.method == "POST":
-        old_password = request.POST.get("old_password", "")
-        new_password1 = request.POST.get("new_password1", "")
-        new_password2 = request.POST.get("new_password2", "")
-        if not check_password(old_password, user.password):
-            messages.warning(request, "Current password is incorrect.")
-        elif new_password1 != new_password2:
-            messages.warning(request, "New passwords do not match.")
-        elif len(new_password1) < 6:
-            messages.warning(request, "New password must be at least 6 characters.")
-        else:
-            user.set_password(new_password1)
-            user.save()
-            update_session_auth_hash(request, user)
-            messages.success(request, "Password updated successfully.")
-            return redirect("myprofile")
-    return render(request, "user/user-change-password.html")
-
-
-@login_required(login_url="user_login")
-def image_convert(request):
-    styles = get_available_styles(include_cloud=True)
-    if request.method == "POST":
-        uploaded = request.FILES.get("image")
-        if not uploaded:
-            messages.warning(request, "Please upload an image to cartoonize.")
-            return redirect("image_convert")
-
-        fil = request.POST.get("filter") or styles[0]["id"]
-        auto = "1" if _is_truthy(request.POST.get("autobrightness")) else "0"
-        denoise = "1" if _is_truthy(request.POST.get("denoise")) else "0"
-        upscale = "1" if _is_truthy(request.POST.get("upscale")) else "0"
-
-        record = Image_c.objects.create(owner=request.user, image=uploaded)
-        return redirect(
-            f"/image-result/{record.id}/{fil}/{auto}?denoise={denoise}&upscale={upscale}"
-        )
-    return render(request, "user/user-image-convert.html", {"styles": styles})
-
-
-@login_required(login_url="user_login")
-def image_result(request, id, fil, auto):
-    img = get_object_or_404(Image_c, pk=id, owner=request.user)
-    auto_brightness = _is_truthy(auto)
-    denoise = _is_truthy(request.GET.get("denoise", "0"))
-    upscale = _is_truthy(request.GET.get("upscale", "0"))
-
-    input_path = Path(settings.MEDIA_ROOT) / str(img.image)
-    out_rel = f"image/{Path(str(img.image)).stem}_{fil}.png"
-    output_path = Path(settings.OUTPUT_DIRS) / out_rel
-
-    try:
-        stats = cartoonize_image(
-            input_path=input_path,
-            output_path=output_path,
-            style_id=fil,
-            auto_brightness=auto_brightness,
-            denoise=denoise,
-            upscale=upscale,
-        )
-    except Exception as exc:
-        messages.error(request, f"Image conversion failed: {exc}")
-        return redirect("image_convert")
-
-    context = {
-        "img": img,
-        "image_r": _signed_file_url(request, "output", out_rel, owner_id=request.user.id),
-        "original_url": _signed_file_url(request, "media", str(img.image), owner_id=request.user.id),
-        "style_used": fil,
-        "styles": get_available_styles(include_cloud=True),
-        "auto_brightness": auto_brightness,
-        "denoise": denoise,
-        "upscale": upscale,
-        "stats": stats,
-    }
-    return render(request, "user/user-image-result.html", context)
-
-
-@login_required(login_url="user_login")
-def video_convert(request):
-    styles = get_available_styles(include_cloud=False)
-    if request.method == "POST":
-        uploaded = request.FILES.get("video")
-        if not uploaded:
-            messages.warning(request, "Please upload a video to cartoonize.")
-            return redirect("video_convert")
-
-        fil = request.POST.get("filter") or styles[0]["id"]
-        denoise = "1" if _is_truthy(request.POST.get("denoise")) else "0"
-        audio = "1" if _is_truthy(request.POST.get("preserve_audio", "1")) else "0"
-        make_gif = "1" if _is_truthy(request.POST.get("export_gif", "0")) else "0"
-
-        record = Video_c.objects.create(owner=request.user, video=uploaded)
-        return redirect(
-            f"/video-result/{record.video_id}/{fil}?denoise={denoise}&audio={audio}&gif={make_gif}"
-        )
-    return render(request, "user/user-video-convert.html", {"styles": styles})
-
-
-@login_required(login_url="user_login")
-def video_result(request, id, fil):
-    vid = get_object_or_404(Video_c, video_id=id, owner=request.user)
-    denoise = _is_truthy(request.GET.get("denoise", "0"))
-    preserve_audio = _is_truthy(request.GET.get("audio", "1"))
-    export_gif = _is_truthy(request.GET.get("gif", "0"))
-
-    input_path = Path(settings.MEDIA_ROOT) / str(vid.video)
-    stem = Path(str(vid.video)).stem
-    out_rel = f"video/{stem}_{fil}.mp4"
-    output_path = Path(settings.OUTPUT_DIRS) / out_rel
-
-    gif_rel = f"gif/{stem}_{fil}.gif" if export_gif else None
-    gif_path = Path(settings.OUTPUT_DIRS) / gif_rel if gif_rel else None
-
-    try:
-        stats = cartoonize_video(
-            input_path=input_path,
-            output_path=output_path,
-            style_id=fil,
-            denoise=denoise,
-            preserve_audio=preserve_audio,
-            also_gif_path=gif_path,
-        )
-    except Exception as exc:
-        messages.error(request, f"Video conversion failed: {exc}")
-        return redirect("video_convert")
-
-    context = {
-        "vid": vid,
-        "converted": _signed_file_url(request, "output", out_rel, owner_id=request.user.id),
-        "gif_url": _signed_file_url(request, "output", gif_rel, owner_id=request.user.id) if gif_rel and gif_path.exists() else None,
-        "style_used": fil,
-        "denoise": denoise,
-        "stats": stats,
-    }
-    return render(request, "user/user-video-result.html", context)
-
-
-@login_required(login_url="user_login")
-def gif_convert(request):
-    styles = get_available_styles(include_cloud=False)
-    if request.method == "POST":
-        uploaded = request.FILES.get("media_file")
-        if not uploaded:
-            messages.warning(request, "Please upload a GIF or short video clip.")
-            return redirect("gif_convert")
-
-        fil = request.POST.get("filter") or styles[0]["id"]
-        denoise = "1" if _is_truthy(request.POST.get("denoise")) else "0"
-        fps = request.POST.get("fps", "10")
-        width = request.POST.get("max_width", "480")
-
-        record = Gif_c.objects.create(owner=request.user, source_file=uploaded)
-        return redirect(
-            f"/gif-result/{record.gif_id}/{fil}?denoise={denoise}&fps={fps}&w={width}"
-        )
-    return render(request, "user/user-gif-convert.html", {"styles": styles})
-
-
-@login_required(login_url="user_login")
-def gif_result(request, id, fil):
-    rec = get_object_or_404(Gif_c, gif_id=id, owner=request.user)
-    denoise = _is_truthy(request.GET.get("denoise", "0"))
-    target_fps = max(4, min(20, int(request.GET.get("fps", "10"))))
-    max_width = max(240, min(720, int(request.GET.get("w", "480"))))
-
-    input_path = Path(settings.MEDIA_ROOT) / str(rec.source_file)
-    out_rel = f"gif/{Path(str(rec.source_file)).stem}_{fil}.gif"
-    output_path = Path(settings.OUTPUT_DIRS) / out_rel
-
-    try:
-        stats = cartoonize_gif_or_video_to_gif(
-            input_path=input_path,
-            output_gif_path=output_path,
-            style_id=fil,
-            denoise=denoise,
-            target_fps=target_fps,
-            max_width=max_width,
-        )
-    except Exception as exc:
-        messages.error(request, f"GIF conversion failed: {exc}")
-        return redirect("gif_convert")
-
-    context = {
-        "rec": rec,
-        "gif_url": _signed_file_url(request, "output", out_rel, owner_id=request.user.id),
-        "style_used": fil,
-        "denoise": denoise,
-        "stats": stats,
-    }
-    return render(request, "user/user-gif-result.html", context)
-
-
-# ===========================================================================
-# Hardened Celora APIs (Signed Private Media, DB Jobs, OTP Auth, Exact CORS)
-# ===========================================================================
-
 _LOGIN_ATTEMPTS = {}
 _OTP_ATTEMPTS = {}
 _JOB_EXECUTOR = ThreadPoolExecutor(max_workers=1)
 _FILE_SIGNER = TimestampSigner(salt="celora-private-media-v1")
-_RESET_SIGNER = TimestampSigner(salt="celora-pw-reset-v1")
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -396,6 +103,35 @@ def _signed_file_url(request, kind: str, rel_path: str, owner_id=None) -> str:
     return request.build_absolute_uri(f"/api/file/{token}")
 
 
+def _parse_byte_range(range_hdr: str, file_size: int):
+    """Parse a single HTTP byte range header; raise ValueError for any malformed/unsatisfiable range."""
+    if file_size <= 0:
+        raise ValueError("Empty file.")
+    spec = range_hdr[len("bytes="):].strip()
+    if not spec or "," in spec or "-" not in spec:
+        raise ValueError("Invalid range format.")
+    start_s, end_s = spec.split("-", 1)
+    start_s = start_s.strip()
+    end_s = end_s.strip()
+    if not start_s and not end_s:
+        raise ValueError("Empty byte range.")
+
+    if not start_s:
+        # Suffix range: bytes=-N (last N bytes)
+        suffix_len = int(end_s)
+        if suffix_len <= 0:
+            raise ValueError("Invalid suffix length.")
+        start = max(0, file_size - suffix_len)
+        end = file_size - 1
+    else:
+        start = int(start_s)
+        end = int(end_s) if end_s else file_size - 1
+        if start < 0 or end < 0 or start >= file_size or start > end:
+            raise ValueError("Range out of bounds.")
+        end = min(end, file_size - 1)
+    return start, end
+
+
 @csrf_exempt
 def api_signed_file(request, signed_token: str):
     """Serve private media/output ONLY via valid HMAC-signed, non-expired token."""
@@ -418,13 +154,22 @@ def api_signed_file(request, signed_token: str):
     ctype, _ = mimetypes.guess_type(str(target))
     ctype = ctype or "application/octet-stream"
     file_size = target.stat().st_size
-    range_hdr = request.headers.get("Range", "")
-    if range_hdr.startswith("bytes="):
-        parts = range_hdr.replace("bytes=", "").split("-")
-        start = int(parts[0]) if parts[0] else 0
-        end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
-        end = min(end, file_size - 1)
-        length = max(0, end - start + 1)
+    range_hdr = (request.headers.get("Range") or "").strip()
+    if range_hdr:
+        if not range_hdr.startswith("bytes="):
+            resp = HttpResponse(status=416)
+            resp["Content-Range"] = f"bytes */{file_size}"
+            resp["Accept-Ranges"] = "bytes"
+            return _cors(resp)
+        try:
+            start, end = _parse_byte_range(range_hdr, file_size)
+        except ValueError:
+            resp = HttpResponse(status=416)
+            resp["Content-Range"] = f"bytes */{file_size}"
+            resp["Accept-Ranges"] = "bytes"
+            return _cors(resp)
+
+        length = end - start + 1
 
         def _range_iter(path, offset, count, chunk=65536):
             with open(path, "rb") as fh:
@@ -484,7 +229,6 @@ def _require_auth(request):
 def _client_ip(request) -> str:
     fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
     if fwd:
-        # Use right-most proxy-appended IP when behind Render's single reverse proxy
         return fwd.split(",")[-1].strip()
     return request.META.get("REMOTE_ADDR", "unknown")
 
@@ -537,7 +281,12 @@ def _send_generic_email(to_email: str, subject: str, html_body: str, plain_body:
         r = _http.post(
             "https://api.brevo.com/v3/smtp/email",
             headers={"api-key": brevo_key, "Content-Type": "application/json"},
-            json={"sender": {"name": "Celora Studio", "email": from_email}, "to": [{"email": to_email}], "subject": subject, "htmlContent": html_body},
+            json={
+                "sender": {"name": "Celora Studio", "email": from_email},
+                "to": [{"email": to_email}],
+                "subject": subject,
+                "htmlContent": html_body,
+            },
             timeout=15,
         )
         if r.status_code not in (200, 201, 202):
@@ -574,58 +323,8 @@ def _send_otp_email(to_email: str, code: str) -> None:
         f"<p style='font-size:12px;color:#687575;'>If you didn't request this code, you can safely ignore this email.</p>"
         f"</div>"
     )
-
-    brevo_key = os.getenv("BREVO_API_KEY", "").strip()
-    if brevo_key:
-        from_email = os.getenv("EMAIL_FROM", "").strip() or settings.EMAIL_HOST_USER or "noreply@celora.studio"
-        r = _http.post(
-            "https://api.brevo.com/v3/smtp/email",
-            headers={"api-key": brevo_key, "Content-Type": "application/json"},
-            json={
-                "sender": {"name": "Celora Studio", "email": from_email},
-                "to": [{"email": to_email}],
-                "subject": subject,
-                "htmlContent": html_body,
-            },
-            timeout=15,
-        )
-        if r.status_code not in (200, 201, 202):
-            raise RuntimeError(f"Brevo email failed ({r.status_code}): {r.text[:160]}")
-        return
-
-    resend_key = os.getenv("RESEND_API_KEY", "").strip()
-    if resend_key:
-        from_addr = os.getenv("EMAIL_FROM", "Celora Studio <onboarding@resend.dev>")
-        r = _http.post(
-            "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
-            json={"from": from_addr, "to": [to_email], "subject": subject, "html": html_body},
-            timeout=15,
-        )
-        if r.status_code not in (200, 201):
-            raise RuntimeError(f"Resend email failed ({r.status_code}): {r.text[:160]}")
-        return
-
-    if settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
-        send_mail(
-            subject,
-            f"Your Celora verification code is: {code} (valid for 10 minutes).",
-            settings.EMAIL_HOST_USER,
-            [to_email],
-            fail_silently=False,
-        )
-        return
-
-    if not settings.DEBUG:
-        raise RuntimeError("Email delivery is not configured on the server (set BREVO_API_KEY or RESEND_API_KEY).")
-
-    send_mail(
-        subject,
-        f"Your Celora verification code is: {code} (valid for 10 minutes).",
-        "noreply@celora.local",
-        [to_email],
-        fail_silently=False,
-    )
+    plain_body = f"Your Celora verification code is: {code} (valid for 10 minutes)."
+    _send_generic_email(to_email, subject, html_body, plain_body)
 
 
 @csrf_exempt
@@ -771,11 +470,18 @@ def api_auth_logout(request):
     return _cors(JsonResponse({"ok": True}))
 
 
+def _is_job_cancelled(job_id: str) -> bool:
+    if not job_id:
+        return False
+    return ConversionJob.objects.filter(job_id=job_id, status="cancelled").exists()
+
+
 def _update_job(job_id: str, **kwargs):
+    """Update job progress without ever overwriting a cancelled job."""
     result_obj = kwargs.pop("result", None)
     if result_obj is not None:
         kwargs["result_json"] = json.dumps(result_obj)
-    ConversionJob.objects.filter(job_id=job_id).update(**kwargs)
+    ConversionJob.objects.filter(job_id=job_id).exclude(status="cancelled").update(**kwargs)
 
 
 @csrf_exempt
@@ -865,12 +571,15 @@ def api_image_convert(request):
     fname = f"{Path(str(record.image)).stem}_{fil}.png"
 
     def _run(job_id=None):
+        cancel_fn = (lambda: _is_job_cancelled(job_id)) if job_id else None
+        if cancel_fn and cancel_fn():
+            raise JobCancelledError("Cancelled by user.")
         if job_id:
             _update_job(job_id, percent=32, stage="CIELAB Denoising & Pre-processing..." if denoise else "Preparing artwork...")
         if job_id and str(fil).startswith("cloud_"):
             _update_job(job_id, percent=52, stage="Running FLUX.1-Kontext-Dev on Cloud ZeroGPU...")
         elif job_id:
-            _update_job(job_id, percent=55, stage="Running local ONNX / OpenCV engine...")
+            _update_job(job_id, percent=55, stage="Running ONNX / OpenCV engine...")
 
         stats = cartoonize_image(
             input_path=input_path,
@@ -880,10 +589,17 @@ def api_image_convert(request):
             denoise=denoise,
             upscale=upscale,
             hf_token_override=hf_override,
+            cancel_check=cancel_fn,
         )
+        if cancel_fn and cancel_fn():
+            output_path.unlink(missing_ok=True)
+            raise JobCancelledError("Cancelled by user.")
+
         payload = {
             "ok": True,
             "id": record.id,
+            "media_type": "image",
+            "out_rel": out_rel,
             "original_url": orig_signed,
             "output_url": out_signed,
             "download_url": out_signed,
@@ -902,6 +618,8 @@ def api_image_convert(request):
         def _worker():
             try:
                 _run(job_id)
+            except JobCancelledError:
+                output_path.unlink(missing_ok=True)
             except Exception as exc:
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
@@ -945,9 +663,9 @@ def api_video_convert(request):
     record = Video_c.objects.create(owner=user, video=uploaded)
     input_path = Path(settings.MEDIA_ROOT) / str(record.video)
     try:
-        from userapp.cartoon_engine import check_video_duration
         check_video_duration(input_path, max_seconds=12.0)
     except ValueError as dur_exc:
+        input_path.unlink(missing_ok=True)
         record.delete()
         return _cors(JsonResponse({"ok": False, "error": str(dur_exc)}, status=400))
     stem = Path(str(record.video)).stem
@@ -960,8 +678,11 @@ def api_video_convert(request):
     gif_signed = _signed_file_url(request, "output", gif_rel, owner_id=user.id) if gif_rel else None
 
     def _run(job_id=None):
+        cancel_fn = (lambda: _is_job_cancelled(job_id)) if job_id else None
+        if cancel_fn and cancel_fn():
+            raise JobCancelledError("Cancelled by user.")
         if job_id:
-            _update_job(job_id, percent=35, stage="Stylizing video frames (ONNX / OpenCV)...")
+            _update_job(job_id, percent=35, stage="Stylizing video frames locally (ONNX / OpenCV)...")
         stats = cartoonize_video(
             input_path=input_path,
             output_path=output_path,
@@ -969,12 +690,21 @@ def api_video_convert(request):
             denoise=denoise,
             preserve_audio=preserve_audio,
             also_gif_path=gif_path,
+            cancel_check=cancel_fn,
         )
+        if cancel_fn and cancel_fn():
+            output_path.unlink(missing_ok=True)
+            if gif_path:
+                gif_path.unlink(missing_ok=True)
+            raise JobCancelledError("Cancelled by user.")
         if job_id:
             _update_job(job_id, percent=92, stage="Finalizing FFmpeg audio mux...")
         payload = {
             "ok": True,
             "id": record.video_id,
+            "media_type": "video",
+            "out_rel": out_rel,
+            "gif_rel": gif_rel if gif_rel and gif_path and gif_path.exists() else None,
             "output_url": out_signed,
             "download_url": out_signed,
             "filename": f"{stem}_{fil}.mp4",
@@ -993,6 +723,10 @@ def api_video_convert(request):
         def _worker():
             try:
                 _run(job_id)
+            except JobCancelledError:
+                output_path.unlink(missing_ok=True)
+                if gif_path:
+                    gif_path.unlink(missing_ok=True)
             except Exception as exc:
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
@@ -1047,6 +781,9 @@ def api_gif_convert(request):
     out_signed = _signed_file_url(request, "output", out_rel, owner_id=user.id)
 
     def _run(job_id=None):
+        cancel_fn = (lambda: _is_job_cancelled(job_id)) if job_id else None
+        if cancel_fn and cancel_fn():
+            raise JobCancelledError("Cancelled by user.")
         if job_id:
             _update_job(job_id, percent=45, stage="Stylizing frames & encoding GIF loop...")
         stats = cartoonize_gif_or_video_to_gif(
@@ -1056,10 +793,16 @@ def api_gif_convert(request):
             denoise=denoise,
             target_fps=target_fps,
             max_width=max_width,
+            cancel_check=cancel_fn,
         )
+        if cancel_fn and cancel_fn():
+            output_path.unlink(missing_ok=True)
+            raise JobCancelledError("Cancelled by user.")
         payload = {
             "ok": True,
             "id": record.gif_id,
+            "media_type": "gif",
+            "out_rel": out_rel,
             "output_url": out_signed,
             "download_url": out_signed,
             "filename": f"{stem}_{fil}.gif",
@@ -1077,6 +820,8 @@ def api_gif_convert(request):
         def _worker():
             try:
                 _run(job_id)
+            except JobCancelledError:
+                output_path.unlink(missing_ok=True)
             except Exception as exc:
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
@@ -1158,6 +903,63 @@ def api_auth_reset_password(request):
     return _cors(JsonResponse({"ok": True, "message": "Password updated. Please sign in with your new password."}))
 
 
+def _safe_unlink_under(base_dir: Path, rel_path: str) -> None:
+    if not rel_path:
+        return
+    try:
+        base_resolved = base_dir.resolve()
+        target = (base_resolved / str(rel_path).lstrip("/")).resolve()
+        if str(target).startswith(str(base_resolved)) and target.is_file():
+            target.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _delete_user_files(user: MyUser) -> None:
+    """Remove all uploaded media and generated output files belonging to a user."""
+    media_root = Path(settings.MEDIA_ROOT)
+    output_root = Path(settings.OUTPUT_DIRS)
+
+    if user.image:
+        _safe_unlink_under(media_root, str(user.image))
+
+    stems = set()
+    for rec in Image_c.objects.filter(owner=user):
+        if rec.image:
+            stems.add(Path(str(rec.image)).stem)
+            _safe_unlink_under(media_root, str(rec.image))
+    for rec in Video_c.objects.filter(owner=user):
+        if rec.video:
+            stems.add(Path(str(rec.video)).stem)
+            _safe_unlink_under(media_root, str(rec.video))
+    for rec in Gif_c.objects.filter(owner=user):
+        if rec.source_file:
+            stems.add(Path(str(rec.source_file)).stem)
+            _safe_unlink_under(media_root, str(rec.source_file))
+
+    for job in ConversionJob.objects.filter(owner=user):
+        if not job.result_json:
+            continue
+        try:
+            res = json.loads(job.result_json)
+            _safe_unlink_under(output_root, res.get("out_rel", ""))
+            _safe_unlink_under(output_root, res.get("gif_rel", ""))
+        except Exception:
+            pass
+
+    if stems and output_root.exists():
+        for sub in ("image", "video", "gif"):
+            sub_dir = output_root / sub
+            if not sub_dir.exists():
+                continue
+            for p in sub_dir.iterdir():
+                if p.is_file() and any(p.name.startswith(f"{s}_") for s in stems):
+                    try:
+                        p.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+
+
 @csrf_exempt
 def api_auth_delete_account(request):
     if request.method == "OPTIONS":
@@ -1167,9 +969,21 @@ def api_auth_delete_account(request):
     user, err = _require_auth(request)
     if err:
         return err
+    _delete_user_files(user)
     MobileAuthToken.objects.filter(user=user).delete()
     user.delete()
-    return _cors(JsonResponse({"ok": True, "message": "Account and associated records deleted."}))
+    return _cors(JsonResponse({"ok": True, "message": "Account and associated files deleted."}))
+
+
+def _infer_media_type(filename: str, explicit_type: str = "") -> str:
+    if explicit_type in ("image", "video", "gif"):
+        return explicit_type
+    ext = Path(filename or "").suffix.lower()
+    if ext in ALLOWED_VIDEO_EXTS:
+        return "video"
+    if ext == ".gif":
+        return "gif"
+    return "image"
 
 
 @csrf_exempt
@@ -1179,23 +993,57 @@ def api_history(request):
     user, err = _require_auth(request)
     if err:
         return err
-    jobs = ConversionJob.objects.filter(owner=user, status="done").order_by("-created_at")[:24]
+
+    output_root = Path(settings.OUTPUT_DIRS).resolve()
+    cutoff = timezone.now() - timedelta(hours=24)
+    jobs = ConversionJob.objects.filter(owner=user, status="done").order_by("-created_at")[:40]
     items = []
+    stale_job_ids = []
+
     for j in jobs:
         if not j.result_json:
+            stale_job_ids.append(j.job_id)
             continue
         try:
             res = json.loads(j.result_json)
-            items.append({
-                "job_id": j.job_id,
-                "style": res.get("style_used", "Celora"),
-                "output_url": res.get("output_url"),
-                "download_url": res.get("download_url"),
-                "filename": res.get("filename", "celora_output"),
-                "created_at": j.created_at.strftime("%b %d, %H:%M"),
-            })
         except Exception:
+            stale_job_ids.append(j.job_id)
             continue
+
+        filename = res.get("filename", "celora_output")
+        media_type = _infer_media_type(filename, res.get("media_type", ""))
+        out_rel = res.get("out_rel") or f"{media_type}/{filename}"
+        target = (output_root / str(out_rel).lstrip("/")).resolve()
+
+        # Drop history entries whose backing file was cleaned up or expired
+        if not str(target).startswith(str(output_root)) or not target.is_file():
+            stale_job_ids.append(j.job_id)
+            continue
+        if j.created_at < cutoff:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            stale_job_ids.append(j.job_id)
+            continue
+
+        # Re-sign fresh URL so live files never 404 from stale signatures
+        fresh_url = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+        items.append({
+            "job_id": j.job_id,
+            "style": res.get("style_used", "Celora"),
+            "media_type": media_type,
+            "output_url": fresh_url,
+            "download_url": fresh_url,
+            "filename": filename,
+            "created_at": j.created_at.strftime("%b %d, %H:%M"),
+        })
+        if len(items) >= 24:
+            break
+
+    if stale_job_ids:
+        ConversionJob.objects.filter(job_id__in=stale_job_ids, owner=user).delete()
+
     return _cors(JsonResponse({"ok": True, "items": items}))
 
 
@@ -1206,28 +1054,31 @@ def api_job_cancel(request, job_id):
     user, err = _require_auth(request)
     if err:
         return err
-    ConversionJob.objects.filter(job_id=job_id, owner=user, status="running").update(
-        status="error", stage="Cancelled by user", error="Cancelled by user."
-    )
-    return _cors(JsonResponse({"ok": True}))
+    job = ConversionJob.objects.filter(job_id=job_id, owner=user).first()
+    if not job:
+        return _cors(JsonResponse({"ok": False, "error": "Job not found."}, status=404))
+    if job.status == "running":
+        ConversionJob.objects.filter(job_id=job_id, owner=user, status="running").update(
+            status="cancelled", stage="Cancelled by user", error="Cancelled by user."
+        )
+    return _cors(JsonResponse({"ok": True, "status": "cancelled"}))
 
 
 _LAST_CLEANUP_TS = 0.0
 
 
-def _cleanup_old_files(max_age_hours: int = 24) -> None:
-    """Delete local media/output files older than max_age_hours (runs at most every 30 min)."""
+def _cleanup_old_files(max_age_hours: int = 24, force: bool = False) -> None:
+    """Delete local media/output files and DB records older than max_age_hours."""
     global _LAST_CLEANUP_TS
     now = time.time()
-    if now - _LAST_CLEANUP_TS < 1800:
+    if not force and now - _LAST_CLEANUP_TS < 1800:
         return
     _LAST_CLEANUP_TS = now
     cutoff = now - (max_age_hours * 3600)
-    roots = [
-        Path(settings.MEDIA_ROOT),
-        Path(settings.BASE_DIR) / "output",
-    ]
-    for root in roots:
+    media_root = Path(settings.MEDIA_ROOT)
+    output_root = Path(settings.OUTPUT_DIRS)
+
+    for root in (media_root, output_root):
         if not root.exists():
             continue
         for p in root.rglob("*"):
@@ -1238,15 +1089,27 @@ def _cleanup_old_files(max_age_hours: int = 24) -> None:
                 except OSError:
                     pass
 
+    # Prune expired DB rows so history & media tables stay in sync with disk
+    cutoff_dt = timezone.now() - timedelta(hours=max_age_hours)
+    ConversionJob.objects.filter(created_at__lt=cutoff_dt).delete()
+    for rec in Image_c.objects.all():
+        if rec.image and not (media_root / str(rec.image)).is_file():
+            rec.delete()
+    for rec in Video_c.objects.all():
+        if rec.video and not (media_root / str(rec.video)).is_file():
+            rec.delete()
+    for rec in Gif_c.objects.all():
+        if rec.source_file and not (media_root / str(rec.source_file)).is_file():
+            rec.delete()
+
 
 def rate_limited_admin_login(request, *args, **kwargs):
     """Apply brute-force lockout protection to Django /admin/login/."""
     from django.contrib import admin as django_admin
-    from django.http import HttpResponse
 
     if request.method == "POST":
         key = f"admin:{_client_ip(request)}"
-        ok_lock, lock_msg = _check_login_lock(key)
+        ok_lock, lock_msg = _check_rate_limit(key)
         if not ok_lock:
             return HttpResponse(lock_msg, status=429, content_type="text/plain")
         resp = django_admin.site.login(request, *args, **kwargs)

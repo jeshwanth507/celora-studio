@@ -1,29 +1,33 @@
 """
-Cartoonify Studio ML & Computer Vision Engine.
-- Cloud HD Mode (Free ZeroGPU): Calls black-forest-labs/FLUX.1-Kontext-Dev via gradio_client
-  for Studio Ghibli, Pixar 3D, Modern Anime Film, and Comic Book image cartoonization
-- Local Fast Mode: Runs AnimeGANv2 / AnimeGANv3 ONNX models via onnxruntime (auto-detecting
-  NCHW/NHWC and fixed/dynamic shapes with reflection padding) + built-in OpenCV Comic & Cel styles
-- Full OpenCV pipeline: CIELAB denoising, 2x upscaling, brightness matching, FFmpeg audio preservation, and GIF export
+Celora Studio ML & Computer Vision Engine.
+- Cloud HD Mode (Free ZeroGPU): Calls black-forest-labs/FLUX.1-Kontext-Dev via Gradio 5 HTTP API
+  for Painted Anime HD, Stylized 3D HD, Anime Cinema HD, and Graphic Novel Comic stylization.
+- ONNX Mode: Offloads still-image ONNX inference to the dedicated 16GB Hugging Face Space worker
+  when available, with automatic fallback to local onnxruntime inference (and local processing for
+  multi-frame video/GIF jobs to avoid per-frame network overhead).
+- Full OpenCV pipeline: CIELAB denoising, 2x upscaling, brightness matching, FFmpeg audio
+  preservation, GIF export, and cooperative job cancellation.
 """
 
 from __future__ import annotations
 
-import json
 import gc
+import json
+import logging
 import os
 import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import cv2
-import imageio.v2 as imageio
 import numpy as np
 from django.conf import settings
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 try:
     import onnxruntime as ort
@@ -39,6 +43,15 @@ try:
     import requests
 except ImportError:
     requests = None
+
+
+class JobCancelledError(Exception):
+    """Raised when a running conversion job is cancelled by the user."""
+
+
+def _check_cancelled(cancel_check: Optional[Callable[[], bool]]) -> None:
+    if cancel_check is not None and cancel_check():
+        raise JobCancelledError("Cancelled by user.")
 
 
 MODEL_DIR = Path(settings.BASE_DIR) / "pb_and_onnx_model"
@@ -112,25 +125,25 @@ CLOUD_STYLE_MAP = {s["id"]: s for s in CLOUD_STYLES}
 STYLE_METADATA = {
     "face_paint": {
         "title": "Portrait Anime v2",
-        "subtitle": "Local ONNX model tuned for human faces & portraits",
+        "subtitle": "ONNX model tuned for human faces & portraits",
         "badge": "Local ONNX",
         "accent": "#f59e0b",
     },
     "hayao": {
         "title": "Pastoral Anime (Local)",
-        "subtitle": "Fast local AnimeGANv3 painterly style (great for video/GIF)",
+        "subtitle": "Fast AnimeGANv3 painterly style (great for video/GIF)",
         "badge": "Local ONNX",
         "accent": "#10b981",
     },
     "shinkai": {
         "title": "Shinkai Anime (Local)",
-        "subtitle": "Fast local AnimeGAN style (great for landscapes/video)",
+        "subtitle": "Fast AnimeGAN style (great for landscapes/video)",
         "badge": "Local ONNX",
         "accent": "#6366f1",
     },
     "paprika": {
         "title": "Paprika Bold (Local)",
-        "subtitle": "High-contrast local AnimeGAN style",
+        "subtitle": "High-contrast AnimeGAN style",
         "badge": "Local ONNX",
         "accent": "#ec4899",
     },
@@ -138,7 +151,7 @@ STYLE_METADATA = {
 
 
 def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
-    """Return Cloud HD presets (FLUX.1 Kontext ZeroGPU), local .onnx models, and OpenCV styles."""
+    """Return Cloud HD presets (FLUX.1 Kontext ZeroGPU), ONNX models, and OpenCV styles."""
     styles: List[Dict[str, str]] = []
 
     if include_cloud:
@@ -157,7 +170,7 @@ def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
             if meta is None:
                 meta = {
                     "title": stem.replace("_", " ").title(),
-                    "subtitle": f"Local AnimeGAN ONNX model ({onnx_file.name})",
+                    "subtitle": f"AnimeGAN ONNX model ({onnx_file.name})",
                     "badge": "Local ONNX",
                     "accent": "#8b5cf6",
                 }
@@ -221,21 +234,25 @@ def _resolve_space_host(space_id: str, hf_token_override: Optional[str] = None) 
             _SPACE_HOST_CACHE[space_id] = host.rstrip("/")
             return _SPACE_HOST_CACHE[space_id]
 
-    # Deterministic fallback: namespace-repo with dots replaced by hyphens
     slug = space_id.replace("/", "-").replace(".", "-").lower()
     host = f"https://{slug}.hf.space"
     _SPACE_HOST_CACHE[space_id] = host
     return host
 
 
-def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: Optional[str] = None) -> np.ndarray:
+def _run_cloud_kontext_bgr(
+    input_path: Path,
+    style_id: str,
+    hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> np.ndarray:
     """
-    Call FLUX.1-Kontext-Dev on Hugging Face ZeroGPU using the native Gradio 5 HTTP API
-    (works on Python 3.9+ without gradio_client version conflicts).
+    Call FLUX.1-Kontext-Dev on Hugging Face ZeroGPU using the native Gradio 5 HTTP API.
     """
     if requests is None:
         raise RuntimeError("requests is not installed. Run: pip install requests")
 
+    _check_cancelled(cancel_check)
     style = CLOUD_STYLE_MAP[style_id]
     host = _resolve_space_host(HF_KONTEXT_SPACE, hf_token_override=hf_token_override)
     headers = {}
@@ -257,8 +274,9 @@ def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: O
         )
     uploaded_paths = up_resp.json()
     remote_path = uploaded_paths[0]
+    _check_cancelled(cancel_check)
 
-    # 2. Queue /infer job: [input_image, prompt, seed, randomize_seed, guidance_scale, steps]
+    # 2. Queue /infer job
     payload = {
         "data": [
             {
@@ -287,7 +305,7 @@ def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: O
     if not event_id:
         raise RuntimeError(f"Cloud Space did not return an event_id: {call_resp.text[:250]}")
 
-    # 3. Stream SSE result until complete or error
+    # 3. Stream SSE result until complete, error, or cancel
     result_data = None
     last_event = None
     with requests.get(
@@ -301,6 +319,7 @@ def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: O
                 f"Cloud Space stream failed ({stream_resp.status_code}): {stream_resp.text[:250]}"
             )
         for raw_line in stream_resp.iter_lines(decode_unicode=True):
+            _check_cancelled(cancel_check)
             if not raw_line:
                 continue
             if raw_line.startswith("event:"):
@@ -308,14 +327,19 @@ def _run_cloud_kontext_bgr(input_path: Path, style_id: str, hf_token_override: O
             elif raw_line.startswith("data:"):
                 data_str = raw_line.split(":", 1)[1].strip()
                 if last_event == "error":
-                    raise RuntimeError("Cloud HD daily free quota reached or Space busy — try Local ONNX styles or add your own free HF Token in Profile settings." if data_str in ("null", "None", "") else f"ZeroGPU Space error: {data_str}")
+                    raise RuntimeError(
+                        "Cloud HD daily free quota reached or Space busy — try Local ONNX styles."
+                        if data_str in ("null", "None", "")
+                        else f"ZeroGPU Space error: {data_str}"
+                    )
                 if last_event == "complete":
                     result_data = json.loads(data_str)
                     break
 
+    _check_cancelled(cancel_check)
     if not result_data:
         raise RuntimeError(
-            "Cloud Space finished without returning an image (ZeroGPU quota may be exhausted; try adding a free HF_TOKEN in .env)."
+            "Cloud Space finished without returning an image (ZeroGPU quota may be exhausted)."
         )
 
     out_item = result_data[0] if isinstance(result_data, list) else result_data
@@ -360,7 +384,6 @@ def _get_onnx_session(style_id: str):
     available = ort.get_available_providers()
     active_providers = [p for p in providers if p in available] or ["CPUExecutionProvider"]
 
-    # Keep at most 1 ONNX model in memory for 512MB free-tier cloud servers
     if _SESSION_CACHE:
         _SESSION_CACHE.clear()
         gc.collect()
@@ -387,7 +410,7 @@ def _get_onnx_session(style_id: str):
     return _SESSION_CACHE[style_id]
 
 
-def _to_multiple_of_32(val: int, min_val: int = 256, max_val: int = int(os.getenv('ONNX_MAX_DIM', '640'))) -> int:
+def _to_multiple_of_32(val: int, min_val: int = 256, max_val: int = int(os.getenv("ONNX_MAX_DIM", "640"))) -> int:
     val = max(min_val, min(val, max_val))
     return max(min_val, val - (val % 32))
 
@@ -462,12 +485,12 @@ def _pick_local_fallback_style() -> str:
     return local_styles[0]["id"]
 
 
-
-def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> np.ndarray:
-    """Offload ONNX inference to dedicated 16GB RAM Hugging Face Gradio Space so Render never OOMs."""
+def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> Optional[np.ndarray]:
+    """Offload still-image ONNX inference to dedicated 16GB RAM Hugging Face Gradio Space."""
     import base64
-    import json
-    import requests as _req
+
+    if requests is None:
+        return None
 
     worker_url = os.getenv("ONNX_WORKER_URL", "https://jashu507-celora-studio.hf.space").strip().rstrip("/")
     if not worker_url or worker_url.lower() == "local":
@@ -490,11 +513,11 @@ def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024
     if hf_tok:
         headers["Authorization"] = f"Bearer {hf_tok}"
 
-    call_resp = _req.post(
+    call_resp = requests.post(
         f"{worker_url}/gradio_api/call/stylize",
         headers=headers,
         json={"data": [b64_in, style_id, int(max_dim)]},
-        timeout=90,
+        timeout=(10, 45),
     )
     if call_resp.status_code != 200:
         raise RuntimeError(f"ONNX worker rejected request ({call_resp.status_code}): {call_resp.text[:160]}")
@@ -502,10 +525,10 @@ def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024
     if not event_id:
         raise RuntimeError("ONNX worker did not return an event_id.")
 
-    sse_resp = _req.get(
+    sse_resp = requests.get(
         f"{worker_url}/gradio_api/call/stylize/{event_id}",
         headers=headers,
-        timeout=120,
+        timeout=(10, 60),
     )
     if sse_resp.status_code != 200:
         raise RuntimeError(f"ONNX worker stream error ({sse_resp.status_code}).")
@@ -525,7 +548,7 @@ def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024
                     result_b64 = parsed[0]
                     break
     if not result_b64:
-        raise RuntimeError("ONNX worker returned empty output (Space may still be building).")
+        raise RuntimeError("ONNX worker returned empty output (Space may be sleeping or building).")
 
     raw_out = base64.b64decode(result_b64)
     arr = np.frombuffer(raw_out, dtype=np.uint8)
@@ -537,82 +560,104 @@ def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024
     return out_bgr
 
 
+def _run_local_onnx_bgr(working: np.ndarray, style_id: str, orig_h: int, orig_w: int, max_dim: int) -> np.ndarray:
+    """Run ONNX inference locally on CPU/GPU via onnxruntime."""
+    session, inp_name, out_name, is_nchw, fixed_h, fixed_w = _get_onnx_session(style_id)
+
+    pad_top = pad_bottom = pad_left = pad_right = 0
+    if fixed_h is not None and fixed_w is not None:
+        target_ratio = fixed_w / fixed_h
+        orig_ratio = orig_w / orig_h
+        if orig_ratio > target_ratio:
+            new_h = int(round(orig_w / target_ratio))
+            diff = new_h - orig_h
+            pad_top = diff // 2
+            pad_bottom = diff - pad_top
+        elif orig_ratio < target_ratio:
+            new_w = int(round(orig_h * target_ratio))
+            diff = new_w - orig_w
+            pad_left = diff // 2
+            pad_right = diff - pad_left
+
+        padded = cv2.copyMakeBorder(
+            working, pad_top, pad_bottom, pad_left, pad_right, cv2.BORDER_REFLECT_101
+        )
+        padded_h, padded_w = padded.shape[:2]
+        resized = cv2.resize(padded, (fixed_w, fixed_h), interpolation=cv2.INTER_AREA)
+    else:
+        local_cap = min(max_dim, int(os.getenv("ONNX_MAX_DIM", "640")))
+        scale = min(1.0, local_cap / max(orig_h, orig_w))
+        target_w = _to_multiple_of_32(int(orig_w * scale), max_val=local_cap)
+        target_h = _to_multiple_of_32(int(orig_h * scale), max_val=local_cap)
+        resized = cv2.resize(working, (target_w, target_h), interpolation=cv2.INTER_AREA)
+
+    rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 127.5 - 1.0
+    tensor = (
+        np.transpose(rgb, (2, 0, 1))[np.newaxis, ...]
+        if is_nchw
+        else rgb[np.newaxis, ...]
+    )
+
+    pred = session.run([out_name], {inp_name: tensor})[0]
+    pred = np.squeeze(pred, axis=0)
+    if is_nchw:
+        pred = np.transpose(pred, (1, 2, 0))
+    out_rgb = np.clip((pred + 1.0) * 127.5, 0, 255).astype(np.uint8)
+    result = cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR)
+
+    if fixed_h is not None and fixed_w is not None:
+        result = cv2.resize(result, (padded_w, padded_h), interpolation=cv2.INTER_LANCZOS4)
+        y2 = padded_h - pad_bottom if pad_bottom > 0 else padded_h
+        x2 = padded_w - pad_right if pad_right > 0 else padded_w
+        result = result[pad_top:y2, pad_left:x2]
+        if result.shape[:2] != (orig_h, orig_w):
+            result = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_LANCZOS4)
+    elif result.shape[:2] != (orig_h, orig_w):
+        result = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_LANCZOS4)
+
+    return result
+
+
 def stylize_frame_bgr(
     img_bgr: np.ndarray,
     style_id: str,
     denoise: bool = False,
     auto_brightness: bool = False,
     max_dim: int = 1024,
+    use_remote: bool = True,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> np.ndarray:
-    """Cartoonize a single BGR frame using a local ONNX GAN model or OpenCV style."""
+    """Cartoonize a single BGR frame using remote HF ONNX worker (with local fallback) or OpenCV."""
+    _check_cancelled(cancel_check)
     if style_id in CLOUD_STYLE_MAP:
         style_id = _pick_local_fallback_style()
 
     orig_h, orig_w = img_bgr.shape[:2]
     working = denoise_bgr(img_bgr) if denoise else img_bgr
+    _check_cancelled(cancel_check)
 
     if style_id == "opencv_comic":
         result = _opencv_comic(working)
     elif style_id == "opencv_cel":
         result = _opencv_cel(working)
     else:
-        remote_res = _call_hf_onnx_worker(working, style_id=style_id, max_dim=max_dim)
+        remote_res = None
+        if use_remote:
+            try:
+                remote_res = _call_hf_onnx_worker(working, style_id=style_id, max_dim=max_dim)
+            except Exception as exc:
+                logger.warning("Remote ONNX worker failed (%s); falling back to local processing.", exc)
+                remote_res = None
+
+        _check_cancelled(cancel_check)
         if remote_res is not None:
             result = remote_res
-            if auto_brightness:
-                result = match_brightness_bgr(img_bgr, result)
-            return result
-        session, inp_name, out_name, is_nchw, fixed_h, fixed_w = _get_onnx_session(style_id)
-
-        pad_top = pad_bottom = pad_left = pad_right = 0
-        if fixed_h is not None and fixed_w is not None:
-            target_ratio = fixed_w / fixed_h
-            orig_ratio = orig_w / orig_h
-            if orig_ratio > target_ratio:
-                new_h = int(round(orig_w / target_ratio))
-                diff = new_h - orig_h
-                pad_top = diff // 2
-                pad_bottom = diff - pad_top
-            elif orig_ratio < target_ratio:
-                new_w = int(round(orig_h * target_ratio))
-                diff = new_w - orig_w
-                pad_left = diff // 2
-                pad_right = diff - pad_left
-
-            padded = cv2.copyMakeBorder(
-                working, pad_top, pad_bottom, pad_left, pad_right, cv2.BORDER_REFLECT_101
-            )
-            padded_h, padded_w = padded.shape[:2]
-            resized = cv2.resize(padded, (fixed_w, fixed_h), interpolation=cv2.INTER_AREA)
         else:
-            scale = min(1.0, max_dim / max(orig_h, orig_w))
-            target_w = _to_multiple_of_32(int(orig_w * scale), max_val=max_dim)
-            target_h = _to_multiple_of_32(int(orig_h * scale), max_val=max_dim)
-            resized = cv2.resize(working, (target_w, target_h), interpolation=cv2.INTER_AREA)
-
-        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 127.5 - 1.0
-        tensor = (
-            np.transpose(rgb, (2, 0, 1))[np.newaxis, ...]
-            if is_nchw
-            else rgb[np.newaxis, ...]
-        )
-
-        pred = session.run([out_name], {inp_name: tensor})[0]
-        pred = np.squeeze(pred, axis=0)
-        if is_nchw:
-            pred = np.transpose(pred, (1, 2, 0))
-        out_rgb = np.clip((pred + 1.0) * 127.5, 0, 255).astype(np.uint8)
-        result = cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR)
-
-        if fixed_h is not None and fixed_w is not None:
-            result = cv2.resize(result, (padded_w, padded_h), interpolation=cv2.INTER_LANCZOS4)
-            y2 = padded_h - pad_bottom if pad_bottom > 0 else padded_h
-            x2 = padded_w - pad_right if pad_right > 0 else padded_w
-            result = result[pad_top:y2, pad_left:x2]
-            if result.shape[:2] != (orig_h, orig_w):
-                result = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_LANCZOS4)
-        elif result.shape[:2] != (orig_h, orig_w):
-            result = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_LANCZOS4)
+            try:
+                result = _run_local_onnx_bgr(working, style_id=style_id, orig_h=orig_h, orig_w=orig_w, max_dim=max_dim)
+            except Exception as local_exc:
+                logger.warning("Local ONNX fallback failed (%s); falling back to OpenCV Comic.", local_exc)
+                result = _opencv_comic(working)
 
     if auto_brightness:
         result = match_brightness_bgr(img_bgr, result)
@@ -627,9 +672,11 @@ def cartoonize_image(
     denoise: bool = False,
     upscale: bool = False,
     hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, object]:
-    """Process a single image file (Cloud HD ZeroGPU or Local ONNX/OpenCV)."""
+    """Process a single image file (Cloud HD ZeroGPU or ONNX/OpenCV with fallback)."""
     t0 = time.perf_counter()
+    _check_cancelled(cancel_check)
     img_bgr = cv2.imread(str(input_path))
     if img_bgr is None:
         raise ValueError(f"Could not read image: {input_path}")
@@ -642,10 +689,16 @@ def cartoonize_image(
         try:
             if denoise:
                 cleaned = denoise_bgr(img_bgr)
+                _check_cancelled(cancel_check)
                 tmp_clean = Path(tempfile.gettempdir()) / f"denoise_{input_path.name}.png"
                 cv2.imwrite(str(tmp_clean), cleaned)
                 working_path = tmp_clean
-            result = _run_cloud_kontext_bgr(working_path, style_id, hf_token_override=hf_token_override)
+            result = _run_cloud_kontext_bgr(
+                working_path,
+                style_id,
+                hf_token_override=hf_token_override,
+                cancel_check=cancel_check,
+            )
             if auto_brightness:
                 result = match_brightness_bgr(img_bgr, result)
         finally:
@@ -657,8 +710,11 @@ def cartoonize_image(
             style_id=style_id,
             denoise=denoise,
             auto_brightness=auto_brightness,
+            use_remote=True,
+            cancel_check=cancel_check,
         )
 
+    _check_cancelled(cancel_check)
     if upscale:
         if max(result.shape[:2]) > 1400:
             scale_down = 1400 / max(result.shape[:2])
@@ -669,6 +725,7 @@ def cartoonize_image(
             )
         result = upscale_bgr(result, scale=2)
 
+    _check_cancelled(cancel_check)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(output_path), result)
     elapsed = round(time.perf_counter() - t0, 2)
@@ -695,11 +752,15 @@ def cartoonize_video(
     denoise: bool = False,
     preserve_audio: bool = True,
     also_gif_path: Optional[Path] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, object]:
-    """Cartoonize video frames locally with H.264 encoding and FFmpeg audio preservation."""
+    """Cartoonize video frames locally (no per-frame remote HTTP calls) with H.264 + FFmpeg audio."""
     t0 = time.perf_counter()
+    _check_cancelled(cancel_check)
     if style_id in CLOUD_STYLE_MAP:
         style_id = _pick_local_fallback_style()
+
+    use_remote_frames = os.getenv("ONNX_WORKER_FOR_VIDEO", "false").strip().lower() in ("true", "1", "yes")
 
     cap = cv2.VideoCapture(str(input_path))
     if not cap.isOpened():
@@ -725,11 +786,17 @@ def cartoonize_video(
 
         try:
             while True:
+                _check_cancelled(cancel_check)
                 ret, frame = cap.read()
                 if not ret:
                     break
                 styled = stylize_frame_bgr(
-                    frame, style_id=style_id, denoise=denoise, max_dim=768
+                    frame,
+                    style_id=style_id,
+                    denoise=denoise,
+                    max_dim=512,
+                    use_remote=use_remote_frames,
+                    cancel_check=cancel_check,
                 )
                 if styled.shape[1] != out_w or styled.shape[0] != out_h:
                     styled = cv2.resize(styled, (out_w, out_h))
@@ -748,6 +815,7 @@ def cartoonize_video(
             cap.release()
             writer.release()
 
+        _check_cancelled(cancel_check)
         audio_preserved = False
         if ffmpeg_exe:
             cmd = [ffmpeg_exe, "-y", "-i", str(raw_video)]
@@ -772,10 +840,18 @@ def cartoonize_video(
         else:
             shutil.copy2(raw_video, output_path)
 
+        _check_cancelled(cancel_check)
         if also_gif_path is not None and gif_frames:
             also_gif_path.parent.mkdir(parents=True, exist_ok=True)
             _gif_imgs = [Image.fromarray(f) for f in gif_frames]
-            _gif_imgs[0].save(str(also_gif_path), save_all=True, append_images=_gif_imgs[1:], duration=100, loop=0, optimize=True)
+            _gif_imgs[0].save(
+                str(also_gif_path),
+                save_all=True,
+                append_images=_gif_imgs[1:],
+                duration=100,
+                loop=0,
+                optimize=True,
+            )
 
     elapsed = round(time.perf_counter() - t0, 2)
     return {
@@ -794,11 +870,15 @@ def cartoonize_gif_or_video_to_gif(
     denoise: bool = False,
     target_fps: int = 10,
     max_width: int = 480,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, object]:
-    """Convert an input GIF or short video clip into a cartoonized looping GIF."""
+    """Convert an input GIF or short video clip into a cartoonized looping GIF locally."""
     t0 = time.perf_counter()
+    _check_cancelled(cancel_check)
     if style_id in CLOUD_STYLE_MAP:
         style_id = _pick_local_fallback_style()
+
+    use_remote_frames = os.getenv("ONNX_WORKER_FOR_VIDEO", "false").strip().lower() in ("true", "1", "yes")
 
     ext = input_path.suffix.lower()
     out_frames: List[np.ndarray] = []
@@ -809,6 +889,7 @@ def cartoonize_gif_or_video_to_gif(
         default_ms = max(40, int(1000 / max(target_fps, 1)))
         frame_count = getattr(pil_img, "n_frames", 1)
         for idx in range(min(frame_count, 150)):
+            _check_cancelled(cancel_check)
             pil_img.seek(idx)
             frame_durations_ms.append(max(40, int(pil_img.info.get("duration", default_ms) or default_ms)))
             rgb = np.array(pil_img.convert("RGB"))
@@ -817,7 +898,14 @@ def cartoonize_gif_or_video_to_gif(
             if w > max_width:
                 nh = int(h * (max_width / w))
                 bgr = cv2.resize(bgr, (max_width, nh), interpolation=cv2.INTER_AREA)
-            styled = stylize_frame_bgr(bgr, style_id=style_id, denoise=denoise, max_dim=max_width)
+            styled = stylize_frame_bgr(
+                bgr,
+                style_id=style_id,
+                denoise=denoise,
+                max_dim=max_width,
+                use_remote=use_remote_frames,
+                cancel_check=cancel_check,
+            )
             out_frames.append(cv2.cvtColor(styled, cv2.COLOR_BGR2RGB))
         gif_duration_param = frame_durations_ms if len(frame_durations_ms) == len(out_frames) else default_ms
     else:
@@ -829,6 +917,7 @@ def cartoonize_gif_or_video_to_gif(
         idx = 0
         try:
             while len(out_frames) < 120:
+                _check_cancelled(cancel_check)
                 ret, frame = cap.read()
                 if not ret:
                     break
@@ -838,7 +927,12 @@ def cartoonize_gif_or_video_to_gif(
                         nh = int(h * (max_width / w))
                         frame = cv2.resize(frame, (max_width, nh), interpolation=cv2.INTER_AREA)
                     styled = stylize_frame_bgr(
-                        frame, style_id=style_id, denoise=denoise, max_dim=max_width
+                        frame,
+                        style_id=style_id,
+                        denoise=denoise,
+                        max_dim=max_width,
+                        use_remote=use_remote_frames,
+                        cancel_check=cancel_check,
                     )
                     out_frames.append(cv2.cvtColor(styled, cv2.COLOR_BGR2RGB))
                 idx += 1
@@ -846,18 +940,27 @@ def cartoonize_gif_or_video_to_gif(
             cap.release()
         gif_duration_param = max(40, int(1000 / max(target_fps, 1)))
 
+    _check_cancelled(cancel_check)
     if not out_frames:
         raise ValueError("No frames could be extracted from the uploaded file.")
 
     output_gif_path.parent.mkdir(parents=True, exist_ok=True)
     _pil_out = [Image.fromarray(f) for f in out_frames]
-    _pil_out[0].save(str(output_gif_path), save_all=True, append_images=_pil_out[1:], duration=gif_duration_param, loop=0, optimize=True)
+    _pil_out[0].save(
+        str(output_gif_path),
+        save_all=True,
+        append_images=_pil_out[1:],
+        duration=gif_duration_param,
+        loop=0,
+        optimize=True,
+    )
     elapsed = round(time.perf_counter() - t0, 2)
     return {
         "elapsed_s": elapsed,
         "frames": len(out_frames),
         "fps": target_fps,
     }
+
 
 def check_video_duration(input_path: Path, max_seconds: float = 12.0) -> Tuple[float, int]:
     """Return (duration_sec, frame_count); raise ValueError if video exceeds max_seconds."""
@@ -869,5 +972,7 @@ def check_video_duration(input_path: Path, max_seconds: float = 12.0) -> Tuple[f
     cap.release()
     dur = frames / fps if fps > 0 else 0.0
     if dur > max_seconds:
-        raise ValueError(f"Video is {dur:.1f}s long. Max allowed length on free hosting is {int(max_seconds)}s.")
+        raise ValueError(
+            f"Video is {dur:.1f}s long. Max allowed length on free hosting is {int(max_seconds)}s."
+        )
     return dur, frames
