@@ -670,6 +670,80 @@
     }
     .clear-file-btn.show { display: inline-flex; }
 
+  
+    /* === Phase 1 Visual Glow-Up (Mobile) === */
+    #mobAuraGlow {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      transition: background 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+      background:
+        radial-gradient(280px circle at 50% 18%, rgba(16, 185, 129, 0.18), transparent 68%),
+        radial-gradient(260px circle at 80% 85%, rgba(255, 90, 60, 0.12), transparent 70%);
+    }
+    .tab-dock {
+      margin: 6px 10px 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(15, 20, 30, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    }
+    .tab-dock .dock-item {
+      border-radius: 999px;
+      padding: 8px 0;
+      transition: background 0.25s ease, color 0.25s ease, transform 0.18s ease;
+    }
+    .tab-dock .dock-item.active {
+      background: linear-gradient(135deg, rgba(255, 90, 60, 0.26), rgba(255, 90, 60, 0.12));
+      color: #ffffff;
+      box-shadow: inset 0 0 0 1px rgba(255, 90, 60, 0.45);
+    }
+    .tab-dock .dock-item:active { transform: scale(0.95); }
+
+    #mobRevealBeam {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -16%;
+      width: 18%;
+      pointer-events: none;
+      z-index: 25;
+      opacity: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), rgba(255, 90, 60, 0.65), rgba(255, 255, 255, 0.9), transparent);
+    }
+    #mobRevealBeam.sweeping {
+      animation: mobSweep 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes mobSweep {
+      0% { left: -18%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 0.95; }
+      100% { left: 108%; opacity: 0; }
+    }
+    #mobPeekBadge {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 26;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      background: rgba(5, 7, 10, 0.84);
+      color: #f3f6f4;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    #mobPeekBadge.show { opacity: 1; }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -884,6 +958,9 @@
     </header>
 
     <main class="stage-area">
+      <div id="mobAuraGlow" aria-hidden="true"></div>
+      <div id="mobRevealBeam" aria-hidden="true"></div>
+      <div id="mobPeekBadge" aria-hidden="true">ORIGINAL</div>
       <div class="canvas-view" id="canvasView" style="--split: 50%;">
         <img id="origImg" src="samples/sample_orig.jpg" alt="Original">
         <img id="afterImg" class="canvas-after" src="samples/sample_painted_anime.jpg" alt="Stylized">
@@ -1641,6 +1718,7 @@
               if (state.tab === 'image') {
                 $('origImg').src = finalPayload.original_url;
                 $('afterImg').src = finalPayload.output_url;
+                if (typeof playMobRevealSweep === 'function') playMobRevealSweep();
                 $('afterImg').style.filter = 'none';
                 state.lastDownloadUrl = finalPayload.download_url; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
                 state.lastFilename = finalPayload.filename || 'celora_image.png';
@@ -2129,6 +2207,72 @@
         });
       }
       setTimeout(() => { checkForAppUpdates(false); }, 2500);
+
+
+      // === Phase 1 Visual Glow-Up: Haptics, Style Aura, Reveal Sweep & Hold-to-Peek ===
+      const MOB_AURAS = {
+        cloud_ghibli: 'radial-gradient(280px circle at 50% 18%, rgba(16,185,129,0.20), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(245,158,11,0.12), transparent 70%)',
+        cloud_pixar: 'radial-gradient(280px circle at 50% 18%, rgba(99,102,241,0.22), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(56,189,248,0.13), transparent 70%)',
+        cloud_anime_hd: 'radial-gradient(280px circle at 50% 18%, rgba(168,85,247,0.21), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(6,182,212,0.12), transparent 70%)',
+        cloud_comic: 'radial-gradient(280px circle at 50% 18%, rgba(255,90,60,0.22), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(236,72,153,0.13), transparent 70%)',
+        AnimeGANv3_Hayao_36: 'radial-gradient(280px circle at 50% 18%, rgba(16,185,129,0.18), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(234,179,8,0.11), transparent 70%)',
+        face_paint_512_v2_0: 'radial-gradient(280px circle at 50% 18%, rgba(245,158,11,0.19), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(244,63,94,0.11), transparent 70%)',
+        opencv_comic: 'radial-gradient(280px circle at 50% 18%, rgba(6,182,212,0.19), transparent 68%), radial-gradient(240px circle at 80% 85%, rgba(255,90,60,0.11), transparent 70%)',
+      };
+      function celoraHaptic(ms) {
+        try { if (navigator.vibrate) navigator.vibrate(ms || 10); } catch (_) {}
+      }
+      function updateMobAura(styleId) {
+        const g = $('mobAuraGlow');
+        if (g) g.style.background = MOB_AURAS[styleId] || MOB_AURAS.cloud_ghibli;
+      }
+      function playMobRevealSweep() {
+        const b = $('mobRevealBeam');
+        if (!b) return;
+        b.classList.remove('sweeping');
+        void b.offsetWidth;
+        b.classList.add('sweeping');
+        celoraHaptic(16);
+      }
+
+      // Haptic tap on filmstrip & dock items + dynamic aura update
+      if ($('filmstrip')) {
+        $('filmstrip').addEventListener('click', (e) => {
+          const card = e.target.closest('[data-id]');
+          if (card) { celoraHaptic(8); updateMobAura(card.dataset.id); }
+        });
+      }
+      document.querySelectorAll('.tab-dock .dock-item').forEach((btn) => {
+        btn.addEventListener('click', () => celoraHaptic(8));
+      });
+      updateMobAura((state.selected && state.selected.id) || 'cloud_ghibli');
+
+      // Hold-to-Peek original photo on stage
+      const _stageArea = document.querySelector('.stage-area');
+      if (_stageArea) {
+        let _mPeekTid = null;
+        let _mPeeking = false;
+        const _endMobPeek = () => {
+          clearTimeout(_mPeekTid);
+          if (_mPeeking) {
+            _mPeeking = false;
+            if ($('afterImg')) $('afterImg').style.opacity = '';
+            if ($('mobPeekBadge')) $('mobPeekBadge').classList.remove('show');
+          }
+        };
+        _stageArea.addEventListener('pointerdown', (e) => {
+          if (state.tab !== 'image') return;
+          if (e.target.closest('button, .compare-handle, #stageFabs, .stage-pill-top')) return;
+          _mPeekTid = setTimeout(() => {
+            _mPeeking = true;
+            celoraHaptic(10);
+            if ($('afterImg')) $('afterImg').style.opacity = '0';
+            if ($('mobPeekBadge')) $('mobPeekBadge').classList.add('show');
+          }, 280);
+        });
+        window.addEventListener('pointerup', _endMobPeek);
+        window.addEventListener('pointercancel', _endMobPeek);
+      }
 
     })();
   </script>
