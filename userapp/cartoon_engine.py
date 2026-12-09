@@ -68,9 +68,9 @@ _SPACE_HOST_CACHE: Dict[str, str] = {}
 CLOUD_STYLES = [
     {
         "id": "cloud_ghibli",
-        "title": "Painted Anime HD",
-        "subtitle": "Hand-painted watercolor anime look via Qwen 2511 Fast (Cloud HD)",
-        "badge": "Cloud HD",
+        "title": "Pastoral Watercolor",
+        "subtitle": "Soft hand-painted watercolor anime",
+        "badge": "Studio",
         "accent": "#10b981",
         "type": "cloud",
         "filename": HF_QWEN_FAST_SPACE,
@@ -83,9 +83,9 @@ CLOUD_STYLES = [
     },
     {
         "id": "cloud_pixar",
-        "title": "Stylized 3D HD",
-        "subtitle": "3D animated movie character render via Qwen 2511 Fast (Cloud HD)",
-        "badge": "Cloud HD",
+        "title": "3D Cinema",
+        "subtitle": "Expressive 3D animated film look",
+        "badge": "Studio",
         "accent": "#6366f1",
         "type": "cloud",
         "filename": HF_QWEN_FAST_SPACE,
@@ -98,9 +98,9 @@ CLOUD_STYLES = [
     },
     {
         "id": "cloud_anime_hd",
-        "title": "Anime Cinema HD",
-        "subtitle": "Crisp Makoto Shinkai anime movie frame via Qwen 2511 Fast (Cloud HD)",
-        "badge": "Cloud HD",
+        "title": "Celestial Anime",
+        "subtitle": "Crisp theatrical anime frames",
+        "badge": "Studio",
         "accent": "#a855f7",
         "type": "cloud",
         "filename": HF_QWEN_FAST_SPACE,
@@ -113,9 +113,9 @@ CLOUD_STYLES = [
     },
     {
         "id": "cloud_comic",
-        "title": "Graphic Novel Comic",
-        "subtitle": "Bold ink linework & comic cel shading via Qwen 2511 Fast (Cloud HD)",
-        "badge": "Cloud HD",
+        "title": "Graphic Novel",
+        "subtitle": "Bold ink linework & cel shading",
+        "badge": "Studio",
         "accent": "#ec4899",
         "type": "cloud",
         "filename": HF_QWEN_FAST_SPACE,
@@ -131,27 +131,27 @@ CLOUD_STYLE_MAP = {s["id"]: s for s in CLOUD_STYLES}
 
 STYLE_METADATA = {
     "face_paint": {
-        "title": "Portrait Anime v2",
-        "subtitle": "ONNX model tuned for human faces & portraits",
-        "badge": "Local ONNX",
+        "title": "Portrait Sketch",
+        "subtitle": "Clean illustrated portraits",
+        "badge": "Instant",
         "accent": "#f59e0b",
     },
     "hayao": {
-        "title": "Pastoral Anime (Local)",
-        "subtitle": "Fast AnimeGANv3 painterly style (great for video/GIF)",
-        "badge": "Local ONNX",
+        "title": "Sunlit Meadow",
+        "subtitle": "Warm painterly frames for photos & video",
+        "badge": "Instant",
         "accent": "#10b981",
     },
     "shinkai": {
-        "title": "Shinkai Anime (Local)",
-        "subtitle": "Fast AnimeGAN style (great for landscapes/video)",
-        "badge": "Local ONNX",
+        "title": "Twilight Sky",
+        "subtitle": "Vibrant sky & contrast tones",
+        "badge": "Instant",
         "accent": "#6366f1",
     },
     "paprika": {
-        "title": "Paprika Bold (Local)",
-        "subtitle": "High-contrast AnimeGAN style",
-        "badge": "Local ONNX",
+        "title": "Vivid Dream",
+        "subtitle": "Bold high-contrast illustration",
+        "badge": "Instant",
         "accent": "#ec4899",
     },
 }
@@ -178,7 +178,7 @@ def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
                 meta = {
                     "title": stem.replace("_", " ").title(),
                     "subtitle": f"AnimeGAN ONNX model ({onnx_file.name})",
-                    "badge": "Local ONNX",
+                    "badge": "Instant",
                     "accent": "#8b5cf6",
                 }
             styles.append(
@@ -196,9 +196,9 @@ def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
     styles.append(
         {
             "id": "opencv_comic",
-            "title": "OpenCV Comic Ink",
-            "subtitle": "Bilateral smoothing + crisp adaptive ink outlines (Offline)",
-            "badge": "OpenCV",
+            "title": "Ink Linework",
+            "subtitle": "Crisp comic ink outlines",
+            "badge": "Instant",
             "accent": "#06b6d4",
             "type": "opencv",
             "filename": "built-in",
@@ -207,9 +207,9 @@ def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
     styles.append(
         {
             "id": "opencv_cel",
-            "title": "OpenCV Cel Shader",
-            "subtitle": "Color-quantized cel shading with clean edge contours (Offline)",
-            "badge": "OpenCV",
+            "title": "Flat Cel",
+            "subtitle": "Smooth cel-shaded illustration",
+            "badge": "Instant",
             "accent": "#a855f7",
             "type": "opencv",
             "filename": "built-in",
@@ -351,7 +351,7 @@ def _gradio_sse_call(
                 data_str = raw_line.split(":", 1)[1].strip()
                 if last_event == "error":
                     raise RuntimeError(
-                        "Cloud HD daily free quota reached or Space busy — try Local ONNX styles."
+                        "High-detail studio capacity is busy right now — please try an Instant style."
                         if data_str in ("null", "None", "")
                         else f"ZeroGPU Space error: {data_str}"
                     )
@@ -511,7 +511,7 @@ def _run_cloud_hd_bgr(
                 logger.warning("Cloud HD tier '%s' failed: %s", label, exc)
                 errors.append(f"{label}: {exc}")
         raise RuntimeError(
-            "Cloud HD daily free quota reached or all cloud Spaces are busy — try Local ONNX styles. "
+            "High-detail studio capacity is busy right now — please try an Instant style. "
             f"({errors[-1] if errors else 'unavailable'})"
         )
     finally:

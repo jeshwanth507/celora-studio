@@ -118,7 +118,7 @@ def _check_user_job_limits(user, is_cloud: bool = False):
                     JsonResponse(
                         {
                             "ok": False,
-                            "error": f"Hourly Cloud HD limit ({limit}/hr) reached. Try Local ONNX styles or check back soon.",
+                            "error": f"Hourly studio HD limit ({limit}/hr) reached. Try an Instant style or check back soon.",
                         },
                         status=429,
                     )
@@ -725,7 +725,7 @@ def api_video_convert(request):
 
     fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
-        return _cors(JsonResponse({"ok": False, "error": "Invalid local video style."}, status=400))
+        return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for video."}, status=400))
     limit_err = _check_user_job_limits(user, is_cloud=False)
     if limit_err:
         return limit_err
@@ -835,7 +835,7 @@ def api_gif_convert(request):
 
     fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
-        return _cors(JsonResponse({"ok": False, "error": "Invalid local GIF style."}, status=400))
+        return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for GIF."}, status=400))
     limit_err = _check_user_job_limits(user, is_cloud=False)
     if limit_err:
         return limit_err

@@ -696,7 +696,7 @@
             </span>
             <span>CELORA</span>
           </div>
-          <span class="rem-style-chip" id="remSlideChip">CLOUD HD · PAINTED ANIME</span>
+          <span class="rem-style-chip" id="remSlideChip">PASTORAL WATERCOLOR</span>
         </div>
 
         <div class="rem-split-tags">
@@ -893,13 +893,13 @@
       </div>
 
       <div class="stage-pill-top" id="stagePill">
-        <span class="tag-red" id="stageEngineTag">CLOUD HD</span>
+        <span class="tag-red" id="stageEngineTag">STUDIO</span>
         <span id="stageStyleName">Painted Anime HD</span>
       </div>
 
       <div class="peek-hint" id="peekHint">Drag to compare</div>
 
-      <div class="stage-fab-group" id="stageFabs">
+      <div class="stage-fab-group" id="stageFabs" style="display:none;">
         <button type="button" class="fab-pill" id="saveBtn">Save</button>
         <button type="button" class="fab-pill" id="shareBtn">Share</button>
       </div>
@@ -907,7 +907,7 @@
       <div class="alt-stage" id="altStage">
         <div class="alt-empty" id="altEmpty">
           <strong id="altEmptyTitle">Video Studio Ready</strong>
-          <span id="altEmptySub">Pick a video (max 25 MB). Audio preserved via FFmpeg.</span>
+          <span id="altEmptySub">Pick a video (max 25 MB). Original audio preserved.</span>
         </div>
         <video id="vidPlayer" controls playsinline style="display:none;"></video>
         <img id="gifPlayer" alt="Stylized GIF" style="display:none;">
@@ -946,8 +946,8 @@
         <span class="strip-label">Swipe Styles</span>
         <div class="filter-pills" id="engineFilter">
           <button type="button" class="filter-chip active" data-cat="all">All</button>
-          <button type="button" class="filter-chip" data-cat="cloud">Cloud HD</button>
-          <button type="button" class="filter-chip" data-cat="local">Local</button>
+          <button type="button" class="filter-chip" data-cat="cloud">Signature</button>
+          <button type="button" class="filter-chip" data-cat="local">Instant</button>
         </div>
       </div>
 
@@ -1048,37 +1048,37 @@
         {
           before: 'samples/sample_orig.jpg',
           after: 'samples/sample_painted_anime.jpg',
-          chip: 'CLOUD HD · PAINTED ANIME',
-          afterTag: 'After · Painted Anime HD',
+          chip: 'PASTORAL WATERCOLOR',
+          afterTag: 'After · Pastoral Watercolor',
           title: 'Turn Every Photo<br>Into Living Art.',
-          sub: 'Studio Painted Anime, Stylized 3D HD, Anime Cinema & Video with audio — private studio for family & friends.'
+          sub: 'Pastoral Watercolor, 3D Cinema, Celestial Anime & Video with audio — your private art studio.'
         },
         {
           before: 'samples/sample_orig.jpg',
           after: 'samples/sample_comic.jpg',
-          chip: 'CLOUD HD · COMIC INK',
+          chip: 'GRAPHIC NOVEL',
           afterTag: 'After · Graphic Novel',
           title: 'Cinema Ink &amp;<br>3D Animation.',
-          sub: 'Crisp bold ink contours, halftone shadows, and expressive Stylized 3D-style lighting in one tap.'
+          sub: 'Crisp bold ink contours, halftone shadows, and expressive 3D Cinema lighting in one tap.'
         },
         {
           before: 'samples/sample_orig.jpg',
           after: 'samples/sample_painted_anime.jpg',
-          chip: 'ONNX · REAL-TIME',
-          afterTag: 'After · Anime Cinema',
+          chip: 'VIDEO & GIF STUDIO',
+          afterTag: 'After · Sunlit Meadow',
           title: 'Videos &amp; GIFs<br>With Full Audio.',
-          sub: 'Unlimited local ONNX & OpenCV stylization with FFmpeg audio preservation and live progress.'
+          sub: 'Fast photo, video, and GIF stylization with original audio preservation and live progress.'
         }
       ];
 
       const STYLES = [
-        { id: 'cloud_ghibli', name: 'Painted Anime HD', cat: 'cloud', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.22) contrast(1.06) sepia(0.12)' },
-        { id: 'cloud_pixar', name: 'Stylized 3D HD', cat: 'cloud', thumb: 'samples/sample_stylized_3d.jpg', preview: 'samples/sample_stylized_3d.jpg', css: 'saturate(1.38) contrast(1.12) brightness(1.04)' },
-        { id: 'cloud_anime_hd', name: 'Anime HD', cat: 'cloud', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.28) contrast(1.16) hue-rotate(-6deg)' },
-        { id: 'cloud_comic', name: 'Comic HD', cat: 'cloud', thumb: 'samples/sample_comic.jpg', preview: 'samples/sample_comic.jpg', css: 'contrast(1.55) saturate(0.85)' },
-        { id: 'AnimeGANv3_Hayao_36', name: 'Hayao ONNX', cat: 'local', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.25) contrast(1.08) sepia(0.08)' },
-        { id: 'face_paint_512_v2_0', name: 'Portrait v2', cat: 'local', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.18) brightness(1.06) contrast(1.05)' },
-        { id: 'opencv_comic', name: 'Comic Ink', cat: 'local', thumb: 'samples/sample_comic.jpg', preview: 'samples/sample_comic.jpg', css: 'contrast(1.6) grayscale(0.25)' }
+        { id: 'cloud_ghibli', name: 'Pastoral Watercolor', cat: 'cloud', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.22) contrast(1.06) sepia(0.12)' },
+        { id: 'cloud_pixar', name: '3D Cinema', cat: 'cloud', thumb: 'samples/sample_stylized_3d.jpg', preview: 'samples/sample_stylized_3d.jpg', css: 'saturate(1.38) contrast(1.12) brightness(1.04)' },
+        { id: 'cloud_anime_hd', name: 'Celestial Anime', cat: 'cloud', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.28) contrast(1.16) hue-rotate(-6deg)' },
+        { id: 'cloud_comic', name: 'Graphic Novel', cat: 'cloud', thumb: 'samples/sample_comic.jpg', preview: 'samples/sample_comic.jpg', css: 'contrast(1.55) saturate(0.85)' },
+        { id: 'AnimeGANv3_Hayao_36', name: 'Sunlit Meadow', cat: 'local', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.25) contrast(1.08) sepia(0.08)' },
+        { id: 'face_paint_512_v2_0', name: 'Portrait Sketch', cat: 'local', thumb: 'samples/sample_painted_anime.jpg', preview: 'samples/sample_painted_anime.jpg', css: 'saturate(1.18) brightness(1.06) contrast(1.05)' },
+        { id: 'opencv_comic', name: 'Ink Linework', cat: 'local', thumb: 'samples/sample_comic.jpg', preview: 'samples/sample_comic.jpg', css: 'contrast(1.6) grayscale(0.25)' }
       ];
 
       const state = {
@@ -1293,7 +1293,7 @@
         state.user = null;
         state.creations = [];
         state.userFile = null;
-        state.lastDownloadUrl = '';
+        state.lastDownloadUrl = ''; if ($('stageFabs')) $('stageFabs').style.display = 'none';
         state.lastFilename = '';
         localStorage.removeItem('cs_auth_token');
         localStorage.removeItem('cs_user');
@@ -1398,13 +1398,13 @@
           btn.innerHTML = `
             <span class="thumb-ring">
               <img src="${s.thumb}" alt="${s.name}">
-              <span class="thumb-badge ${s.cat}">${s.cat === 'cloud' ? 'HD' : 'ONNX'}</span>
+              <span class="thumb-badge ${s.cat}">${s.cat === 'cloud' ? 'HD' : 'FAST'}</span>
             </span>
             <span class="thumb-name">${s.name}</span>
           `;
           btn.addEventListener('click', () => {
             state.selected = s;
-            $('stageEngineTag').textContent = s.cat === 'cloud' ? 'CLOUD HD' : 'LOCAL ONNX';
+            $('stageEngineTag').textContent = s.cat === 'cloud' ? 'STUDIO' : 'INSTANT';
             $('stageStyleName').textContent = s.name;
             renderFilmstrip();
           });
@@ -1431,7 +1431,7 @@
             card.innerHTML = `<img src="${item.img}" alt="${item.title}"><div class="gal-cap">${item.title}<small>${item.meta}</small></div>`;
           }
           card.addEventListener('click', () => {
-            state.lastDownloadUrl = item.downloadUrl || item.img;
+            state.lastDownloadUrl = item.downloadUrl || item.img; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
             state.lastFilename = item.filename || (isVid ? 'celora_video.mp4' : isGif ? 'celora_loop.gif' : 'celora_image.png');
             if (isVid) {
               $('vidPlayer').src = item.img;
@@ -1482,7 +1482,7 @@
 
         if (!isImg && state.selected.cat === 'cloud') {
           state.selected = STYLES.find((s) => s.cat === 'local');
-          $('stageEngineTag').textContent = 'LOCAL ONNX';
+          $('stageEngineTag').textContent = 'INSTANT';
           $('stageStyleName').textContent = state.selected.name;
         }
         if (isImg) { $('fileInput').accept = 'image/*'; $('goLabel').textContent = 'Stylize Photo'; }
@@ -1505,7 +1505,18 @@
         $('canvasView').style.setProperty('--split', e.target.value + '%');
       });
 
+      $('fileInput').addEventListener('click', (e) => {
+        if (!state.authToken) {
+          e.preventDefault();
+          $('authSheet').classList.add('open');
+        }
+      });
       $('fileInput').addEventListener('change', (e) => {
+        if (!state.authToken) {
+          $('fileInput').value = '';
+          $('authSheet').classList.add('open');
+          return;
+        }
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         if (state.tab === 'video' && f.size > 25 * 1024 * 1024) {
@@ -1513,7 +1524,7 @@
           return;
         }
         state.userFile = f;
-        state.lastDownloadUrl = '';
+        state.lastDownloadUrl = ''; if ($('stageFabs')) $('stageFabs').style.display = 'none';
         state.lastFilename = '';
         const url = URL.createObjectURL(f);
         if (state.tab === 'image') {
@@ -1631,20 +1642,19 @@
                 $('origImg').src = finalPayload.original_url;
                 $('afterImg').src = finalPayload.output_url;
                 $('afterImg').style.filter = 'none';
-                state.lastDownloadUrl = finalPayload.download_url;
+                state.lastDownloadUrl = finalPayload.download_url; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
                 state.lastFilename = finalPayload.filename || 'celora_image.png';
-                const engTag = finalPayload.engine_used ? ('Saved · ' + finalPayload.engine_used) : 'Saved';
-                state.creations.unshift({ title: state.selected.name, meta: engTag, img: finalPayload.output_url, media_type: 'image' });
+                state.creations.unshift({ title: state.selected.name, meta: 'Saved', img: finalPayload.output_url, media_type: 'image' });
                 renderGallery();
               } else if (state.tab === 'video') {
                 $('vidPlayer').src = finalPayload.output_url;
-                state.lastDownloadUrl = finalPayload.download_url || finalPayload.output_url;
+                state.lastDownloadUrl = finalPayload.download_url || finalPayload.output_url; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
                 state.lastFilename = finalPayload.filename || 'celora_video.mp4';
                 $('vidPlayer').style.display = 'block';
                 $('altEmpty').style.display = 'none';
               } else {
                 $('gifPlayer').src = finalPayload.output_url;
-                state.lastDownloadUrl = finalPayload.download_url || finalPayload.output_url;
+                state.lastDownloadUrl = finalPayload.download_url || finalPayload.output_url; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
                 state.lastFilename = finalPayload.filename || 'celora_loop.gif';
                 $('gifPlayer').style.display = 'block';
                 $('altEmpty').style.display = 'none';
@@ -1668,7 +1678,7 @@
             locBtn.type = 'button';
             locBtn.className = 'retry-pill';
             locBtn.style.marginLeft = '6px';
-            locBtn.textContent = 'Local ONNX';
+            locBtn.textContent = 'Instant Style';
             locBtn.onclick = () => {
               toast.classList.remove('show');
               const localOpt = (state.styles || []).find((x) => x.id === 'face_paint_512_v2' || x.type === 'onnx');
@@ -1847,7 +1857,7 @@
         });
         $('clearAppFileBtn').addEventListener('click', () => {
           state.userFile = null;
-          state.lastDownloadUrl = '';
+          state.lastDownloadUrl = ''; if ($('stageFabs')) $('stageFabs').style.display = 'none';
           state.lastFilename = '';
           $('fileInput').value = '';
           $('clearAppFileBtn').classList.remove('show');
@@ -2057,7 +2067,7 @@
           $('updateVerLine').textContent = 'v' + APP_VERSION + '  →  v' + info.latest_version;
         }
         if ($('updateNotesBox')) {
-          $('updateNotesBox').textContent = info.release_notes || 'Bug fixes, faster Cloud HD rendering, and security improvements.';
+          $('updateNotesBox').textContent = info.release_notes || 'Bug fixes, faster rendering, and studio improvements.';
         }
         if ($('updateSheet')) $('updateSheet').classList.add('open');
       }
