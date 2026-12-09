@@ -1867,6 +1867,7 @@
             <button type="button" class="lr-cat-pill" data-cat="hsl">HSL</button>
             <button type="button" class="lr-cat-pill" data-cat="grade">Grade</button>
             <button type="button" class="lr-cat-pill" data-cat="effects">Effects</button>
+            <button type="button" class="lr-cat-pill" data-cat="calib">Calib</button>
             <button type="button" class="lr-cat-pill" data-cat="masks">Masks</button>
             <button type="button" class="lr-cat-pill" data-cat="crop">Crop</button>
           </div>
@@ -3466,6 +3467,7 @@
         let activeMaskIdx = -1;
         let showMaskOverlay = true;
         let brushEraseMode = false;
+        let wbPickerMode = false;
         let customPresets = [];
         try { customPresets = JSON.parse(localStorage.getItem('celora_custom_presets_v1') || '[]') || []; } catch (_) { customPresets = []; }
         function saveCustomPresets() {
@@ -3629,6 +3631,19 @@
 
         lrCanvas.addEventListener('pointerdown', (e) => {
           if (!engine.image) return;
+          if (wbPickerMode) {
+            const pt = getNormUV(e);
+            const picked = LR.pickWhiteBalanceAt(engine.sourceCanvas, pt.x, pt.y);
+            engine.adj.temperature = picked.temperature;
+            engine.adj.tint = picked.tint;
+            wbPickerMode = false;
+            $('lrComparePill').textContent = 'HOLD PHOTO TO COMPARE';
+            pushHistory();
+            renderControls();
+            renderAndSync();
+            showSaveToast(`WB Set (Temp ${picked.temperature}, Tint ${picked.tint}) ✓`);
+            return;
+          }
           const mk = currentMask();
           if (activeCat === 'masks' && mk) {
             maskDragActive = true;
@@ -3911,7 +3926,33 @@
               renderControls();
               renderAndSync();
             });
-            bwRow.appendChild(bwBtn);
+            const autoWbBtn = document.createElement('button');
+            autoWbBtn.type = 'button';
+            autoWbBtn.className = 'lr-seg-btn';
+            autoWbBtn.textContent = 'Auto WB';
+            autoWbBtn.addEventListener('click', () => {
+              if (!engine.image) return;
+              const wb = LR.computeAutoWhiteBalance(engine.image);
+              engine.adj.temperature = wb.temperature;
+              engine.adj.tint = wb.tint;
+              wbPickerMode = false;
+              pushHistory();
+              renderControls();
+              renderAndSync();
+              showSaveToast('Auto White Balance applied ✓');
+            });
+
+            const pickWbBtn = document.createElement('button');
+            pickWbBtn.type = 'button';
+            pickWbBtn.className = 'lr-seg-btn' + (wbPickerMode ? ' active' : '');
+            pickWbBtn.textContent = wbPickerMode ? 'Tap Neutral Spot...' : 'WB Picker';
+            pickWbBtn.addEventListener('click', () => {
+              wbPickerMode = !wbPickerMode;
+              $('lrComparePill').textContent = wbPickerMode ? 'TAP A NEUTRAL WHITE/GREY AREA' : 'HOLD PHOTO TO COMPARE';
+              renderControls();
+            });
+
+            bwRow.append(autoWbBtn, pickWbBtn, bwBtn);
             body.appendChild(bwRow);
 
             const items = [
@@ -4155,6 +4196,38 @@
                 if (commit) pushHistory();
               }));
             });
+          } else if (activeCat === 'calib') {
+            if (!a.calibration) a.calibration = { shadowsTint: 0, redHue: 0, redSat: 0, greenHue: 0, greenSat: 0, blueHue: 0, blueSat: 0 };
+            const topR = document.createElement('div');
+            topR.className = 'lr-seg-row';
+            const titleSp = document.createElement('span');
+            titleSp.style.cssText = 'font-size:11px;font-weight:700;color:#94a3b8;flex:1;';
+            titleSp.textContent = 'RGB Primary Calibration';
+            const rstCal = document.createElement('button');
+            rstCal.type = 'button'; rstCal.className = 'lr-seg-btn'; rstCal.textContent = 'Reset Calib';
+            rstCal.addEventListener('click', () => {
+              a.calibration = { shadowsTint: 0, redHue: 0, redSat: 0, greenHue: 0, greenSat: 0, blueHue: 0, blueSat: 0 };
+              pushHistory(); renderControls(); renderAndSync();
+            });
+            topR.append(titleSp, rstCal);
+            body.appendChild(topR);
+
+            const calItems = [
+              ['Shadows Tint', 'shadowsTint'],
+              ['Red Primary Hue', 'redHue'],
+              ['Red Primary Sat', 'redSat'],
+              ['Green Primary Hue', 'greenHue'],
+              ['Green Primary Sat', 'greenSat'],
+              ['Blue Primary Hue', 'blueHue'],
+              ['Blue Primary Sat', 'blueSat']
+            ];
+            calItems.forEach(([lbl, key]) => {
+              body.appendChild(makeSlider(lbl, -100, 100, 1, a.calibration[key] || 0, 0, (v) => String(Math.round(v)), (v, commit) => {
+                a.calibration[key] = v;
+                renderAndSync();
+                if (commit) pushHistory();
+              }));
+            });
           } else if (activeCat === 'masks') {
             if (!Array.isArray(a.masks)) a.masks = [];
             const addRow = document.createElement('div');
@@ -4349,6 +4422,26 @@
 
             body.appendChild(makeSlider('Straighten', -45, 45, 0.5, a.straighten, 0, (v) => v.toFixed(1) + '°', (v, commit) => {
               engine.adj.straighten = v;
+              renderAndSync();
+              if (commit) pushHistory();
+            }));
+            body.appendChild(makeSlider('Vertical Perspective', -100, 100, 1, a.perspV || 0, 0, (v) => String(Math.round(v)), (v, commit) => {
+              engine.adj.perspV = v;
+              renderAndSync();
+              if (commit) pushHistory();
+            }));
+            body.appendChild(makeSlider('Horizontal Perspective', -100, 100, 1, a.perspH || 0, 0, (v) => String(Math.round(v)), (v, commit) => {
+              engine.adj.perspH = v;
+              renderAndSync();
+              if (commit) pushHistory();
+            }));
+            body.appendChild(makeSlider('Lens Distortion', -100, 100, 1, a.lensDistortion || 0, 0, (v) => String(Math.round(v)), (v, commit) => {
+              engine.adj.lensDistortion = v;
+              renderAndSync();
+              if (commit) pushHistory();
+            }));
+            body.appendChild(makeSlider('Transform Scale', 80, 150, 1, a.perspScale != null ? a.perspScale : 100, 100, (v) => Math.round(v) + '%', (v, commit) => {
+              engine.adj.perspScale = v;
               renderAndSync();
               if (commit) pushHistory();
             }));

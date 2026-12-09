@@ -98,12 +98,23 @@
       vignette: 0,
       vignetteMidpoint: 50,
       grain: 0,
-      // Geometry
+      // Geometry, Perspective & Lens
       rotate: 0,
       straighten: 0,
       flipH: false,
       flipV: false,
       aspect: 'free',
+      lensDistortion: 0,
+      perspV: 0,
+      perspH: 0,
+      perspScale: 100,
+      // Step 3: Camera Calibration (RGB Primaries)
+      calibration: {
+        shadowsTint: 0,
+        redHue: 0, redSat: 0,
+        greenHue: 0, greenSat: 0,
+        blueHue: 0, blueSat: 0
+      },
       // Step 2: Local Masks (up to 4)
       masks: []
     };
@@ -317,7 +328,21 @@
       };
     }
 
-    const hues = ['#ff5a3c', '#06b6d4', '#a855f7', '#10b981', '#f59e0b'];
+    // Camera Calibration (RGB Primaries)
+    const cal = { shadowsTint: 0, redHue: 0, redSat: 0, greenHue: 0, greenSat: 0, blueHue: 0, blueSat: 0 };
+    let hasCal = false;
+    [
+      ['ShadowTint', 'shadowsTint'],
+      ['RedHue', 'redHue'], ['RedSaturation', 'redSat'],
+      ['GreenHue', 'greenHue'], ['GreenSaturation', 'greenSat'],
+      ['BlueHue', 'blueHue'], ['BlueSaturation', 'blueSat']
+    ].forEach(([xk, ck]) => {
+      const v = readNum(xk, -100, 100);
+      if (v != null) { cal[ck] = v; hasCal = true; }
+    });
+    if (hasCal) values.calibration = cal;
+
+    const hues = ['#ff5a3c', '#06b6d4', '#f59e0b', '#10b981', '#fb7185'];
     const c1 = hues[name.length % hues.length];
     const c2 = hues[(name.length + 2) % hues.length];
 
@@ -530,10 +555,18 @@
   uniform float u_vignetteMid;
   uniform float u_grain;
 
-  // Geometry
+  // Geometry, Perspective & Lens
   uniform float u_angleRad;
   uniform vec2 u_flip;
   uniform float u_zoom;
+  uniform float u_lensDist;
+  uniform vec2 u_persp;
+
+  // Step 3: Camera Calibration (RGB Primaries)
+  uniform float u_calShadowTint;
+  uniform vec2 u_calRed;
+  uniform vec2 u_calGreen;
+  uniform vec2 u_calBlue;
 
   // Step 2: 4 Local Masks (A = exposure, contrast, highlights, shadows; B = temp, sat, clarity, dehaze)
   uniform int u_maskCount;
@@ -601,6 +634,18 @@
   void main() {
     vec2 uv = v_uv - 0.5;
     uv *= u_flip;
+    // Perspective Vertical & Horizontal keystone
+    float pv = u_persp.x * 0.0055;
+    float ph = u_persp.y * 0.0055;
+    float denom = max(0.25, 1.0 + uv.y * pv + uv.x * ph);
+    uv = uv / denom;
+    // Radial Lens Distortion (barrel / pincushion)
+    if (abs(u_lensDist) > 0.5) {
+      float k = u_lensDist * 0.0042;
+      float r2 = dot(uv, uv);
+      uv *= (1.0 + k * r2);
+      if (k < 0.0) uv /= (1.0 + k * 0.35);
+    }
     float ca = cos(u_angleRad);
     float sa = sin(u_angleRad);
     uv = mat2(ca, -sa, sa, ca) * uv;
@@ -643,6 +688,28 @@
     c.g *= 1.0 - tint * 0.22;
     c.b *= 1.0 - temp * 0.32 + tint * 0.10;
     c = max(c, vec3(0.0));
+
+    // 1b. Camera Calibration (RGB Primary Hue/Sat Matrix + Shadow Tint)
+    if (abs(u_calShadowTint) > 0.5 || abs(u_calRed.x) > 0.5 || abs(u_calRed.y) > 0.5 ||
+        abs(u_calGreen.x) > 0.5 || abs(u_calGreen.y) > 0.5 || abs(u_calBlue.x) > 0.5 || abs(u_calBlue.y) > 0.5) {
+      float rH = u_calRed.x * 0.0032,   rS = u_calRed.y * 0.0045;
+      float gH = u_calGreen.x * 0.0032, gS = u_calGreen.y * 0.0045;
+      float bH = u_calBlue.x * 0.0032,  bS = u_calBlue.y * 0.0045;
+
+      vec3 rCol = vec3(1.0 + rS * 0.5, max(0.0, rH), max(0.0, -rH) * 0.85) - vec3(0.0, rS * 0.25, rS * 0.25);
+      vec3 gCol = vec3(max(0.0, -gH) * 0.85, 1.0 + gS * 0.5, max(0.0, gH)) - vec3(gS * 0.25, 0.0, gS * 0.25);
+      vec3 bCol = vec3(max(0.0, bH) * 0.85, max(0.0, -bH), 1.0 + bS * 0.5) - vec3(bS * 0.25, bS * 0.25, 0.0);
+
+      c = max(vec3(0.0), c.r * rCol + c.g * gCol + c.b * bCol);
+
+      if (abs(u_calShadowTint) > 0.5) {
+        float st = u_calShadowTint * 0.0018;
+        float shW = pow(clamp(1.0 - dot(c, LUMA_W) * 2.2, 0.0, 1.0), 1.8);
+        c.g = max(0.0, c.g - st * shW);
+        c.r = max(0.0, c.r + st * 0.5 * shW);
+        c.b = max(0.0, c.b + st * 0.5 * shW);
+      }
+    }
 
     // 2. Exposure (Global + Local)
     c *= exp2(u_exposure + locExp);
@@ -883,7 +950,7 @@
         'u_gradeSh', 'u_gradeMid', 'u_gradeHi',
         'u_clarity', 'u_texture', 'u_dehaze', 'u_sharpen',
         'u_vignette', 'u_vignetteMid', 'u_grain',
-        'u_angleRad', 'u_flip', 'u_zoom',
+        'u_angleRad', 'u_flip', 'u_zoom', 'u_lensDist', 'u_persp', 'u_calShadowTint', 'u_calRed', 'u_calGreen', 'u_calBlue',
         'u_maskCount', 'u_maskA', 'u_maskB', 'u_overlayMaskIdx'
       ];
       names.forEach((n) => { this.u[n] = gl.getUniformLocation(prog, n); });
@@ -1019,10 +1086,19 @@
       gl.uniform1f(this.u.u_grain, a.grain || 0);
 
       const rad = ((a.straighten || 0) * Math.PI) / 180;
-      const zoom = 1.0 + Math.abs(Math.sin(rad)) * 0.65;
+      const pScale = (a.perspScale != null ? a.perspScale : 100) * 0.01;
+      const zoom = (1.0 + Math.abs(Math.sin(rad)) * 0.65) * pScale;
       gl.uniform1f(this.u.u_angleRad, rad);
       gl.uniform2f(this.u.u_flip, a.flipH ? -1.0 : 1.0, a.flipV ? -1.0 : 1.0);
       gl.uniform1f(this.u.u_zoom, zoom);
+      gl.uniform1f(this.u.u_lensDist, a.lensDistortion || 0);
+      gl.uniform2f(this.u.u_persp, a.perspV || 0, a.perspH || 0);
+
+      const cal = a.calibration || {};
+      gl.uniform1f(this.u.u_calShadowTint, cal.shadowsTint || 0);
+      gl.uniform2f(this.u.u_calRed, cal.redHue || 0, cal.redSat || 0);
+      gl.uniform2f(this.u.u_calGreen, cal.greenHue || 0, cal.greenSat || 0);
+      gl.uniform2f(this.u.u_calBlue, cal.blueHue || 0, cal.blueSat || 0);
 
       // Local Mask Uniforms
       const mA = new Float32Array(16);
@@ -1158,6 +1234,49 @@
     drawChannel(lB, 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.45)');
   }
 
+  function computeAutoWhiteBalance(img) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 128, 128);
+    const data = ctx.getImageData(0, 0, 128, 128).data;
+    let sumR = 0, sumG = 0, sumB = 0, weight = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      // Weight mid-to-bright, low-saturation pixels strongest (neutral surfaces)
+      if (lum > 0.14 && lum < 0.94 && sat < 0.35) {
+        const w = (1.0 - sat * 2.0) * (0.4 + lum * 0.6);
+        sumR += r * w; sumG += g * w; sumB += b * w; weight += w;
+      }
+    }
+    if (weight < 1) return { temperature: 0, tint: 0 };
+    const avgR = sumR / weight, avgG = sumG / weight, avgB = sumB / weight;
+    const avg = (avgR + avgG + avgB) / 3;
+    const temperature = Math.max(-75, Math.min(75, Math.round(((avgB - avgR) / Math.max(0.08, avg)) * 115)));
+    const tint = Math.max(-60, Math.min(60, Math.round(((avgG - (avgR + avgB) * 0.5) / Math.max(0.08, avg)) * 135)));
+    return { temperature, tint };
+  }
+
+  function pickWhiteBalanceAt(sourceCanvas, nx, ny) {
+    if (!sourceCanvas) return { temperature: 0, tint: 0 };
+    const ctx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+    const w = sourceCanvas.width, h = sourceCanvas.height;
+    const cx = Math.max(3, Math.min(w - 4, Math.round(nx * w)));
+    const cy = Math.max(3, Math.min(h - 4, Math.round(ny * h)));
+    const data = ctx.getImageData(cx - 3, cy - 3, 7, 7).data;
+    let sumR = 0, sumG = 0, sumB = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      sumR += data[i] / 255; sumG += data[i + 1] / 255; sumB += data[i + 2] / 255; n++;
+    }
+    const r = sumR / n, g = sumG / n, b = sumB / n;
+    const avg = Math.max(0.06, (r + g + b) / 3);
+    const temperature = Math.max(-100, Math.min(100, Math.round(((b - r) / avg) * 140)));
+    const tint = Math.max(-100, Math.min(100, Math.round(((g - (r + b) * 0.5) / avg) * 165)));
+    return { temperature, tint };
+  }
+
   global.CeloraLightroom = {
     MAX_MASKS,
     HSL_BANDS,
@@ -1168,6 +1287,8 @@
     parseXmpPreset,
     buildCurveLUT,
     computeAutoTone,
+    computeAutoWhiteBalance,
+    pickWhiteBalanceAt,
     renderHistogram,
     LightroomEngine
   };
