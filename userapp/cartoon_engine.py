@@ -12,6 +12,7 @@ Celora Studio ML & Computer Vision Engine.
 from __future__ import annotations
 
 import gc
+import io
 import json
 import logging
 import os
@@ -25,7 +26,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 from django.conf import settings
-from PIL import Image
+from PIL import Image, ImageOps
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ def _check_cancelled(cancel_check: Optional[Callable[[], bool]]) -> None:
 
 
 MODEL_DIR = Path(settings.BASE_DIR) / "pb_and_onnx_model"
+HF_QWEN_FAST_SPACE = os.getenv("HF_QWEN_FAST_SPACE", "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast")
+HF_QWEN_OFFICIAL_SPACE = os.getenv("HF_QWEN_OFFICIAL_SPACE", "Qwen/Qwen-Image-Edit")
 HF_KONTEXT_SPACE = os.getenv("HF_CARTOON_SPACE", "black-forest-labs/FLUX.1-Kontext-Dev")
 
 _SESSION_CACHE: Dict[
@@ -66,13 +69,14 @@ CLOUD_STYLES = [
     {
         "id": "cloud_ghibli",
         "title": "Painted Anime HD",
-        "subtitle": "Hand-painted anime film look via FLUX.1 Kontext (Cloud ZeroGPU)",
+        "subtitle": "Hand-painted watercolor anime look via Qwen 2511 Fast (Cloud HD)",
         "badge": "Cloud HD",
         "accent": "#10b981",
         "type": "cloud",
-        "filename": HF_KONTEXT_SPACE,
+        "filename": HF_QWEN_FAST_SPACE,
+        "qwen_lora": "Photo-to-Anime",
         "prompt": (
-            "Transform this photo into a lush, hand-painted pastoral watercolor anime film still "
+            "Transform into anime: lush hand-painted pastoral watercolor anime film still "
             "with warm natural lighting, soft cel shading, expressive anime features, and "
             "painterly background details while preserving the exact person, pose, clothing, and composition."
         ),
@@ -80,13 +84,14 @@ CLOUD_STYLES = [
     {
         "id": "cloud_pixar",
         "title": "Stylized 3D HD",
-        "subtitle": "3D animated movie character render via FLUX.1 Kontext (Cloud ZeroGPU)",
+        "subtitle": "3D animated movie character render via Qwen 2511 Fast (Cloud HD)",
         "badge": "Cloud HD",
         "accent": "#6366f1",
         "type": "cloud",
-        "filename": HF_KONTEXT_SPACE,
+        "filename": HF_QWEN_FAST_SPACE,
+        "qwen_lora": "Pixar-Inspired-3D",
         "prompt": (
-            "Transform this photo into a high-budget stylized 3D animated movie render "
+            "Transform it into a high-budget stylized 3D animated movie render "
             "with expressive stylized eyes, smooth 3D character shading, cinematic rim lighting, "
             "and rich depth while preserving the exact person, expression, clothing, and background."
         ),
@@ -94,13 +99,14 @@ CLOUD_STYLES = [
     {
         "id": "cloud_anime_hd",
         "title": "Anime Cinema HD",
-        "subtitle": "Crisp Makoto Shinkai anime movie frame via FLUX.1 Kontext (Cloud ZeroGPU)",
+        "subtitle": "Crisp Makoto Shinkai anime movie frame via Qwen 2511 Fast (Cloud HD)",
         "badge": "Cloud HD",
         "accent": "#a855f7",
         "type": "cloud",
-        "filename": HF_KONTEXT_SPACE,
+        "filename": HF_QWEN_FAST_SPACE,
+        "qwen_lora": "Anime-V2",
         "prompt": (
-            "Transform this photo into a crisp modern Japanese anime movie frame in the style "
+            "Transform into a crisp modern Japanese anime movie frame in the style "
             "of Makoto Shinkai with clean ink line art, vibrant cinematic lighting, glowing highlights, "
             "and detailed cel shading while preserving the exact face, pose, and composition."
         ),
@@ -108,13 +114,14 @@ CLOUD_STYLES = [
     {
         "id": "cloud_comic",
         "title": "Graphic Novel Comic",
-        "subtitle": "Bold ink linework & comic cel shading via FLUX.1 Kontext (Cloud ZeroGPU)",
+        "subtitle": "Bold ink linework & comic cel shading via Qwen 2511 Fast (Cloud HD)",
         "badge": "Cloud HD",
         "accent": "#ec4899",
         "type": "cloud",
-        "filename": HF_KONTEXT_SPACE,
+        "filename": HF_QWEN_FAST_SPACE,
+        "qwen_lora": "Noir-Comic-Book",
         "prompt": (
-            "Transform this photo into a vibrant modern graphic novel comic book illustration "
+            "Transform into a vibrant modern graphic novel comic book illustration "
             "with bold ink linework, crisp cel shading, and rich color contrast while preserving "
             "the exact person, pose, and scene."
         ),
@@ -156,7 +163,7 @@ def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
 
     if include_cloud:
         for s in CLOUD_STYLES:
-            styles.append({k: v for k, v in s.items() if k != "prompt"})
+            styles.append({k: v for k, v in s.items() if k not in ("prompt", "qwen_lora")})
 
     if MODEL_DIR.exists():
         for onnx_file in sorted(MODEL_DIR.glob("*.onnx")):
@@ -240,59 +247,76 @@ def _resolve_space_host(space_id: str, hf_token_override: Optional[str] = None) 
     return host
 
 
-def _run_cloud_kontext_bgr(
-    input_path: Path,
-    style_id: str,
-    hf_token_override: Optional[str] = None,
+def _prepare_cloud_input_image(input_path: Path, max_dim: int = 1024) -> Tuple[bytes, Path]:
+    """
+    Auto-rotate via EXIF, strip all EXIF/GPS metadata, and downscale to <= max_dim
+    on the longest edge so Cloud HD uploads are fast and conserve ZeroGPU quota.
+    Returns (jpeg_bytes, temp_jpeg_path). Caller should unlink temp_jpeg_path.
+    """
+    with Image.open(input_path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode != "RGB":
+            im = im.convert("RGB")
+        w, h = im.size
+        if max(w, h) > max_dim:
+            scale = max_dim / float(max(w, h))
+            im = im.resize((max(8, int(w * scale)), max(8, int(h * scale))), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=92, optimize=True)
+        jpeg_bytes = buf.getvalue()
+
+    tmp_file = tempfile.NamedTemporaryFile(prefix="celora_cloud_", suffix=".jpg", delete=False)
+    try:
+        tmp_file.write(jpeg_bytes)
+        tmp_file.flush()
+    finally:
+        tmp_file.close()
+    return jpeg_bytes, Path(tmp_file.name)
+
+
+def _decode_gradio_image_output(out_item, host: str, headers: Dict[str, str]) -> np.ndarray:
+    """Decode a Gradio image result (data URI, dict with url/path, or URL string) into BGR."""
+    if isinstance(out_item, dict):
+        if out_item.get("status") == "blocked":
+            raise RuntimeError(out_item.get("message") or "Image blocked by safety filter.")
+        if out_item.get("image"):
+            out_item = out_item["image"]
+        else:
+            img_url = out_item.get("url")
+            if not img_url and out_item.get("path"):
+                img_url = f"{host}/gradio_api/file={out_item['path']}"
+            out_item = img_url
+
+    if not out_item:
+        raise RuntimeError("Cloud Space returned an empty image payload.")
+
+    if isinstance(out_item, str) and out_item.startswith("data:image/"):
+        _, b64_part = out_item.split(",", 1)
+        raw_bytes = base64.b64decode(b64_part)
+    else:
+        img_resp = requests.get(str(out_item), headers=headers, timeout=60)
+        if not img_resp.ok:
+            raise RuntimeError(f"Failed to download output image ({img_resp.status_code})")
+        raw_bytes = img_resp.content
+
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+    out_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if out_bgr is None:
+        raise RuntimeError("Downloaded cloud output could not be decoded as an image.")
+    return out_bgr
+
+
+def _gradio_sse_call(
+    host: str,
+    endpoint: str,
+    payload: Dict[str, object],
+    headers: Dict[str, str],
     cancel_check: Optional[Callable[[], bool]] = None,
-) -> np.ndarray:
-    """
-    Call FLUX.1-Kontext-Dev on Hugging Face ZeroGPU using the native Gradio 5 HTTP API.
-    """
-    if requests is None:
-        raise RuntimeError("requests is not installed. Run: pip install requests")
-
-    _check_cancelled(cancel_check)
-    style = CLOUD_STYLE_MAP[style_id]
-    host = _resolve_space_host(HF_KONTEXT_SPACE, hf_token_override=hf_token_override)
-    headers = {}
-    hf_token = (hf_token_override or os.getenv("HF_TOKEN", "")).strip()
-    if hf_token:
-        headers["Authorization"] = f"Bearer {hf_token}"
-
-    # 1. Upload input image to Space
-    with open(input_path, "rb") as f:
-        up_resp = requests.post(
-            f"{host}/gradio_api/upload",
-            headers=headers,
-            files={"files": (input_path.name, f, "application/octet-stream")},
-            timeout=60,
-        )
-    if not up_resp.ok:
-        raise RuntimeError(
-            f"Cloud Space upload failed ({up_resp.status_code}): {up_resp.text[:250]}"
-        )
-    uploaded_paths = up_resp.json()
-    remote_path = uploaded_paths[0]
-    _check_cancelled(cancel_check)
-
-    # 2. Queue /infer job
-    payload = {
-        "data": [
-            {
-                "path": remote_path,
-                "orig_name": input_path.name,
-                "meta": {"_type": "gradio.FileData"},
-            },
-            style["prompt"],
-            42,
-            True,
-            2.5,
-            24,
-        ]
-    }
+    timeout: int = 180,
+):
+    """Submit a Gradio 5 /gradio_api/call/<endpoint> job and stream SSE until complete."""
     call_resp = requests.post(
-        f"{host}/gradio_api/call/infer",
+        f"{host}/gradio_api/call/{endpoint}",
         headers={**headers, "Content-Type": "application/json"},
         json=payload,
         timeout=30,
@@ -305,14 +329,13 @@ def _run_cloud_kontext_bgr(
     if not event_id:
         raise RuntimeError(f"Cloud Space did not return an event_id: {call_resp.text[:250]}")
 
-    # 3. Stream SSE result until complete, error, or cancel
     result_data = None
     last_event = None
     with requests.get(
-        f"{host}/gradio_api/call/infer/{event_id}",
+        f"{host}/gradio_api/call/{endpoint}/{event_id}",
         headers=headers,
         stream=True,
-        timeout=180,
+        timeout=timeout,
     ) as stream_resp:
         if not stream_resp.ok:
             raise RuntimeError(
@@ -341,26 +364,170 @@ def _run_cloud_kontext_bgr(
         raise RuntimeError(
             "Cloud Space finished without returning an image (ZeroGPU quota may be exhausted)."
         )
+    return result_data[0] if isinstance(result_data, list) else result_data
 
-    out_item = result_data[0] if isinstance(result_data, list) else result_data
-    if isinstance(out_item, dict):
-        img_url = out_item.get("url")
-        if not img_url and out_item.get("path"):
-            img_url = f"{host}/gradio_api/file={out_item['path']}"
-    else:
-        img_url = str(out_item)
 
-    if not img_url:
-        raise RuntimeError(f"Unexpected Cloud Space output: {out_item}")
+def _run_qwen_fast_bgr(
+    jpeg_bytes: bytes,
+    style: Dict[str, str],
+    hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> np.ndarray:
+    """Tier 1: 4-step Qwen-Image-Edit-2511 with style-specific LoRA adapter."""
+    _check_cancelled(cancel_check)
+    host = _resolve_space_host(HF_QWEN_FAST_SPACE, hf_token_override=hf_token_override)
+    headers: Dict[str, str] = {}
+    hf_token = (hf_token_override or os.getenv("HF_TOKEN", "")).strip()
+    if hf_token:
+        headers["Authorization"] = f"Bearer {hf_token}"
 
-    img_resp = requests.get(img_url, headers=headers, timeout=60)
-    if not img_resp.ok:
-        raise RuntimeError(f"Failed to download output image ({img_resp.status_code})")
+    b64_uri = "data:image/jpeg;base64," + base64.b64encode(jpeg_bytes).decode("ascii")
+    payload = {
+        "data": [
+            json.dumps([b64_uri]),
+            style["prompt"],
+            style.get("qwen_lora", "Photo-to-Anime"),
+            42,
+            True,
+            1.0,
+            4,
+        ]
+    }
+    out_item = _gradio_sse_call(host, "edit_image", payload, headers, cancel_check=cancel_check)
+    return _decode_gradio_image_output(out_item, host, headers)
 
-    arr = np.frombuffer(img_resp.content, dtype=np.uint8)
-    out_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if out_bgr is None:
-        raise RuntimeError("Downloaded cloud output could not be decoded as an image.")
+
+def _upload_to_gradio_space(host: str, file_path: Path, headers: Dict[str, str]) -> str:
+    with open(file_path, "rb") as f:
+        up_resp = requests.post(
+            f"{host}/gradio_api/upload",
+            headers=headers,
+            files={"files": (file_path.name, f, "image/jpeg")},
+            timeout=60,
+        )
+    if not up_resp.ok:
+        raise RuntimeError(
+            f"Cloud Space upload failed ({up_resp.status_code}): {up_resp.text[:250]}"
+        )
+    return up_resp.json()[0]
+
+
+def _run_qwen_official_bgr(
+    clean_path: Path,
+    style: Dict[str, str],
+    hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> np.ndarray:
+    """Tier 2: Official Qwen/Qwen-Image-Edit Space."""
+    _check_cancelled(cancel_check)
+    host = _resolve_space_host(HF_QWEN_OFFICIAL_SPACE, hf_token_override=hf_token_override)
+    headers: Dict[str, str] = {}
+    hf_token = (hf_token_override or os.getenv("HF_TOKEN", "")).strip()
+    if hf_token:
+        headers["Authorization"] = f"Bearer {hf_token}"
+
+    remote_path = _upload_to_gradio_space(host, clean_path, headers)
+    _check_cancelled(cancel_check)
+    payload = {
+        "data": [
+            {"path": remote_path, "orig_name": clean_path.name, "meta": {"_type": "gradio.FileData"}},
+            style["prompt"],
+            42,
+            True,
+            4.0,
+            28,
+            False,
+        ]
+    }
+    out_item = _gradio_sse_call(host, "infer", payload, headers, cancel_check=cancel_check)
+    return _decode_gradio_image_output(out_item, host, headers)
+
+
+def _run_flux_kontext_bgr(
+    clean_path: Path,
+    style: Dict[str, str],
+    hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> np.ndarray:
+    """Tier 3: FLUX.1-Kontext-Dev ZeroGPU Space fallback."""
+    _check_cancelled(cancel_check)
+    host = _resolve_space_host(HF_KONTEXT_SPACE, hf_token_override=hf_token_override)
+    headers: Dict[str, str] = {}
+    hf_token = (hf_token_override or os.getenv("HF_TOKEN", "")).strip()
+    if hf_token:
+        headers["Authorization"] = f"Bearer {hf_token}"
+
+    remote_path = _upload_to_gradio_space(host, clean_path, headers)
+    _check_cancelled(cancel_check)
+    payload = {
+        "data": [
+            {"path": remote_path, "orig_name": clean_path.name, "meta": {"_type": "gradio.FileData"}},
+            style["prompt"],
+            42,
+            True,
+            2.5,
+            24,
+        ]
+    }
+    out_item = _gradio_sse_call(host, "infer", payload, headers, cancel_check=cancel_check)
+    return _decode_gradio_image_output(out_item, host, headers)
+
+
+def _run_cloud_hd_bgr(
+    input_path: Path,
+    style_id: str,
+    hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> Tuple[np.ndarray, str]:
+    """
+    3-tier Cloud HD pipeline with EXIF-stripped <=1024px prep:
+      Tier 1: Qwen-Image-Edit-2511 Fast (4-step LoRA)
+      Tier 2: Official Qwen/Qwen-Image-Edit
+      Tier 3: FLUX.1-Kontext-Dev
+    Returns (out_bgr, engine_used_label).
+    """
+    if requests is None:
+        raise RuntimeError("requests is not installed. Run: pip install requests")
+
+    _check_cancelled(cancel_check)
+    style = CLOUD_STYLE_MAP[style_id]
+    jpeg_bytes, clean_path = _prepare_cloud_input_image(input_path, max_dim=1024)
+    errors: List[str] = []
+
+    try:
+        tiers = [
+            ("Qwen-2511 Fast (4-step)", lambda: _run_qwen_fast_bgr(jpeg_bytes, style, hf_token_override, cancel_check)),
+            ("Qwen-Image-Edit", lambda: _run_qwen_official_bgr(clean_path, style, hf_token_override, cancel_check)),
+            ("FLUX.1 Kontext", lambda: _run_flux_kontext_bgr(clean_path, style, hf_token_override, cancel_check)),
+        ]
+        for label, runner in tiers:
+            _check_cancelled(cancel_check)
+            try:
+                out_bgr = runner()
+                return out_bgr, label
+            except JobCancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("Cloud HD tier '%s' failed: %s", label, exc)
+                errors.append(f"{label}: {exc}")
+        raise RuntimeError(
+            "Cloud HD daily free quota reached or all cloud Spaces are busy — try Local ONNX styles. "
+            f"({errors[-1] if errors else 'unavailable'})"
+        )
+    finally:
+        clean_path.unlink(missing_ok=True)
+
+
+def _run_cloud_kontext_bgr(
+    input_path: Path,
+    style_id: str,
+    hf_token_override: Optional[str] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> np.ndarray:
+    """Backward-compatible wrapper around the 3-tier Cloud HD runner."""
+    out_bgr, _ = _run_cloud_hd_bgr(
+        input_path, style_id, hf_token_override=hf_token_override, cancel_check=cancel_check
+    )
     return out_bgr
 
 
@@ -633,6 +800,7 @@ def stylize_frame_bgr(
         style_id = _pick_local_fallback_style()
 
     orig_h, orig_w = img_bgr.shape[:2]
+    engine_used = "OpenCV" if style_id.startswith("opencv_") else "Local ONNX"
     working = denoise_bgr(img_bgr) if denoise else img_bgr
     _check_cancelled(cancel_check)
 
@@ -693,7 +861,7 @@ def cartoonize_image(
                 tmp_clean = Path(tempfile.gettempdir()) / f"denoise_{input_path.name}.png"
                 cv2.imwrite(str(tmp_clean), cleaned)
                 working_path = tmp_clean
-            result = _run_cloud_kontext_bgr(
+            result, engine_used = _run_cloud_hd_bgr(
                 working_path,
                 style_id,
                 hf_token_override=hf_token_override,
@@ -733,6 +901,7 @@ def cartoonize_image(
         "elapsed_s": elapsed,
         "input_size": f"{orig_w}×{orig_h}",
         "output_size": f"{result.shape[1]}×{result.shape[0]}",
+        "engine_used": engine_used,
     }
 
 

@@ -26,6 +26,7 @@ urlpatterns = [
     # Private HMAC-signed, expiring media/output file delivery with HTTP Range support
     path("api/file/<str:signed_token>", user_views.api_signed_file, name="api_signed_file"),
     # Conversion Studio JSON APIs
+    path("api/app/version", user_views.api_app_version, name="api_app_version"),
     path("api/styles", user_views.api_styles, name="api_styles"),
     path("api/image", user_views.api_image_convert, name="api_image_convert"),
     path("api/video", user_views.api_video_convert, name="api_video_convert"),

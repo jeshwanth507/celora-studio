@@ -203,7 +203,10 @@ class CeloraApiSecurityTests(TestCase):
                 # Re-signed URL actually serves 200
                 rel_url = items[0]["output_url"].split("/api/file/", 1)[1]
                 file_resp = self.client.get(f"/api/file/{rel_url}")
-                self.assertEqual(file_resp.status_code, 200)
+                try:
+                    self.assertEqual(file_resp.status_code, 200)
+                finally:
+                    file_resp.close()
 
     def test_delete_account_removes_user_and_disk_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,3 +243,70 @@ class CeloraApiSecurityTests(TestCase):
         with patch.object(cartoon_engine, "_call_hf_onnx_worker", side_effect=RuntimeError("Space asleep")):
             out = cartoon_engine.stylize_frame_bgr(img, style_id="AnimeGANv3_Hayao_36", use_remote=True)
         self.assertEqual(out.shape, img.shape)
+
+    def test_cloud_hd_three_tier_qwen_to_flux_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            img_path = Path(tmp) / "sample.jpg"
+            from PIL import Image as _PILImage
+
+            _PILImage.new("RGB", (64, 64), (120, 80, 200)).save(img_path, format="JPEG")
+            fake_out = np.full((64, 64, 3), 90, dtype=np.uint8)
+
+            # Tier 1 fails -> Tier 2 succeeds
+            with patch.object(cartoon_engine, "_run_qwen_fast_bgr", side_effect=RuntimeError("Tier 1 busy")),                  patch.object(cartoon_engine, "_run_qwen_official_bgr", return_value=fake_out):
+                out, eng = cartoon_engine._run_cloud_hd_bgr(img_path, "cloud_ghibli")
+            self.assertEqual(out.shape, fake_out.shape)
+            self.assertEqual(eng, "Qwen-Image-Edit")
+
+            # Tier 1 & 2 fail -> Tier 3 (FLUX Kontext) succeeds
+            with patch.object(cartoon_engine, "_run_qwen_fast_bgr", side_effect=RuntimeError("Tier 1 busy")),                  patch.object(cartoon_engine, "_run_qwen_official_bgr", side_effect=RuntimeError("Tier 2 busy")),                  patch.object(cartoon_engine, "_run_flux_kontext_bgr", return_value=fake_out):
+                out2, eng2 = cartoon_engine._run_cloud_hd_bgr(img_path, "cloud_pixar")
+            self.assertEqual(out2.shape, fake_out.shape)
+            self.assertEqual(eng2, "FLUX.1 Kontext")
+
+    def test_upload_rejects_spoofed_non_image_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        fake_png = SimpleUploadedFile("fake.png", b"not-a-real-png-binary", content_type="image/png")
+        resp = self.client.post(
+            "/api/image",
+            {"filter": "opencv_comic", "image": fake_png},
+            **self.auth_headers,
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("valid image", resp.json().get("error", "").lower())
+
+    def test_active_job_concurrency_limit_blocks_duplicate(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        ConversionJob.objects.create(
+            job_id="activejob0000001",
+            owner=self.user,
+            status="running",
+            percent=40,
+            stage="Working...",
+        )
+        fake_png = SimpleUploadedFile("ok.png", b"dummy", content_type="image/png")
+        resp = self.client.post(
+            "/api/image",
+            {"filter": "opencv_comic", "image": fake_png},
+            **self.auth_headers,
+        )
+        self.assertEqual(resp.status_code, 429)
+        self.assertIn("in progress", resp.json().get("error", "").lower())
+
+    def test_app_version_endpoint_returns_release_metadata(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "APP_LATEST_VERSION": "1.4.9",
+                "APP_APK_URL": "https://github.com/jeshwanth507/celora-studio/releases/download/v1.4.9/Celora.apk",
+                "APP_RELEASE_NOTES": "Test release notes",
+            },
+        ):
+            resp = self.client.get("/api/app/version")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertTrue(body.get("ok"))
+        self.assertEqual(body.get("latest_version"), "1.4.9")
+        self.assertTrue(body.get("download_url", "").endswith("Celora.apk"))

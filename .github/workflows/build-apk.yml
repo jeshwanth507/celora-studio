@@ -32,16 +32,20 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install dependencies & sync Capacitor
+      - name: Inject App Version, Install Dependencies & Sync Capacitor
         run: |
+          VER_CODE=$((40 + ${{ github.run_number }}))
+          VER_NAME="1.4.${{ github.run_number }}"
+          echo "VER_CODE=${VER_CODE}" >> $GITHUB_ENV
+          echo "VER_NAME=${VER_NAME}" >> $GITHUB_ENV
+          echo "RELEASE_TAG=v${VER_NAME}" >> $GITHUB_ENV
+          sed -i "s/__CELORA_APP_VERSION__/${VER_NAME}/g" www/index.html
           npm install
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 
       - name: Target API 36, Bump versionCode & Harden AndroidManifest
         run: |
-          VER_CODE=$((20 + ${{ github.run_number }}))
-          VER_NAME="1.2.${{ github.run_number }}"
           sed -i "s/versionCode [0-9]\+/versionCode ${VER_CODE}/" android/app/build.gradle
           sed -i 's/versionName "[^"]*"/versionName "'"${VER_NAME}"'"/' android/app/build.gradle
           if [ -f "android/variables.gradle" ]; then
@@ -57,7 +61,9 @@ jobs:
           if ! grep -q "WRITE_EXTERNAL_STORAGE" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application|' "$MANIFEST"
           fi
-          echo "RELEASE_TAG=v${VER_NAME}" >> $GITHUB_ENV
+          if ! grep -q "REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application|' "$MANIFEST"
+          fi
 
       - name: Decode Permanent Release Keystore
         env:
@@ -95,4 +101,5 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: Celora ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
           files: mobile/Celora.apk

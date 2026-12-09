@@ -1012,9 +1012,26 @@
           </div>
           <button type="button" class="pill-cta-red" id="saveSettingsBtn">Save Developer Settings</button>
         </div>
+        <button type="button" class="signout-btn" id="checkUpdateBtn" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);">Check for Updates</button>
         <button type="button" class="signout-btn" id="signOutBtn">Sign Out</button>
         <button type="button" class="signout-btn" id="deleteAccBtn" style="opacity:0.75;margin-top:-4px;">Delete Account</button>
-        <div id="appVersionTap" style="text-align:center;font-size:11px;color:#8c9aaa;margin-top:4px;cursor:pointer;">Celora v1.3</div>
+        <div id="appVersionTap" style="text-align:center;font-size:11px;color:#8c9aaa;margin-top:4px;cursor:pointer;">Celora v1.4</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auto-Update Bottom Sheet -->
+  <div class="sheet-bg" id="updateSheet">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title">Update Available</div>
+        <button type="button" class="sheet-x" id="closeUpdateBtn">&times;</button>
+      </div>
+      <div class="sheet-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div id="updateVerLine" style="font-size:13px;font-weight:700;color:#10b981;">New version available</div>
+        <div id="updateNotesBox" style="font-size:12px;line-height:1.55;color:#c7d2e0;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:12px;max-height:160px;overflow-y:auto;white-space:pre-wrap;"></div>
+        <button type="button" class="pill-cta-red" id="installUpdateBtn" style="background:linear-gradient(135deg,#10b981,#059669);">Download &amp; Install Update</button>
+        <button type="button" class="signout-btn" id="laterUpdateBtn" style="margin-top:-4px;opacity:0.75;">Later</button>
       </div>
     </div>
   </div>
@@ -1024,13 +1041,15 @@
       'use strict';
 
       const DEFAULT_SERVER_URL = 'https://celora-studio.onrender.com';
+      const _RAW_APP_VER = '__CELORA_APP_VERSION__';
+      const APP_VERSION = _RAW_APP_VER.startsWith('__') ? '1.4.0' : _RAW_APP_VER;
       const $ = (id) => document.getElementById(id);
 
       const ONBOARD_SLIDES = [
         {
           before: 'samples/sample_orig.jpg',
           after: 'samples/sample_painted_anime.jpg',
-          chip: 'FLUX.1 · PAINTED ANIME HD',
+          chip: 'CLOUD HD · PAINTED ANIME',
           afterTag: 'After · Painted Anime HD',
           title: 'Turn Every Photo<br>Into Living Art.',
           sub: 'Studio Painted Anime, Stylized 3D HD, Anime Cinema & Video with audio — private studio for family & friends.'
@@ -1038,7 +1057,7 @@
         {
           before: 'samples/sample_orig.jpg',
           after: 'samples/sample_comic.jpg',
-          chip: 'FLUX.1 · COMIC HD',
+          chip: 'CLOUD HD · COMIC INK',
           afterTag: 'After · Graphic Novel',
           title: 'Cinema Ink &amp;<br>3D Animation.',
           sub: 'Crisp bold ink contours, halftone shadows, and expressive Stylized 3D-style lighting in one tap.'
@@ -1615,7 +1634,8 @@
                 $('afterImg').style.filter = 'none';
                 state.lastDownloadUrl = finalPayload.download_url;
                 state.lastFilename = finalPayload.filename || 'celora_image.png';
-                state.creations.unshift({ title: state.selected.name, meta: 'Saved', img: finalPayload.output_url });
+                const engTag = finalPayload.engine_used ? ('Saved · ' + finalPayload.engine_used) : 'Saved';
+                state.creations.unshift({ title: state.selected.name, meta: engTag, img: finalPayload.output_url, media_type: 'image' });
                 renderGallery();
               } else if (state.tab === 'video') {
                 $('vidPlayer').src = finalPayload.output_url;
@@ -1644,6 +1664,20 @@
           rBtn.onclick = () => { toast.classList.remove('show'); $('goBtn').click(); };
           toast.appendChild(msgSpan);
           toast.appendChild(rBtn);
+          if (state.selected && String(state.selected.id || '').startsWith('cloud_') && /quota|busy|limit|Space/i.test(err.message || '')) {
+            const locBtn = document.createElement('button');
+            locBtn.type = 'button';
+            locBtn.className = 'retry-pill';
+            locBtn.style.marginLeft = '6px';
+            locBtn.textContent = 'Local ONNX';
+            locBtn.onclick = () => {
+              toast.classList.remove('show');
+              const localOpt = (state.styles || []).find((x) => x.id === 'face_paint_512_v2' || x.type === 'onnx');
+              if (localOpt) { state.selected = localOpt; renderFilmstrip(); }
+              $('goBtn').click();
+            };
+            toast.appendChild(locBtn);
+          }
           toast.classList.add('show');
           setTimeout(() => toast.classList.remove('show'), 6000);
         } finally {
@@ -2001,6 +2035,92 @@
 
       renderFilmstrip();
       renderGallery();
+
+      // ---- In-App Auto-Update Checker (GitHub Releases via /api/app/version) ----
+      let _pendingUpdate = null;
+      if ($('appVersionTap')) $('appVersionTap').textContent = 'Celora v' + APP_VERSION;
+
+      function _compareSemver(a, b) {
+        const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        const len = Math.max(pa.length, pb.length);
+        for (let i = 0; i < len; i++) {
+          const da = pa[i] || 0, db = pb[i] || 0;
+          if (da > db) return 1;
+          if (da < db) return -1;
+        }
+        return 0;
+      }
+
+      function openUpdateSheet(info) {
+        _pendingUpdate = info;
+        if ($('updateVerLine')) {
+          $('updateVerLine').textContent = 'v' + APP_VERSION + '  →  v' + info.latest_version;
+        }
+        if ($('updateNotesBox')) {
+          $('updateNotesBox').textContent = info.release_notes || 'Bug fixes, faster Cloud HD rendering, and security improvements.';
+        }
+        if ($('updateSheet')) $('updateSheet').classList.add('show');
+      }
+
+      async function checkForAppUpdates(manual) {
+        try {
+          const base = (state.serverUrl || DEFAULT_SERVER_URL).replace(/\/+$/, '');
+          const resp = await fetch(base + '/api/app/version', { method: 'GET' });
+          const data = await resp.json();
+          if (!resp.ok || !data || !data.latest_version) {
+            if (manual) showSaveToast('Could not check for updates right now.');
+            return;
+          }
+          if (_compareSemver(data.latest_version, APP_VERSION) > 0) {
+            const dismissed = localStorage.getItem('celora_dismissed_ver') || '';
+            if (!manual && dismissed === data.latest_version) return;
+            if ($('settingsSheet')) $('settingsSheet').classList.remove('show');
+            openUpdateSheet(data);
+          } else if (manual) {
+            showSaveToast('Celora v' + APP_VERSION + ' is up to date!');
+          }
+        } catch (_) {
+          if (manual) showSaveToast('Update check failed — check internet connection.');
+        }
+      }
+
+      if ($('checkUpdateBtn')) {
+        $('checkUpdateBtn').addEventListener('click', () => {
+          showSaveToast('Checking for updates...');
+          checkForAppUpdates(true);
+        });
+      }
+      if ($('closeUpdateBtn')) {
+        $('closeUpdateBtn').addEventListener('click', () => {
+          if ($('updateSheet')) $('updateSheet').classList.remove('show');
+        });
+      }
+      if ($('laterUpdateBtn')) {
+        $('laterUpdateBtn').addEventListener('click', () => {
+          if (_pendingUpdate && _pendingUpdate.latest_version) {
+            localStorage.setItem('celora_dismissed_ver', _pendingUpdate.latest_version);
+          }
+          if ($('updateSheet')) $('updateSheet').classList.remove('show');
+        });
+      }
+      if ($('installUpdateBtn')) {
+        $('installUpdateBtn').addEventListener('click', () => {
+          if (!_pendingUpdate || !_pendingUpdate.download_url) return;
+          const url = _pendingUpdate.download_url;
+          showSaveToast('Downloading Celora v' + _pendingUpdate.latest_version + ' APK...');
+          if ($('updateSheet')) $('updateSheet').classList.remove('show');
+          try {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+              window.Capacitor.Plugins.Browser.open({ url });
+              return;
+            }
+          } catch (_) {}
+          window.open(url, '_system') || (window.location.href = url);
+        });
+      }
+      setTimeout(() => { checkForAppUpdates(false); }, 2500);
+
     })();
   </script>
 </body>

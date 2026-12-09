@@ -1878,8 +1878,8 @@
       <span>My Creations</span><span style="color:#9eb0c4;">&rarr;</span>
     </button>
 
-    <button type="button" class="acc-menu-btn" id="drawerSettingsToggle">
-      <span>Settings</span><span style="color:#9eb0c4;">&#9881;</span>
+    <button type="button" class="acc-menu-btn" id="drawerSettingsToggle" style="display:none;">
+      <span>Advanced Settings</span><span style="color:#9eb0c4;">&#9881;</span>
     </button>
 
     <div class="acc-settings-box" id="drawerSettingsBox" style="display:none;">
@@ -2787,9 +2787,37 @@
         formData.append('filter', state.style);
         formData.append('denoise', document.getElementById('optDenoise').checked);
 
+        async function _compressWebPhoto(file, maxDim = 1280) {
+          if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/gif') return file;
+          return new Promise((resolve) => {
+            const url = URL.createObjectURL(file);
+            const im = new Image();
+            im.onload = () => {
+              URL.revokeObjectURL(url);
+              const w = im.naturalWidth, h = im.naturalHeight;
+              if (Math.max(w, h) <= maxDim && file.size <= 1800000) return resolve(file);
+              const s = Math.min(1, maxDim / Math.max(w, h));
+              const c = document.createElement('canvas');
+              c.width = Math.max(8, Math.round(w * s));
+              c.height = Math.max(8, Math.round(h * s));
+              c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+              c.toBlob((blob) => {
+                if (!blob) return resolve(file);
+                const base = (file.name || 'photo').replace(/\.[^.]+$/, '');
+                resolve(new File([blob], base + '.jpg', { type: 'image/jpeg' }));
+              }, 'image/jpeg', 0.90);
+            };
+            im.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+            im.src = url;
+          });
+        }
+
         let endpoint = '/api/image';
         if (state.mode === 'image') {
-          if (state.file) formData.append('image', state.file);
+          if (state.file) {
+            const readyPhoto = await _compressWebPhoto(state.file);
+            formData.append('image', readyPhoto);
+          }
           if (state.imageId) formData.append('image_id', state.imageId);
           formData.append('upscale', document.getElementById('optUpscale').checked);
           formData.append('autobrightness', document.getElementById('optBrightness').checked);
@@ -2806,6 +2834,7 @@
         }
 
         let failedMsg = null;
+        let engineUsedLabel = '';
         try {
           const tok = localStorage.getItem('celora_token') || '';
           if (!tok) {
@@ -2865,6 +2894,7 @@
             }
           }
           if (progBoxEl) setTimeout(() => progBoxEl.classList.remove('show'), 450);
+          if (data.engine_used) engineUsedLabel = data.engine_used;
           if (data.output_url) {
             const sv = document.getElementById('stageVideo');
             const sg = document.getElementById('stageGif');
@@ -2902,11 +2932,24 @@
             rb.onclick = () => runProcessing();
             statusText.appendChild(span);
             statusText.appendChild(rb);
+            if (String(state.style || '').startsWith('cloud_') && /quota|busy|limit|Space/i.test(failedMsg)) {
+              const fb = document.createElement('button');
+              fb.type = 'button';
+              fb.className = 'web-retry-btn';
+              fb.style.marginLeft = '6px';
+              fb.textContent = 'Try Local ONNX';
+              fb.onclick = () => { selectStyle('face_paint_512_v2'); runProcessing(); };
+              statusText.appendChild(fb);
+            }
           } else {
-            statusText.textContent = `Completed · ${state.styleLabel}`;
+            statusText.textContent = engineUsedLabel
+              ? `Completed · ${state.styleLabel} (${engineUsedLabel})`
+              : `Completed · ${state.styleLabel}`;
           }
           stageStyleBadge.textContent = `Stylized · ${state.styleLabel}`;
-          telEngine.textContent = state.engine === 'cloud' ? 'FLUX.1-KONTEXT' : 'ONNX RUNTIME';
+          telEngine.textContent = engineUsedLabel
+            ? engineUsedLabel.toUpperCase()
+            : (state.engine === 'cloud' ? 'QWEN 2511 FAST' : 'ONNX RUNTIME');
           telTime.textContent = total;
           telAudio.textContent = state.mode === 'video' && document.getElementById('optAudio').checked
             ? 'AUDIO: ORIGINAL'
@@ -2987,16 +3030,6 @@
           if (localStorage.getItem('celora_token')) {
             if (window.openAccountSideMenu) window.openAccountSideMenu();
             return;
-          }
-          const resetEl = document.getElementById('wmResetStep');
-          const authEl = document.getElementById('wmAuthStep');
-          const termsEl = document.getElementById('wmTermsStep');
-          if (resetEl && resetEl.style.display !== 'none') {
-            resetEl.style.display = 'none';
-            if (termsEl && termsEl.style.display === 'none' && authEl) {
-              authEl.style.display = 'flex';
-              setWmMode('login');
-            }
           }
           modal.classList.add('open');
         });

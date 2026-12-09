@@ -13,6 +13,7 @@ import json
 import mimetypes
 import os
 from pathlib import Path
+from PIL import Image, ImageOps
 import secrets
 import time
 import uuid
@@ -62,6 +63,69 @@ ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 ALLOWED_GIF_EXTS = {".gif", ".mp4", ".mov", ".webm"}
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_VIDEO_BYTES = 25 * 1024 * 1024
+
+
+_CLOUD_USER_HITS = {}
+_APP_VERSION_CACHE = {"ts": 0.0, "data": None}
+
+
+def _sanitize_uploaded_image(path: Path) :
+    """Verify real image magic bytes via Pillow, apply EXIF orientation, and strip EXIF/GPS metadata."""
+    try:
+        with Image.open(path) as im:
+            im.verify()
+        with Image.open(path) as im:
+            im = ImageOps.exif_transpose(im)
+            fmt = (im.format or "PNG").upper()
+            if fmt not in ("JPEG", "PNG", "WEBP", "BMP"):
+                fmt = "PNG"
+            if fmt == "JPEG" and im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            elif fmt != "JPEG" and im.mode not in ("RGB", "RGBA", "L"):
+                im = im.convert("RGBA")
+            # Re-saving without exif= kwarg strips all EXIF/GPS metadata
+            if fmt == "JPEG":
+                im.save(path, format="JPEG", quality=94)
+            else:
+                im.save(path, format=fmt)
+        return None
+    except Exception:
+        return "Uploaded file is not a valid image."
+
+
+def _check_user_job_limits(user, is_cloud: bool = False):
+    """Enforce 1 active conversion job per user and hourly Cloud HD quota protection."""
+    cutoff = timezone.now() - timedelta(minutes=10)
+    if ConversionJob.objects.filter(
+        owner=user,
+        status__in=("queued", "running"),
+        created_at__gte=cutoff,
+    ).exists():
+        return _cors(
+            JsonResponse(
+                {"ok": False, "error": "You already have a conversion in progress. Please wait or cancel it first."},
+                status=429,
+            )
+        )
+    if is_cloud:
+        limit = int(os.getenv("CLOUD_HD_HOURLY_LIMIT", "15"))
+        if limit > 0:
+            now = time.time()
+            key = f"cloud:{user.id}"
+            hits = [t for t in _CLOUD_USER_HITS.get(key, []) if now - t < 3600]
+            if len(hits) >= limit:
+                return _cors(
+                    JsonResponse(
+                        {
+                            "ok": False,
+                            "error": f"Hourly Cloud HD limit ({limit}/hr) reached. Try Local ONNX styles or check back soon.",
+                        },
+                        status=429,
+                    )
+                )
+            hits.append(now)
+            _CLOUD_USER_HITS[key] = hits
+    return None
 
 
 def _validate_upload(uploaded, allowed_exts, max_bytes, label="File"):
@@ -544,6 +608,10 @@ def api_image_convert(request):
     fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=True)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Invalid style selected."}, status=400))
+
+    limit_err = _check_user_job_limits(user, is_cloud=str(fil).startswith("cloud_"))
+    if limit_err:
+        return limit_err
     auto_brightness = _is_truthy(request.POST.get("autobrightness", "0"))
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     upscale = _is_truthy(request.POST.get("upscale", "0"))
@@ -558,6 +626,12 @@ def api_image_convert(request):
         if v_err:
             return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
         record = Image_c.objects.create(owner=user, image=uploaded)
+        saved_path = Path(settings.MEDIA_ROOT) / str(record.image)
+        img_err = _sanitize_uploaded_image(saved_path)
+        if img_err:
+            saved_path.unlink(missing_ok=True)
+            record.delete()
+            return _cors(JsonResponse({"ok": False, "error": img_err}, status=400))
     elif image_id.isdigit():
         record = get_object_or_404(Image_c, pk=int(image_id), owner=user)
     else:
@@ -652,6 +726,9 @@ def api_video_convert(request):
     fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Invalid local video style."}, status=400))
+    limit_err = _check_user_job_limits(user, is_cloud=False)
+    if limit_err:
+        return limit_err
     v_err = _validate_upload(uploaded, ALLOWED_VIDEO_EXTS, MAX_VIDEO_BYTES, "Video")
     if v_err:
         return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
@@ -759,6 +836,9 @@ def api_gif_convert(request):
     fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Invalid local GIF style."}, status=400))
+    limit_err = _check_user_job_limits(user, is_cloud=False)
+    if limit_err:
+        return limit_err
     v_err = _validate_upload(uploaded, ALLOWED_GIF_EXTS, MAX_VIDEO_BYTES, "GIF/Clip")
     if v_err:
         return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
@@ -1119,3 +1199,81 @@ def rate_limited_admin_login(request, *args, **kwargs):
             _record_login_failure(key)
         return resp
     return django_admin.site.login(request, *args, **kwargs)
+
+
+@csrf_exempt
+def api_app_version(request):
+    """Return latest Celora Android APK version and direct download URL from GitHub Releases (cached 10m)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "GET":
+        return _cors(JsonResponse({"ok": False, "error": "GET required."}, status=405))
+
+    env_ver = os.getenv("APP_LATEST_VERSION", "").strip()
+    env_url = os.getenv("APP_APK_URL", "").strip()
+    env_notes = os.getenv("APP_RELEASE_NOTES", "").strip()
+    min_ver = os.getenv("APP_MIN_VERSION", "1.0.0").strip()
+
+    if env_ver and env_url:
+        return _cors(
+            JsonResponse(
+                {
+                    "ok": True,
+                    "latest_version": env_ver.lstrip("vV"),
+                    "download_url": env_url,
+                    "release_notes": env_notes or "New Celora update available with bug fixes and faster AI rendering.",
+                    "min_version": min_ver,
+                    "force_update": False,
+                }
+            )
+        )
+
+    now = time.time()
+    cached = _APP_VERSION_CACHE.get("data")
+    if cached and (now - _APP_VERSION_CACHE.get("ts", 0.0) < 600):
+        return _cors(JsonResponse(cached))
+
+    repo_slug = os.getenv("GITHUB_REPO", "jeshwanth507/celora-studio").strip()
+    fallback_payload = {
+        "ok": True,
+        "latest_version": "1.4.0",
+        "download_url": f"https://github.com/{repo_slug}/releases/latest/download/Celora.apk",
+        "release_notes": "Celora v1.4 — Qwen 2511 Fast Cloud HD, security hardening, and in-app updater.",
+        "min_version": min_ver,
+        "force_update": False,
+    }
+
+    try:
+        import requests as _req
+
+        gh_headers = {"Accept": "application/vnd.github+json", "User-Agent": "Celora-Studio-Server"}
+        gh_tok = os.getenv("GITHUB_TOKEN", "").strip()
+        if gh_tok:
+            gh_headers["Authorization"] = f"Bearer {gh_tok}"
+        resp = _req.get(f"https://api.github.com/repos/{repo_slug}/releases/latest", headers=gh_headers, timeout=8)
+        if resp.ok:
+            rel = resp.json()
+            tag = str(rel.get("tag_name") or "1.4.0").lstrip("vV")
+            apk_url = fallback_payload["download_url"]
+            for asset in rel.get("assets") or []:
+                name = str(asset.get("name") or "").lower()
+                if name.endswith(".apk") and asset.get("browser_download_url"):
+                    apk_url = asset["browser_download_url"]
+                    break
+            notes = (rel.get("body") or "").strip()[:600] or fallback_payload["release_notes"]
+            payload = {
+                "ok": True,
+                "latest_version": tag,
+                "download_url": apk_url,
+                "release_notes": notes,
+                "published_at": rel.get("published_at") or "",
+                "min_version": min_ver,
+                "force_update": False,
+            }
+            _APP_VERSION_CACHE["ts"] = now
+            _APP_VERSION_CACHE["data"] = payload
+            return _cors(JsonResponse(payload))
+    except Exception:
+        pass
+
+    return _cors(JsonResponse(fallback_payload))
