@@ -1043,6 +1043,8 @@
     }
     .lr-canvas {
       max-width: 100%; max-height: 100%;
+      width: auto; height: auto;
+      object-fit: contain;
       border-radius: 12px;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
       touch-action: none;
@@ -3511,17 +3513,25 @@
         }
 
         function loadImageIntoEditor(imgEl) {
+          if (!imgEl || (!imgEl.naturalWidth && !imgEl.width)) {
+            showSaveToast('Could not read selected image');
+            return;
+          }
           engine.adj = LR.createDefaultAdjustments();
           activePreset = 'original';
-          engine.setImage(imgEl);
-          undoStack = [LR.cloneAdjustments(engine.adj)];
-          redoStack = [];
+          activeMaskIdx = -1;
+          wbPickerMode = false;
           $('lrEmpty').style.display = 'none';
           $('lrCanvas').style.display = 'block';
           $('lrPanel').style.display = 'flex';
+          $('lrComparePill').textContent = 'HOLD PHOTO TO COMPARE';
           $('lrComparePill').classList.add('show');
+          engine.setImage(imgEl);
+          undoStack = [LR.cloneAdjustments(engine.adj)];
+          redoStack = [];
           renderControls();
           renderAndSync();
+          requestAnimationFrame(() => renderAndSync());
         }
 
         function requireSignInAndPick() {
@@ -3544,6 +3554,18 @@
           img.onload = () => {
             loadImageIntoEditor(img);
             URL.revokeObjectURL(url);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img2 = new Image();
+              img2.onload = () => loadImageIntoEditor(img2);
+              img2.onerror = () => showSaveToast('Unsupported image format — try JPG or PNG');
+              img2.src = reader.result;
+            };
+            reader.onerror = () => showSaveToast('Could not open selected image');
+            reader.readAsDataURL(file);
           };
           img.src = url;
           e.target.value = '';
@@ -3791,6 +3813,7 @@
           const btn = e.target.closest('.lr-cat-pill');
           if (!btn) return;
           activeCat = btn.dataset.cat;
+          wbPickerMode = false;
           document.querySelectorAll('.lr-cat-pill').forEach((p) => p.classList.toggle('active', p === btn));
           syncMaskOverlay();
           $('lrComparePill').textContent = (activeCat === 'masks' && currentMask()) ? 'DRAG ON PHOTO TO EDIT MASK' : 'HOLD PHOTO TO COMPARE';

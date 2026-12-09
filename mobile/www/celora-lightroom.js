@@ -502,6 +502,7 @@
   }
 
   const VERT_SRC = `#version 300 es
+  precision highp float;
   in vec2 a_pos;
   out vec2 v_uv;
   void main() {
@@ -512,6 +513,7 @@
 
   const FRAG_SRC = `#version 300 es
   precision highp float;
+  precision highp int;
 
   in vec2 v_uv;
   out vec4 outColor;
@@ -575,9 +577,11 @@
   uniform int u_overlayMaskIdx; // -1 = none, 0..3 = ruby mask preview
 
   const vec3 LUMA_W = vec3(0.2126, 0.7152, 0.0722);
+  const float HSL_CENTERS[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 235.0, 275.0, 320.0);
+  const float HSL_WIDTHS[8]  = float[8](38.0, 34.0, 42.0, 56.0, 52.0, 48.0, 44.0, 44.0);
 
-  vec3 srgbToLin(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
-  vec3 linToSrgb(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
+  vec3 srgbToLin(vec3 c) { return pow(max(c, vec3(1e-5)), vec3(2.2)); }
+  vec3 linToSrgb(vec3 c) { return pow(max(c, vec3(1e-5)), vec3(1.0 / 2.2)); }
 
   vec3 rgbToHsl(vec3 c) {
     float maxC = max(c.r, max(c.g, c.b));
@@ -660,25 +664,29 @@
     vec4 src = texture(u_tex, uv);
     vec3 c = srgbToLin(src.rgb);
 
-    // Local mask weights (in display space v_uv)
+    // Local mask weights (in display space v_uv) — unrolled for strict mobile GLSL ES 3.00 drivers
     vec4 mCov = (u_maskCount > 0) ? texture(u_maskTex, v_uv) : vec4(0.0);
-    float mW[4] = float[4](mCov.r, mCov.g, mCov.b, mCov.a);
-
     float locExp = 0.0, locCon = 0.0, locHi = 0.0, locSh = 0.0;
     float locTemp = 0.0, locSat = 0.0, locClar = 0.0, locDehaze = 0.0;
-    for (int i = 0; i < 4; i++) {
-      if (i >= u_maskCount) break;
-      float w = mW[i];
-      if (w > 0.002) {
-        locExp    += w * u_maskA[i].x;
-        locCon    += w * u_maskA[i].y;
-        locHi     += w * u_maskA[i].z;
-        locSh     += w * u_maskA[i].w;
-        locTemp   += w * u_maskB[i].x;
-        locSat    += w * u_maskB[i].y;
-        locClar   += w * u_maskB[i].z;
-        locDehaze += w * u_maskB[i].w;
-      }
+    if (u_maskCount > 0 && mCov.r > 0.002) {
+      float w = mCov.r;
+      locExp += w * u_maskA[0].x; locCon += w * u_maskA[0].y; locHi += w * u_maskA[0].z; locSh += w * u_maskA[0].w;
+      locTemp += w * u_maskB[0].x; locSat += w * u_maskB[0].y; locClar += w * u_maskB[0].z; locDehaze += w * u_maskB[0].w;
+    }
+    if (u_maskCount > 1 && mCov.g > 0.002) {
+      float w = mCov.g;
+      locExp += w * u_maskA[1].x; locCon += w * u_maskA[1].y; locHi += w * u_maskA[1].z; locSh += w * u_maskA[1].w;
+      locTemp += w * u_maskB[1].x; locSat += w * u_maskB[1].y; locClar += w * u_maskB[1].z; locDehaze += w * u_maskB[1].w;
+    }
+    if (u_maskCount > 2 && mCov.b > 0.002) {
+      float w = mCov.b;
+      locExp += w * u_maskA[2].x; locCon += w * u_maskA[2].y; locHi += w * u_maskA[2].z; locSh += w * u_maskA[2].w;
+      locTemp += w * u_maskB[2].x; locSat += w * u_maskB[2].y; locClar += w * u_maskB[2].z; locDehaze += w * u_maskB[2].w;
+    }
+    if (u_maskCount > 3 && mCov.a > 0.002) {
+      float w = mCov.a;
+      locExp += w * u_maskA[3].x; locCon += w * u_maskA[3].y; locHi += w * u_maskA[3].z; locSh += w * u_maskA[3].w;
+      locTemp += w * u_maskB[3].x; locSat += w * u_maskB[3].y; locClar += w * u_maskB[3].z; locDehaze += w * u_maskB[3].w;
     }
 
     // 1. White Balance (Global + Local)
@@ -704,7 +712,7 @@
 
       if (abs(u_calShadowTint) > 0.5) {
         float st = u_calShadowTint * 0.0018;
-        float shW = pow(clamp(1.0 - dot(c, LUMA_W) * 2.2, 0.0, 1.0), 1.8);
+        float shW = pow(clamp(1.0 - dot(c, LUMA_W) * 2.2, 1e-5, 1.0), 1.8);
         c.g = max(0.0, c.g - st * shW);
         c.r = max(0.0, c.r + st * 0.5 * shW);
         c.b = max(0.0, c.b + st * 0.5 * shW);
@@ -728,10 +736,10 @@
 
     // 4. Highlights, Shadows, Whites, Blacks (Global + Local)
     float lum = dot(c, LUMA_W);
-    float shMask = pow(1.0 - lum, 2.2);
-    float hiMask = pow(lum, 2.2);
-    float bkMask = pow(clamp(1.0 - lum * 2.2, 0.0, 1.0), 2.0);
-    float whMask = pow(clamp((lum - 0.55) * 2.22, 0.0, 1.0), 2.0);
+    float shMask = pow(max(1e-5, 1.0 - lum), 2.2);
+    float hiMask = pow(max(1e-5, lum), 2.2);
+    float bkMask = pow(clamp(1.0 - lum * 2.2, 1e-5, 1.0), 2.0);
+    float whMask = pow(clamp((lum - 0.55) * 2.22, 1e-5, 1.0), 2.0);
 
     float toneDelta =
       ((u_shadows + locSh) * 0.0055) * shMask +
@@ -780,11 +788,9 @@
     // 8. 8-Band HSL Color Mixer
     vec3 hsl = rgbToHsl(c);
     if (hsl.y > 0.015) {
-      float centers[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 235.0, 275.0, 320.0);
-      float widths[8]  = float[8](38.0, 34.0, 42.0, 56.0, 52.0, 48.0, 44.0, 44.0);
       float dH = 0.0, dS = 0.0, dL = 0.0;
       for (int i = 0; i < 8; i++) {
-        float w = bandWeight(hsl.x, centers[i], widths[i]);
+        float w = bandWeight(hsl.x, HSL_CENTERS[i], HSL_WIDTHS[i]);
         dH += w * u_hslHue[i];
         dS += w * u_hslSat[i];
         dL += w * u_hslLum[i];
@@ -817,8 +823,8 @@
 
     // 11. 3-Way Color Grading
     float gLum = dot(c, LUMA_W);
-    float wSh = pow(clamp(1.0 - gLum * 1.6, 0.0, 1.0), 1.6);
-    float wHi = pow(clamp((gLum - 0.35) * 1.54, 0.0, 1.0), 1.6);
+    float wSh = pow(clamp(1.0 - gLum * 1.6, 1e-5, 1.0), 1.6);
+    float wHi = pow(clamp((gLum - 0.35) * 1.54, 1e-5, 1.0), 1.6);
     float wMid = clamp(1.0 - wSh - wHi, 0.0, 1.0);
     if (u_gradeSh.y > 0.005 || abs(u_gradeSh.z) > 0.005) {
       c += gradeTint(u_gradeSh.x) * (u_gradeSh.y * 0.32 * wSh) + (u_gradeSh.z * 0.16 * wSh);
@@ -851,7 +857,11 @@
 
     // 14. Optional Ruby Mask Overlay (for preview while editing a mask)
     if (u_overlayMaskIdx >= 0 && u_overlayMaskIdx < 4) {
-      float ov = mW[u_overlayMaskIdx];
+      float ov = 0.0;
+      if (u_overlayMaskIdx == 0) ov = mCov.r;
+      else if (u_overlayMaskIdx == 1) ov = mCov.g;
+      else if (u_overlayMaskIdx == 2) ov = mCov.b;
+      else if (u_overlayMaskIdx == 3) ov = mCov.a;
       c = mix(c, vec3(1.0, 0.28, 0.22), ov * 0.46);
     }
 
@@ -870,11 +880,36 @@
     return sh;
   }
 
+  function probeWebGL2Support() {
+    try {
+      const probe = document.createElement('canvas');
+      probe.width = 1;
+      probe.height = 1;
+      const gl = probe.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false });
+      if (!gl) return false;
+      const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      const ok = !!gl.getProgramParameter(prog, gl.LINK_STATUS);
+      gl.deleteProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return ok;
+    } catch (err) {
+      console.warn('CeloraLightroom WebGL2 probe failed, using 2D fallback:', err);
+      return false;
+    }
+  }
+
   class LightroomEngine {
     constructor(canvas) {
       this.canvas = canvas;
-      this.gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: true });
-      this.useWebGL = !!this.gl;
+      this.gl = null;
+      this.ctx2d = null;
+      this.useWebGL = false;
       this.image = null;
       this.sourceCanvas = null;
       this.adj = createDefaultAdjustments();
@@ -882,12 +917,32 @@
       this.overlayMaskIdx = -1;
       this._maskDirty = true;
 
-      if (this.useWebGL) {
-        try {
-          this._initGL();
-        } catch (err) {
-          console.warn('CeloraLightroom WebGL2 fallback to 2D:', err);
-          this.useWebGL = false;
+      // Probe WebGL2 + shader compile on an offscreen canvas first so we NEVER lock
+      // the visible <canvas> to a broken WebGL context (which makes getContext('2d') return null).
+      if (probeWebGL2Support()) {
+        this.gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: true });
+        if (this.gl) {
+          try {
+            this._initGL();
+            this.useWebGL = true;
+            canvas.addEventListener('webglcontextlost', (e) => {
+              e.preventDefault();
+            }, false);
+            canvas.addEventListener('webglcontextrestored', () => {
+              try {
+                this._initGL();
+                this._maskDirty = true;
+                this._lastGeomKey = '';
+                if (this.image) {
+                  this._uploadPreparedTexture(1440);
+                  this.render();
+                }
+              } catch (_) {}
+            }, false);
+          } catch (err) {
+            console.warn('CeloraLightroom WebGL2 init error:', err);
+            this.useWebGL = false;
+          }
         }
       }
       if (!this.useWebGL) {
@@ -1030,8 +1085,11 @@
 
     _renderGL(a) {
       const gl = this.gl;
+      if (!gl || gl.isContextLost()) return;
       gl.useProgram(this.prog);
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
 
       const curveRGBA = buildCombinedCurveRGBA(a.curve);
       gl.activeTexture(gl.TEXTURE1);
