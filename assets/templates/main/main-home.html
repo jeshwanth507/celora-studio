@@ -3793,6 +3793,246 @@
       }
     }
 
+    /* === Apple-Style Liquid Glass Surface System (React Bits GlassSurface Inspired) === */
+    :root {
+      --lg-blur: blur(18px) saturate(185%) brightness(1.1);
+      --lg-border: rgba(255, 255, 255, 0.24);
+      --lg-border-hover: rgba(255, 255, 255, 0.42);
+      --lg-rim-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.44),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+        inset 1px 0 0 rgba(255, 255, 255, 0.16),
+        inset -1px 0 0 rgba(255, 255, 255, 0.12),
+        0 10px 28px rgba(0, 0, 0, 0.34);
+      --lg-rim-shadow-hover:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.62),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.2),
+        inset 0 0 20px rgba(255, 255, 255, 0.12),
+        0 14px 36px rgba(0, 0, 0, 0.44);
+    }
+
+    /* Clear Liquid Glass Buttons (Nav, Secondary, Studio Controls, Drawer, Pricing Free) */
+    .btn-light,
+    .btn-ghost,
+    .nav-user-pill,
+    .nav-burger,
+    .tab-pill,
+    .celora-plan-cta,
+    .acc-menu-btn,
+    .acc-logout-btn,
+    .acc-save-btn,
+    .tool-btn,
+    .restyle-pill,
+    .export-pill,
+    .download-btn,
+    .pro-reel-btn,
+    .finish-reset-btn,
+    .web-cancel-btn,
+    .web-retry-btn,
+    .celora-bill-btn {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.09) 100%) !important;
+      color: #f8fafc !important;
+      border: 1px solid var(--lg-border) !important;
+      backdrop-filter: var(--lg-blur) !important;
+      -webkit-backdrop-filter: var(--lg-blur) !important;
+      box-shadow: var(--lg-rim-shadow) !important;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease, background 220ms ease !important;
+    }
+
+    /* True SVG optical displacement refraction on supporting Chromium browsers */
+    html.celora-svg-glass .btn-light,
+    html.celora-svg-glass .btn-ghost,
+    html.celora-svg-glass .nav-user-pill,
+    html.celora-svg-glass .nav-burger,
+    html.celora-svg-glass .tab-pill,
+    html.celora-svg-glass .celora-plan-cta,
+    html.celora-svg-glass .acc-menu-btn,
+    html.celora-svg-glass .acc-logout-btn,
+    html.celora-svg-glass .tool-btn,
+    html.celora-svg-glass .restyle-pill,
+    html.celora-svg-glass .export-pill,
+    html.celora-svg-glass .download-btn,
+    html.celora-svg-glass .pro-reel-btn,
+    html.celora-svg-glass .btn-vermilion,
+    html.celora-svg-glass .acc-pro-card-btn {
+      backdrop-filter: url(#celora-liquid-glass) blur(10px) saturate(190%) brightness(1.08) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.1) !important;
+    }
+
+    /* Interactive pointer-tracking liquid caustic glare across every glass button */
+    .btn-light::after,
+    .btn-ghost::after,
+    .nav-user-pill::after,
+    .nav-burger::after,
+    .tab-pill::after,
+    .celora-plan-cta::after,
+    .acc-menu-btn::after,
+    .acc-logout-btn::after,
+    .acc-pro-card-btn::after,
+    .tool-btn::after,
+    .restyle-pill::after,
+    .export-pill::after,
+    .download-btn::after,
+    .pro-reel-btn::after,
+    .btn-vermilion::after,
+    .pro-waitlist-btn::after,
+    .pro-app-cta::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(
+        130px circle at var(--gx, 50%) var(--gy, 0%),
+        rgba(255, 255, 255, 0.34) 0%,
+        rgba(255, 255, 255, 0.1) 38%,
+        transparent 72%
+      );
+      opacity: 0;
+      transition: opacity 240ms ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .btn-light:hover::after,
+    .btn-ghost:hover::after,
+    .nav-user-pill:hover::after,
+    .nav-burger:hover::after,
+    .tab-pill:hover::after,
+    .celora-plan-cta:hover::after,
+    .acc-menu-btn:hover::after,
+    .acc-logout-btn:hover::after,
+    .acc-pro-card-btn:hover::after,
+    .tool-btn:hover::after,
+    .restyle-pill:hover::after,
+    .export-pill:hover::after,
+    .download-btn:hover::after,
+    .pro-reel-btn:hover::after,
+    .btn-vermilion:hover::after,
+    .pro-waitlist-btn:hover::after,
+    .pro-app-cta:hover::after {
+      opacity: 1;
+    }
+
+    .btn-light:hover,
+    .btn-ghost:hover,
+    .nav-user-pill:hover,
+    .nav-burger:hover,
+    .tab-pill:hover,
+    .celora-plan-cta:hover,
+    .acc-menu-btn:hover,
+    .acc-logout-btn:hover,
+    .acc-save-btn:hover,
+    .tool-btn:hover,
+    .restyle-pill:hover,
+    .export-pill:hover,
+    .download-btn:hover,
+    .pro-reel-btn:hover,
+    .finish-reset-btn:hover,
+    .celora-bill-btn:hover {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.14) 100%) !important;
+      border-color: var(--lg-border-hover) !important;
+      box-shadow: var(--lg-rim-shadow-hover) !important;
+      transform: translateY(-1.5px);
+    }
+
+    .btn-light:active,
+    .btn-ghost:active,
+    .nav-user-pill:active,
+    .nav-burger:active,
+    .tab-pill:active,
+    .celora-plan-cta:active,
+    .btn-vermilion:active,
+    .acc-pro-card-btn:active {
+      transform: scale(0.98) !important;
+    }
+
+    /* Tinted Vermilion Liquid Glass (Primary Hero, Transform, Pro CTA, Download APK, Active Pills) */
+    .btn-vermilion,
+    .celora-plan-card.is-pro .celora-plan-cta,
+    .acc-pro-card-btn,
+    .export-pill.primary,
+    .pro-waitlist-btn,
+    .celora-bill-btn.is-active,
+    .pro-plan-btn.active,
+    .tab-pill.active,
+    .tool-btn.active,
+    .restyle-pill.active,
+    .pro-reel-btn.active {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.78) 0%, rgba(232, 46, 28, 0.62) 60%, rgba(255, 86, 54, 0.72) 100%) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 190, 175, 0.48) !important;
+      backdrop-filter: var(--lg-blur) !important;
+      -webkit-backdrop-filter: var(--lg-blur) !important;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 232, 224, 0.62),
+        inset 0 -1px 0 rgba(160, 20, 10, 0.35),
+        inset 0 0 18px rgba(255, 140, 110, 0.24),
+        0 12px 32px rgba(255, 77, 46, 0.36) !important;
+    }
+
+    .btn-vermilion:hover,
+    .celora-plan-card.is-pro .celora-plan-cta:hover,
+    .acc-pro-card-btn:hover,
+    .export-pill.primary:hover,
+    .pro-waitlist-btn:hover {
+      background: linear-gradient(145deg, rgba(255, 108, 74, 0.88) 0%, rgba(242, 54, 34, 0.72) 60%, rgba(255, 98, 66, 0.82) 100%) !important;
+      border-color: rgba(255, 215, 205, 0.72) !important;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 242, 236, 0.78),
+        inset 0 -1px 0 rgba(160, 20, 10, 0.4),
+        inset 0 0 24px rgba(255, 160, 130, 0.32),
+        0 16px 40px rgba(255, 77, 46, 0.5) !important;
+      transform: translateY(-2px);
+    }
+
+    /* Emerald Tinted Liquid Glass for Free Mobile App CTA */
+    .pro-app-cta {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.72) 0%, rgba(5, 150, 105, 0.58) 100%) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(167, 243, 208, 0.5) !important;
+      backdrop-filter: var(--lg-blur) !important;
+      -webkit-backdrop-filter: var(--lg-blur) !important;
+      box-shadow:
+        inset 0 1.5px 0 rgba(209, 250, 229, 0.6),
+        inset 0 -1px 0 rgba(4, 90, 60, 0.35),
+        0 10px 28px rgba(16, 185, 129, 0.3) !important;
+    }
+
+    /* Floating Glass Capsule on Top Nav Bar & Mode Track */
+    header .nav-links,
+    .tab-track,
+    .celora-billing-switch {
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.34),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+        0 14px 36px rgba(0, 0, 0, 0.42) !important;
+    }
+
+    /* Preserve crisp high contrast on light-surface Auth Modal buttons with Obsidian Liquid Glass */
+    .wm-submit-btn {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(155deg, rgba(24, 28, 38, 0.94) 0%, rgba(10, 12, 18, 0.98) 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.18) !important;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
+        0 10px 24px rgba(10, 12, 18, 0.28) !important;
+    }
+    .wm-social-btn {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(244, 246, 250, 0.92)) !important;
+      border: 1px solid rgba(15, 23, 42, 0.14) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+    }
+
     /* Accessibility: Respect Reduced Motion */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -3813,6 +4053,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
+  <!-- Apple-Style Liquid Glass SVG Optical Displacement Filter -->
+  <svg aria-hidden="true" focusable="false" style="position:fixed;width:0;height:0;pointer-events:none;overflow:hidden;">
+    <defs>
+      <filter id="celora-liquid-glass" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
+        <feImage width="100%" height="100%" preserveAspectRatio="none" result="dispMap"
+          href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 76'%3E%3Cdefs%3E%3ClinearGradient id='rg' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23ff8080'/%3E%3Cstop offset='14%25' stop-color='%23808080'/%3E%3Cstop offset='86%25' stop-color='%23808080'/%3E%3Cstop offset='100%25' stop-color='%23008080'/%3E%3C/linearGradient%3E%3ClinearGradient id='gg' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2380ff80'/%3E%3Cstop offset='22%25' stop-color='%23808080'/%3E%3Cstop offset='78%25' stop-color='%23808080'/%3E%3Cstop offset='100%25' stop-color='%23800080'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='320' height='76' rx='38' fill='%23808080'/%3E%3Crect width='320' height='76' rx='38' fill='url(%23rg)' opacity='0.85'/%3E%3Crect width='320' height='76' rx='38' fill='url(%23gg)' style='mix-blend-mode:overlay' opacity='0.85'/%3E%3C/svg%3E" />
+        <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="14" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
   <div class="celora-scroll-progress" id="celoraScrollProgress" aria-hidden="true"></div>
   <div id="celoraAuraBg" aria-hidden="true"></div>
   <div id="celoraFilmGrain" aria-hidden="true"></div>
@@ -6540,5 +6790,28 @@
     })();
   </script>
 
+  <script>
+    (function () {
+      'use strict';
+      // Enable true SVG optical displacement on Chromium desktop (Safari/Firefox/mobile use native frosted liquid glass fallback)
+      const ua = navigator.userAgent || '';
+      const isChromium = /Chrome|Chromium|Edg\//.test(ua) && !/Mobile|Android|iPhone|iPad/.test(ua);
+      if (isChromium && window.CSS && CSS.supports && CSS.supports('backdrop-filter', 'url(#celora-liquid-glass)')) {
+        document.documentElement.classList.add('celora-svg-glass');
+      }
+
+      // Live pointer-tracking liquid caustic highlight on all glass buttons
+      const GLASS_SEL = 'button, a.btn, a.celora-plan-cta, a.pro-app-cta, a.download-btn';
+      document.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'touch') return;
+        const el = e.target && e.target.closest ? e.target.closest(GLASS_SEL) : null;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        el.style.setProperty('--gx', (e.clientX - r.left).toFixed(1) + 'px');
+        el.style.setProperty('--gy', (e.clientY - r.top).toFixed(1) + 'px');
+      }, { passive: true });
+    })();
+  </script>
 </body>
 </html>

@@ -778,6 +778,52 @@
         -webkit-overflow-scrolling: touch;
       }
 
+      /* Apple-Style Liquid Glass Buttons inside Pro Studio */
+      .cps-btn,
+      .cps-tab-btn,
+      .cps-preset-chip {
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(155deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.04) 55%, rgba(255,255,255,0.08) 100%) !important;
+        border: 1px solid rgba(255,255,255,0.2) !important;
+        backdrop-filter: blur(16px) saturate(180%) brightness(1.08) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.08) !important;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.38), inset 0 -1px 0 rgba(255,255,255,0.1), 0 8px 20px rgba(0,0,0,0.3) !important;
+        transition: transform 180ms cubic-bezier(0.22,1,0.36,1), border-color 180ms ease, box-shadow 180ms ease, background 180ms ease !important;
+      }
+      .cps-btn:hover:not(:disabled),
+      .cps-tab-btn:hover,
+      .cps-preset-chip:hover {
+        background: linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 55%, rgba(255,255,255,0.14) 100%) !important;
+        border-color: rgba(255,255,255,0.38) !important;
+        box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.56), 0 10px 26px rgba(0,0,0,0.4) !important;
+        transform: translateY(-1px);
+      }
+      .cps-btn.active,
+      .cps-tab-btn.active,
+      .cps-preset-chip.active,
+      .cps-btn-primary,
+      .cps-gate-btn {
+        background: linear-gradient(145deg, rgba(255,96,62,0.8) 0%, rgba(224,35,28,0.66) 100%) !important;
+        border: 1px solid rgba(255,195,180,0.52) !important;
+        color: #ffffff !important;
+        backdrop-filter: blur(16px) saturate(185%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(185%) !important;
+        box-shadow: inset 0 1.5px 0 rgba(255,232,224,0.62), inset 0 -1px 0 rgba(160,20,10,0.35), 0 10px 26px rgba(224,35,28,0.38) !important;
+      }
+      .cps-btn-upgrade {
+        background: linear-gradient(145deg, rgba(244,63,94,0.26) 0%, rgba(224,35,28,0.14) 100%) !important;
+        border: 1px solid rgba(253,164,175,0.48) !important;
+        backdrop-filter: blur(16px) saturate(180%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+        box-shadow: inset 0 1px 0 rgba(255,220,226,0.45), 0 8px 22px rgba(244,63,94,0.22) !important;
+      }
+      .cps-pro-cta {
+        background: linear-gradient(155deg, rgba(24,28,38,0.94) 0%, rgba(10,12,18,0.98) 100%) !important;
+        border: 1px solid rgba(255,255,255,0.18) !important;
+        box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.32), 0 10px 24px rgba(10,12,18,0.28) !important;
+      }
+
       @media (max-width: 1020px) {
         .cps-workspace { grid-template-columns: 280px minmax(0, 1fr); }
         .cps-right { display: none; }
