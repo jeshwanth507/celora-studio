@@ -4495,7 +4495,7 @@
   <aside class="acc-drawer" id="accDrawer" aria-label="Account Menu">
     <div class="acc-head">
       <div class="acc-user">
-        <div class="acc-avatar" id="accAvatar">C</div>
+        <div class="acc-avatar" id="accAvatar" style="overflow:visible;">C</div>
         <div style="min-width:0;">
           <div class="acc-name" id="accName">Creator</div>
           <div class="acc-email" id="accEmail"></div>
@@ -4599,7 +4599,9 @@
     </section>
 
     <!-- Interactive All-in-One Studio Workspace -->
-    <section class="reveal workspace" id="workspace">
+    <section id="celoraCapabilitiesStrip" aria-label="Celora Studio capabilities"></section>
+
+<section class="reveal workspace" id="workspace">
       <div class="container-wide">
         <div class="workspace-head">
           <div>
@@ -4955,7 +4957,7 @@
           <div class="pvs-col">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <span class="pro-live-pill"><span class="pro-live-dot"></span> CELORA PRO VIDEO STUDIO</span>
-              <span style="font-size:11.5px;color:#9eb0c4;">HD · Synced Audio · Zero Watermark</span>
+              <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:11.5px;color:#9eb0c4;">HD · Synced Audio · Zero Watermark</span><button type="button" id="webPromptNotesBtn" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:11.5px;font-weight:600;cursor:pointer;">Saved Prompts</button></div>
             </div>
 
             <div class="pvs-mode-bar" id="pvsModeBar" role="tablist">
@@ -5340,7 +5342,7 @@
         <div class="dl-card">
           <div class="dl-copy-col">
             <div class="dl-live-pill"><span class="dl-live-dot"></span>MOBILE &amp; TABLET STUDIO · FREE</div>
-            <h2 class="dl-title">Take Celora <em>Everywhere.</em></h2>
+            <h2 class="dl-title celora-grad-heading">Take Celora <em>Everywhere.</em></h2>
             <p class="dl-sub">Install the native darkroom Android app on phones and tablets, or add Celora full-screen to your iPhone &amp; iPad home screen. Your account and cloud gallery sync automatically across devices.</p>
             <div class="dl-chips">
               <span class="dl-chip">10-Panel GPU Edit</span>
@@ -7198,10 +7200,12 @@
           inst.openProModal();
           return;
         }
-        const pricingSec = document.getElementById('pricing');
-        if (pricingSec) {
-          pricingSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (window.CeloraUI && typeof window.CeloraUI.openProExpandableScreen === 'function') {
+          window.CeloraUI.openProExpandableScreen({ serverUrl: '', user: window.__celoraUser || {} });
+          return;
         }
+        const pricingSec = document.getElementById('pricing');
+        if (pricingSec) pricingSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
 
       const pricingChooseProBtn = document.getElementById('pricingChooseProBtn');
@@ -7523,6 +7527,129 @@
       // Sync gate whenever auth state updates
       setTimeout(syncVideoGate, 400);
       window.addEventListener('storage', syncVideoGate);
+    })();
+  </script>
+
+  <script src="/static/js/celora-ui-kit.js"></script>
+  <script>
+    (function () {
+      if (!window.CeloraUI) return;
+      // 1. Capabilities LogoCarousel
+      var capStrip = document.getElementById('celoraCapabilitiesStrip');
+      if (capStrip) CeloraUI.mountCapabilitiesCarousel(capStrip);
+
+      // 2. FloatingPanel: Quick Create + Last Export in Workspace Tab Bar
+      var tabBar = document.querySelector('#workspace .tabs, #workspace .tab-pills, #workspace .mode-tabs');
+      if (tabBar && !document.getElementById('webQuickPanelBtn')) {
+        var qBtn = document.createElement('button');
+        qBtn.type = 'button';
+        qBtn.id = 'webQuickPanelBtn';
+        qBtn.className = 'tab-pill';
+        qBtn.textContent = '+ Quick';
+        qBtn.style.marginLeft = 'auto';
+        tabBar.appendChild(qBtn);
+
+        qBtn.addEventListener('click', function () {
+          CeloraUI.openFloatingPanel(qBtn, {
+            title: 'Quick Create',
+            mode: 'actions',
+            actions: [
+              { label: 'Stylize Photo', icon: '✦', onClick: function () { var b = document.querySelector('[data-tab="photo"], [data-mode="image"]'); if (b) b.click(); } },
+              { label: 'Pro Darkroom Editor', icon: '◐', onClick: function () { var b = document.querySelector('[data-tab="pro"], [data-mode="pro"]'); if (b) b.click(); } },
+              { label: 'Pro AI Video Studio', icon: '▶', onClick: function () { var b = document.querySelector('[data-tab="video"], [data-mode="video"]'); if (b) b.click(); } },
+              { label: 'Animated GIF Loop', icon: '↻', onClick: function () { var b = document.querySelector('[data-tab="gif"], [data-mode="gif"]'); if (b) b.click(); } },
+            ]
+          });
+        });
+
+        var pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.id = 'webLastExportBtn';
+        pBtn.className = 'tab-pill';
+        pBtn.textContent = 'Last Export';
+        tabBar.appendChild(pBtn);
+        pBtn.addEventListener('click', function () {
+          var resImg = document.querySelector('#afterImg, #resultImage, .compare-after img');
+          var dl = document.querySelector('#downloadBtn, #downloadResultBtn');
+          var hasReal = resImg && resImg.src && !resImg.src.includes('sample_');
+          CeloraUI.openFloatingPanel(pBtn, {
+            title: 'Last Export',
+            mode: 'preview',
+            imageUrl: hasReal ? resImg.src : '',
+            downloadUrl: (dl && dl.href && !dl.href.endsWith('#')) ? dl.href : '',
+            caption: hasReal ? 'Ready to download · Saved 7 days in Celora Cloud' : 'Stylize a photo or export in Darkroom to quick-preview here.'
+          });
+        });
+      }
+
+      // 3. FloatingPanel: Saved Prompts in Web Pro Video Studio
+      var pnBtn = document.getElementById('webPromptNotesBtn');
+      if (pnBtn) {
+        pnBtn.addEventListener('click', function () {
+          var ta = document.getElementById('pvsPrompt');
+          CeloraUI.openFloatingPanel(pnBtn, {
+            title: 'Saved Video Prompts',
+            mode: 'notes',
+            storageKey: 'celora_video_prompts_v1',
+            initialValue: ta ? ta.value : '',
+            placeholder: 'Save a favorite camera/lighting prompt to reuse...',
+            onUse: function (val) { if (ta) { ta.value = val; ta.focus(); } }
+          });
+        });
+      }
+
+      // 4. BotAvatar: Account Drawer Mascot Picker (with Pro Crown) + Empty Creations Sleeping Bot
+      var picker = document.getElementById('webBotPicker');
+      var accAv = document.getElementById('accAvatar');
+      var isProUser = function () {
+        var u = window.__celoraUser || {};
+        return Boolean(u.is_pro || u.is_admin || u.is_owner);
+      };
+      function mountAccountBot(type) {
+        if (!accAv) return;
+        CeloraUI.mountBot(accAv, {
+          type: type || CeloraUI.getSavedBotType(),
+          state: 'default',
+          hat: isProUser() ? 'crown' : 'none',
+          size: 42
+        });
+      }
+      if (picker) {
+        var currentType = CeloraUI.getSavedBotType();
+        CeloraUI.BOT_TYPES.forEach(function (t) {
+          var opt = document.createElement('button');
+          opt.type = 'button';
+          opt.className = 'celora-avatar-opt' + (t === currentType ? ' active' : '');
+          opt.title = 'Use ' + t + ' mascot';
+          var slot = document.createElement('span');
+          opt.appendChild(slot);
+          picker.appendChild(opt);
+          CeloraUI.mountBot(slot, { type: t, size: 26, interactive: false });
+          opt.addEventListener('click', function () {
+            CeloraUI.setSavedBotType(t);
+            picker.querySelectorAll('.celora-avatar-opt').forEach(function (x) { x.classList.remove('active'); });
+            opt.classList.add('active');
+            mountAccountBot(t);
+          });
+        });
+        setTimeout(function () { mountAccountBot(currentType); }, 600);
+      }
+
+      // Observe My Creations empty state to mount a calm sleeping mascot
+      var cGrid = document.getElementById('creationsGrid');
+      if (cGrid && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(function () {
+          if (cGrid.querySelector('.celora-bot-host')) return;
+          if (!cGrid.querySelector('.creation-card') && cGrid.textContent.toLowerCase().includes('no creations')) {
+            var wrap = document.createElement('div');
+            wrap.style.cssText = 'display:flex;justify-content:center;margin-bottom:10px;';
+            var bot = document.createElement('div');
+            wrap.appendChild(bot);
+            cGrid.prepend(wrap);
+            CeloraUI.mountBot(bot, { type: CeloraUI.getSavedBotType(), state: 'sleeping', size: 64 });
+          }
+        }).observe(cGrid, { childList: true });
+      }
     })();
   </script>
 </body>

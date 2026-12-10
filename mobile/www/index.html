@@ -2847,6 +2847,7 @@
           <input type="file" id="mpvSrcInput" accept="image/*" style="width:100%;padding:9px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#fff;">
         </div>
 
+        <div style="display:flex;justify-content:flex-end;margin-bottom:-6px;"><button type="button" id="mobPromptNotesBtn" style="padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;">Saved Prompts</button></div>
         <textarea class="mpv-box" id="mpvPrompt" placeholder="Describe your cinematic video scene, motion, and lighting..."></textarea>
 
         <div class="mpv-row">
@@ -2896,6 +2897,7 @@
       <div class="fs-viewer" id="fsViewer"><button type="button" class="fs-close" id="fsClose">&times;</button><img id="fsImg" alt="Full screen result"><video id="fsVid" controls playsinline style="display:none;max-width:100%;max-height:86dvh;border-radius:14px;background:#000;"></video></div>
       <div class="proc-veil" id="procVeil">
         <div class="proc-card">
+          <div style="display:flex;justify-content:center;margin-bottom:6px;"><div id="mobProcBot"></div></div>
           <div class="proc-top">
             <span class="proc-pct" id="procPct">0%</span>
             <span class="proc-elapsed" id="procElapsed">0.0s</span>
@@ -2937,6 +2939,7 @@
           <div class="lr-top-group">
             <button type="button" class="lr-icon-btn" id="lrCopyRecipeBtn" disabled title="Copy color grade">Copy</button>
             <button type="button" class="lr-icon-btn" id="lrPasteRecipeBtn" disabled title="Paste color grade">Paste</button>
+            <button type="button" class="lr-icon-btn" id="mobTintPanelBtn">Tint</button>
             <button type="button" class="lr-icon-btn" id="lrAutoBtn" disabled>&#10024; Auto</button>
             <button type="button" class="lr-icon-btn" id="lrHistToggleBtn" title="Toggle Histogram">Hist</button>
             <button type="button" class="lr-icon-btn" id="lrResetBtn" disabled>Reset</button>
@@ -3139,6 +3142,7 @@
             <div class="acc-cloud-note" id="accCloudNote">7-day Cloud My Creations</div>
           </div>
         </div>
+        <div style="padding:2px 2px 4px;"><div style="font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;margin-bottom:4px;">Studio Mascot</div><div class="celora-avatar-picker" id="mobBotPicker"></div></div>
         <button type="button" class="signout-btn" id="accOwnerBtn" style="display:none;background:rgba(255,90,60,0.16);color:#ffb4a2;border:1px solid rgba(255,90,60,0.45);">Open Owner Dashboard &rarr;</button>
         <div id="devServerRow" style="display:none;flex-direction:column;gap:11px;">
           <div>
@@ -6257,6 +6261,165 @@
       }
 
       setTimeout(refreshMobProStatus, 250);
+    })();
+  </script>
+
+  <script src="celora-ui-kit.js"></script>
+  <script>
+    (function () {
+      if (!window.CeloraUI) return;
+
+      function getMobUser() {
+        try { return JSON.parse(localStorage.getItem('cs_user') || 'null') || {}; } catch (_) { return {}; }
+      }
+      function getMobSrv() {
+        return (localStorage.getItem('cs_server_url') || 'https://celora-studio.onrender.com').replace(/\/+$/, '');
+      }
+
+      // 1. Working Bot inside #procVeil
+      var procBotEl = document.getElementById('mobProcBot');
+      if (procBotEl) {
+        CeloraUI.mountBot(procBotEl, { type: CeloraUI.getSavedBotType(), state: 'working', size: 58 });
+      }
+
+      // 2. Account Mascot Picker + Pro Crown inside #settingsSheet
+      var accAv = document.getElementById('accAvatar');
+      var picker = document.getElementById('mobBotPicker');
+      function mountMobAvatar(type) {
+        if (!accAv) return;
+        var u = getMobUser();
+        var isPro = Boolean(u.is_pro || u.is_admin || u.is_owner);
+        accAv.style.background = 'transparent';
+        CeloraUI.mountBot(accAv, {
+          type: type || CeloraUI.getSavedBotType(),
+          state: 'default',
+          hat: isPro ? 'crown' : 'none',
+          size: 44
+        });
+      }
+      if (picker) {
+        var cur = CeloraUI.getSavedBotType();
+        CeloraUI.BOT_TYPES.forEach(function (t) {
+          var opt = document.createElement('button');
+          opt.type = 'button';
+          opt.className = 'celora-avatar-opt' + (t === cur ? ' active' : '');
+          var slot = document.createElement('span');
+          opt.appendChild(slot);
+          picker.appendChild(opt);
+          CeloraUI.mountBot(slot, { type: t, size: 26, interactive: false });
+          opt.addEventListener('click', function () {
+            CeloraUI.setSavedBotType(t);
+            picker.querySelectorAll('.celora-avatar-opt').forEach(function (x) { x.classList.remove('active'); });
+            opt.classList.add('active');
+            mountMobAvatar(t);
+            if (procBotEl) CeloraUI.mountBot(procBotEl, { type: t, state: 'working', size: 58 });
+          });
+        });
+        setTimeout(function () { mountMobAvatar(cur); }, 450);
+      }
+
+      // 3. Sleeping Bot in Empty Mobile Gallery
+      var gGrid = document.getElementById('galleryGrid');
+      if (gGrid && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(function () {
+          if (gGrid.querySelector('.celora-bot-host') || gGrid.querySelector('.gal-item')) return;
+          if (gGrid.textContent.toLowerCase().includes('no creations')) {
+            var wrap = document.createElement('div');
+            wrap.style.cssText = 'grid-column:1/-1;display:flex;justify-content:center;margin-bottom:-24px;padding-top:20px;';
+            var bot = document.createElement('div');
+            wrap.appendChild(bot);
+            gGrid.prepend(wrap);
+            CeloraUI.mountBot(bot, { type: CeloraUI.getSavedBotType(), state: 'sleeping', size: 66 });
+          }
+        }).observe(gGrid, { childList: true });
+      }
+
+      // 4. FloatingPanel: Quick Create on Mini-Bar long-tap / (+) button
+      var miniBar = document.getElementById('celoraMiniBar');
+      if (miniBar && !document.getElementById('mobQuickActBtn')) {
+        var qBtn = document.createElement('button');
+        qBtn.type = 'button';
+        qBtn.id = 'mobQuickActBtn';
+        qBtn.className = 'lg-mini-btn';
+        qBtn.title = 'Quick Create';
+        qBtn.textContent = '+';
+        qBtn.style.fontSize = '18px';
+        qBtn.style.fontWeight = '700';
+        var acts = miniBar.querySelector('.lg-mini-actions') || miniBar;
+        acts.prepend(qBtn);
+        qBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          CeloraUI.openFloatingPanel(qBtn, {
+            title: 'Quick Create',
+            mode: 'actions',
+            actions: [
+              { label: 'Stylize Photo', icon: '✦', onClick: function () { var t = document.querySelector('[data-tab="create"]'); if (t) t.click(); } },
+              { label: 'Pro Darkroom', icon: '◐', onClick: function () { var t = document.querySelector('[data-tab="edit"]'); if (t) t.click(); } },
+              { label: 'Pro AI Video', icon: '▶', onClick: function () { var t = document.querySelector('[data-tab="create"]'); if (t) t.click(); setTimeout(function () { var v = document.querySelector('[data-cmode="video"]'); if (v) v.click(); }, 60); } },
+              { label: 'GIF Loop', icon: '↻', onClick: function () { var t = document.querySelector('[data-tab="create"]'); if (t) t.click(); setTimeout(function () { var g = document.querySelector('[data-cmode="gif"]'); if (g) g.click(); }, 60); } },
+            ]
+          });
+        });
+      }
+
+      // 5. FloatingPanel: Color Tint Swatches inside Mobile Pro Darkroom
+      var tintBtn = document.getElementById('mobTintPanelBtn');
+      if (tintBtn) {
+        tintBtn.addEventListener('click', function () {
+          CeloraUI.openFloatingPanel(tintBtn, {
+            title: 'Film Tint Looks',
+            mode: 'swatches',
+            swatches: [
+              { label: 'Warm Kodak', color: '#f59e0b', temp: 22, tint: 6, sat: 12 },
+              { label: 'Teal Cinema', color: '#0ea5e9', temp: -18, tint: -8, sat: 10 },
+              { label: 'Golden Hour', color: '#fb923c', temp: 30, tint: 10, sat: 16 },
+              { label: 'Noir Slate', color: '#475569', temp: -6, tint: 0, sat: -85 },
+              { label: 'Mint Film', color: '#10b981', temp: -8, tint: -16, sat: 8 },
+              { label: 'Reset Tint', color: '#1e293b', temp: 0, tint: 0, sat: 0 },
+            ].map(function (sw) {
+              sw.onSelect = function () {
+                if (window.lrStudio && window.lrStudio.params) {
+                  window.lrStudio.params.temp = sw.temp;
+                  window.lrStudio.params.tint = sw.tint;
+                  window.lrStudio.params.saturation = sw.sat;
+                  if (typeof window.lrStudio.render === 'function') window.lrStudio.render();
+                }
+              };
+              return sw;
+            })
+          });
+        });
+      }
+
+      // 6. FloatingPanel: Saved Video Prompts in Mobile Pro Video Studio
+      var mpn = document.getElementById('mobPromptNotesBtn');
+      if (mpn) {
+        mpn.addEventListener('click', function () {
+          var ta = document.getElementById('mpvPrompt');
+          CeloraUI.openFloatingPanel(mpn, {
+            title: 'Saved Prompts',
+            mode: 'notes',
+            storageKey: 'celora_video_prompts_v1',
+            initialValue: ta ? ta.value : '',
+            placeholder: 'Save a favorite video scene prompt...',
+            onUse: function (val) { if (ta) { ta.value = val; ta.focus(); } }
+          });
+        });
+      }
+
+      // 7. ExpandableScreen: Wire Mobile Pro Upgrade button to full-screen Pro Waitlist
+      var gateBtn = document.getElementById('mpvGateBtn');
+      if (gateBtn) {
+        gateBtn.addEventListener('click', function (ev) {
+          var tok = localStorage.getItem('cs_auth_token') || '';
+          var u = getMobUser();
+          var isPro = Boolean(u.is_pro || u.is_admin || u.is_owner);
+          if (tok && !isPro) {
+            ev.stopImmediatePropagation();
+            CeloraUI.openProExpandableScreen({ serverUrl: getMobSrv(), user: u });
+          }
+        }, true);
+      }
     })();
   </script>
 </body>
