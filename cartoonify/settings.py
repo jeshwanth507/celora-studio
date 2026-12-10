@@ -1,5 +1,5 @@
 """
-Django settings for Cartoonify Studio (Modernized ONNX + OpenCV edition).
+Django settings for Celora Studio (Hardened Production Configuration).
 """
 
 import os
@@ -10,7 +10,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 IS_RENDER = bool(os.getenv("RENDER"))
-DEBUG = os.getenv("DEBUG", "False" if IS_RENDER else "True").lower() in ("true", "1", "yes")
+# Safe-by-default: DEBUG is OFF unless explicitly enabled via DEBUG=True
+DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "yes")
+
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
 if not SECRET_KEY:
     if DEBUG:
@@ -18,12 +20,44 @@ if not SECRET_KEY:
     else:
         raise RuntimeError("SECRET_KEY environment variable must be set when DEBUG=False.")
 
-
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+    for h in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost,celora-studio.onrender.com").split(",")
     if h.strip()
 ]
+
+# Strict CORS allowlist (website + Capacitor Android/iOS WebView + local dev)
+_DEFAULT_CORS_ORIGINS = [
+    "https://celora-studio.onrender.com",
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
+    "ionic://localhost",
+]
+if DEBUG:
+    _DEFAULT_CORS_ORIGINS.extend([
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    ])
+_EXTRA_CORS = [
+    o.strip().rstrip("/")
+    for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+]
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(_DEFAULT_CORS_ORIGINS + _EXTRA_CORS))
+
+CSRF_TRUSTED_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.getenv(
+        "CSRF_TRUSTED_ORIGINS",
+        "https://celora-studio.onrender.com,http://127.0.0.1:8000,http://localhost:8000",
+    ).split(",")
+    if o.strip()
+]
+
+# Configurable Django admin path (override via ADMIN_URL_PATH env var on Render to hide /admin/)
+_raw_admin_path = os.getenv("ADMIN_URL_PATH", "admin/").strip().strip("/")
+ADMIN_URL_PATH = f"{_raw_admin_path}/" if _raw_admin_path else "admin/"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -39,6 +73,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "cartoonify.middleware.CeloraSecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -68,7 +103,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "cartoonify.wsgi.application"
 ASGI_APPLICATION = "cartoonify.asgi.application"
 
-# Database: Supabase Postgres via DATABASE_URL -> MySQL -> zero-config SQLite fallback
+# Database: Supabase Postgres via DATABASE_URL (SSL enforced) -> MySQL -> SQLite local fallback
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if DATABASE_URL:
     import dj_database_url
@@ -98,17 +133,34 @@ else:
         }
     }
 
+# Strong password hashing (PBKDF2-SHA256 with Django 5.2's high iteration count)
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+]
+
+# Security headers, HTTPS enforcement & hardened cookies
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").lower() in ("true", "1", "yes")
+    SECURE_REDIRECT_EXEMPT = [r"^health$"]
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -129,7 +181,6 @@ MEDIA_ROOT = BASE_DIR / "media"
 OUTPUT_URL = "/output/"
 OUTPUT_DIRS = BASE_DIR / "output"
 
-# Ensure upload/output folders exist
 for _dir in (MEDIA_ROOT, OUTPUT_DIRS, BASE_DIR / "pb_and_onnx_model"):
     os.makedirs(_dir, exist_ok=True)
 

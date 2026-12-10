@@ -36,10 +36,10 @@ class MyUser(AbstractBaseUser):
         return self.email
 
     def has_perm(self, perm, obj=None):
-        return True
+        return bool(self.is_active and self.is_admin)
 
     def has_module_perms(self, app_label):
-        return True
+        return bool(self.is_active and self.is_admin)
 
     @property
     def is_staff(self):

@@ -343,3 +343,60 @@ class CeloraApiSecurityTests(TestCase):
         self.assertEqual(r_dup.status_code, 200)
         self.assertTrue(r_dup.json().get("already_joined"))
         self.assertEqual(r_dup.json().get("plan"), "monthly")
+
+    def test_security_non_admin_has_no_admin_perms(self):
+        self.assertFalse(self.user.is_admin)
+        self.assertFalse(self.user.is_staff)
+        self.assertFalse(self.user.has_perm("userapp.delete_myuser"))
+        self.assertFalse(self.user.has_module_perms("userapp"))
+        admin_u = MyUser.objects.create_superuser("boss@example.com", "StrongPass123!")
+        self.assertTrue(admin_u.has_perm("userapp.delete_myuser"))
+        self.assertTrue(admin_u.has_module_perms("userapp"))
+
+    def test_security_deactivated_user_bearer_token_rejected(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+        resp = self.client.get("/api/auth/me", **self.auth_headers)
+        self.assertEqual(resp.status_code, 401)
+
+    def test_security_cors_allowlist_and_headers(self):
+        evil = self.client.get("/api/styles", HTTP_ORIGIN="https://evil-attacker.example")
+        self.assertNotIn("Access-Control-Allow-Origin", evil)
+        self.assertEqual(evil.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(evil.get("X-Frame-Options"), "DENY")
+        self.assertIn("Content-Security-Policy", evil)
+        self.assertIn("Permissions-Policy", evil)
+
+        good = self.client.get("/api/styles", HTTP_ORIGIN="https://celora-studio.onrender.com")
+        self.assertEqual(good.get("Access-Control-Allow-Origin"), "https://celora-studio.onrender.com")
+
+        cap = self.client.get("/api/styles", HTTP_ORIGIN="https://localhost")
+        self.assertEqual(cap.get("Access-Control-Allow-Origin"), "https://localhost")
+
+    def test_security_waitlist_rate_limit_enforced(self):
+        from userapp import views as uv
+        uv._SLIDING_RATE_HITS.clear()
+        for i in range(6):
+            r = self.client.post(
+                "/api/waitlist",
+                data=json.dumps({"email": f"u{i}@example.com", "plan": "monthly"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r.status_code, 200)
+        blocked = self.client.post(
+            "/api/waitlist",
+            data=json.dumps({"email": "u7@example.com", "plan": "monthly"}),
+            content_type="application/json",
+        )
+        self.assertEqual(blocked.status_code, 429)
+
+    def test_security_logout_requires_post(self):
+        resp = self.client.get("/api/auth/logout", **self.auth_headers)
+        self.assertEqual(resp.status_code, 405)
+
+    def test_security_orphan_job_requires_auth(self):
+        ConversionJob.objects.create(job_id="orphan0000000001", owner=None, status="done", percent=100)
+        unauth = self.client.get("/api/job/orphan0000000001")
+        self.assertEqual(unauth.status_code, 401)
+        other = self.client.get("/api/job/orphan0000000001", **self.auth_headers)
+        self.assertEqual(other.status_code, 403)

@@ -3741,7 +3741,12 @@
               const pct = pj.percent || 45;
               if (progFillEl) progFillEl.style.width = pct + '%';
               if (progPctEl) progPctEl.textContent = pct + '%';
-              if (progStageEl) progStageEl.innerHTML = (pj.stage || 'Processing...') + ' <button type="button" class="web-cancel-btn" id="webCancelJobBtn">Cancel</button>';
+              if (progStageEl) {
+                progStageEl.textContent = (pj.stage || 'Processing...') + ' ';
+                const cb = document.createElement('button');
+                cb.type = 'button'; cb.className = 'web-cancel-btn'; cb.id = 'webCancelJobBtn'; cb.textContent = 'Cancel';
+                progStageEl.appendChild(cb);
+              }
               const cBtn2 = document.getElementById('webCancelJobBtn');
               if (cBtn2) cBtn2.onclick = () => {
                 cancelled = true;

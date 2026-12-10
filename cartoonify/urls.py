@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path
 from django.views.generic import RedirectView
@@ -5,9 +6,11 @@ from django.views.generic import RedirectView
 from mainapp import views as main_views
 from userapp import views as user_views
 
+_ADMIN_PATH = getattr(settings, "ADMIN_URL_PATH", "admin/").lstrip("/")
+
 urlpatterns = [
-    path("admin/login/", user_views.rate_limited_admin_login, name="admin_login_guarded"),
-    path("admin/", admin.site.urls),
+    path(f"{_ADMIN_PATH}login/", user_views.rate_limited_admin_login, name="admin_login_guarded"),
+    path(_ADMIN_PATH, admin.site.urls),
     # Single Celora Studio Interface
     path("favicon.ico", RedirectView.as_view(url="/static/favicon.ico", permanent=True)),
     path("", main_views.home, name="home"),

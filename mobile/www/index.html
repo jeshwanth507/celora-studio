@@ -2404,10 +2404,24 @@
           const isVid = item.mediaType === 'video' || /\.(mp4|mov|webm)$/i.test(item.filename || '');
           const isGif = item.mediaType === 'gif' || /\.gif$/i.test(item.filename || '');
           if (isVid) {
-            card.innerHTML = `<video src="${item.img}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video><div class="gal-cap">${item.title}<small>VIDEO · ${item.meta}</small></div>`;
+            const vid = document.createElement('video');
+            vid.src = item.img || '';
+            vid.muted = true; vid.playsInline = true; vid.preload = 'metadata';
+            vid.style.cssText = 'width:100%;height:100%;object-fit:cover;background:#000;';
+            card.appendChild(vid);
           } else {
-            card.innerHTML = `<img src="${item.img}" alt="${item.title}"><div class="gal-cap">${item.title}<small>${item.meta}</small></div>`;
+            const im = document.createElement('img');
+            im.src = item.img || '';
+            im.alt = item.title || 'Creation';
+            card.appendChild(im);
           }
+          const cap = document.createElement('div');
+          cap.className = 'gal-cap';
+          cap.textContent = item.title || '';
+          const sm = document.createElement('small');
+          sm.textContent = isVid ? ('VIDEO · ' + (item.meta || '')) : (item.meta || '');
+          cap.appendChild(sm);
+          card.appendChild(cap);
           card.addEventListener('click', () => {
             state.lastDownloadUrl = item.downloadUrl || item.img; if ($('stageFabs')) $('stageFabs').style.display = 'flex';
             state.lastFilename = item.filename || (isVid ? 'celora_video.mp4' : isGif ? 'celora_loop.gif' : 'celora_image.png');
@@ -3887,7 +3901,13 @@
               const card = document.createElement('button');
               card.type = 'button';
               card.className = 'lr-preset-card' + (activePreset === p.id ? ' active' : '');
-              card.innerHTML = `<div class="lr-preset-swatch" style="background:${p.swatch}"></div><span class="lr-preset-name">${p.name}</span>`;
+              const sw = document.createElement('div');
+              sw.className = 'lr-preset-swatch';
+              sw.style.background = p.swatch || 'linear-gradient(135deg,#334155,#0f172a)';
+              const nm = document.createElement('span');
+              nm.className = 'lr-preset-name';
+              nm.textContent = p.name || 'Preset';
+              card.append(sw, nm);
               if (p.custom) {
                 const del = document.createElement('span');
                 del.className = 'lr-preset-del';

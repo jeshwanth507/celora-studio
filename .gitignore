@@ -8,13 +8,21 @@ venv/
 env/
 cartoonenv/
 
-# Environment & Secrets
+# Environment & Secrets (NEVER commit real secrets or keystores)
 .env
-.env.local
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*secret*.json
 
 # Django & Local Databases
 db.sqlite3
 db.sqlite3-journal
+*.sqlite3*
 *.log
 
 # User Uploads, Generated Outputs & Large Media
@@ -33,7 +41,10 @@ filter/
 *.ckpt*
 *.pb
 
-# Office / IDE / OS
+# Build artifacts, archives & IDE/OS
+*.apk
+*.aab
+*.zip
 *.docx
 *.pdf
 .vscode/
@@ -44,4 +55,3 @@ Thumbs.db
 mobile/node_modules/
 mobile/android/app/build/
 mobile/android/.gradle/
-

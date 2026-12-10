@@ -10,6 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import hashlib
 import json
+import logging
+import re
+
+logger = logging.getLogger(__name__)
 import mimetypes
 import os
 from pathlib import Path
@@ -56,6 +60,36 @@ def _is_truthy(val) -> bool:
 
 _LOGIN_ATTEMPTS = {}
 _OTP_ATTEMPTS = {}
+_SLIDING_RATE_HITS = {}
+
+
+def _check_sliding_rate_limit(key: str, max_hits: int, window_sec: int, msg: str = "Too many requests. Please try again later."):
+    now = time.time()
+    hits = [t for t in _SLIDING_RATE_HITS.get(key, []) if now - t < window_sec]
+    if len(hits) >= max_hits:
+        _SLIDING_RATE_HITS[key] = hits
+        return False, msg
+    hits.append(now)
+    _SLIDING_RATE_HITS[key] = hits
+    return True, None
+
+
+def _sanitize_text(val, max_len: int = 80, default: str = "") -> str:
+    cleaned = re.sub(r"<[^>]*>", "", str(val or ""))
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", "", cleaned).strip()
+    return (cleaned[:max_len] or default)
+
+
+def _is_path_within(base_dir: Path, target: Path) -> bool:
+    try:
+        return os.path.commonpath([str(base_dir.resolve()), str(target.resolve())]) == str(base_dir.resolve())
+    except ValueError:
+        return False
+
+
+def _safe_error_message(exc: Exception, fallback: str = "An internal error occurred. Please try again.") -> str:
+    logger.exception("API error: %s", exc)
+    return str(exc) if settings.DEBUG else fallback
 _JOB_EXECUTOR = ThreadPoolExecutor(max_workers=max(1, int(os.getenv("JOB_WORKERS", "1"))))
 _FILE_SIGNER = TimestampSigner(salt="celora-private-media-v1")
 
@@ -156,9 +190,8 @@ def _check_otp_rate_limit(key: str):
 
 
 def _cors(response):
-    response["Access-Control-Allow-Origin"] = "*"
-    response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-    response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App"
+    # Strict allowlisted CORS headers are applied centrally by CeloraSecurityMiddleware
+    # so untrusted origins never receive Access-Control-Allow-Origin.
     return response
 
 
@@ -213,7 +246,7 @@ def api_signed_file(request, signed_token: str):
     target = (base_dir / rel_path).resolve()
 
     # Prevent path traversal outside MEDIA_ROOT / OUTPUT_DIRS
-    if not str(target).startswith(str(base_dir)) or not target.is_file():
+    if not _is_path_within(base_dir, target) or not target.is_file():
         raise Http404("File not found.")
 
     ctype, _ = mimetypes.guess_type(str(target))
@@ -276,7 +309,7 @@ def _get_bearer_user(request):
         return None
     tok = (
         MobileAuthToken.objects.select_related("user")
-        .filter(token_hash=_hash_token(raw), expires_at__gt=timezone.now())
+        .filter(token_hash=_hash_token(raw), expires_at__gt=timezone.now(), user__is_active=True)
         .first()
     )
     return tok.user if tok else None
@@ -428,7 +461,7 @@ def api_auth_send_otp(request):
     try:
         _send_otp_email(email, code)
     except Exception as exc:
-        return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+        return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
     return _cors(JsonResponse({"ok": True, "message": "6-digit verification code sent to your email."}))
 
@@ -445,10 +478,14 @@ def api_auth_register(request):
     except Exception:
         body = request.POST
 
-    fullname = str(body.get("fullname", "")).strip()
-    email = str(body.get("email", "")).strip().lower()
+    ok_ip, ip_msg = _check_sliding_rate_limit(f"reg_ip:{_client_ip(request)}", 10, 900, "Too many registration attempts. Please try again later.")
+    if not ok_ip:
+        return _cors(JsonResponse({"ok": False, "error": ip_msg}, status=429))
+
+    fullname = _sanitize_text(body.get("fullname", ""), max_len=80)
+    email = str(body.get("email", "")).strip().lower()[:250]
     password = str(body.get("password", ""))
-    device = str(body.get("device_name", "Celora App")).strip()
+    device = _sanitize_text(body.get("device_name", "Celora App"), max_len=80, default="Celora App")
 
     if not email or "@" not in email:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
@@ -464,7 +501,7 @@ def api_auth_register(request):
         if otp_rec.attempts >= 5:
             otp_rec.delete()
             return _cors(JsonResponse({"ok": False, "error": "Too many invalid codes. Request a new code."}, status=429))
-        if otp_rec.code_hash != _hash_token(f"{email}:{otp_code}"):
+        if not secrets.compare_digest(otp_rec.code_hash, _hash_token(f"{email}:{otp_code}")):
             otp_rec.attempts += 1
             otp_rec.save(update_fields=["attempts"])
             return _cors(JsonResponse({"ok": False, "error": "Incorrect 6-digit verification code."}, status=400))
@@ -494,9 +531,13 @@ def api_auth_login(request):
     except Exception:
         body = request.POST
 
-    email = str(body.get("email", "")).strip().lower()
+    email = str(body.get("email", "")).strip().lower()[:250]
     password = str(body.get("password", ""))
-    device = str(body.get("device_name", "Celora App")).strip()
+    device = _sanitize_text(body.get("device_name", "Celora App"), max_len=80, default="Celora App")
+
+    ok_ip, ip_msg = _check_sliding_rate_limit(f"login_ip:{_client_ip(request)}", 25, 900, "Too many login attempts from this network. Please wait 15 minutes.")
+    if not ok_ip:
+        return _cors(JsonResponse({"ok": False, "error": ip_msg}, status=429))
 
     rl_key = f"{_client_ip(request)}:{email}"
     allowed, err_msg = _check_rate_limit(rl_key)
@@ -527,6 +568,8 @@ def api_auth_me(request):
 def api_auth_logout(request):
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
     auth_hdr = request.headers.get("Authorization", "")
     if auth_hdr.startswith("Bearer "):
         raw = auth_hdr[7:].strip()
@@ -553,15 +596,14 @@ def _update_job(job_id: str, **kwargs):
 def api_job_status(request, job_id):
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
+    user, err = _require_auth(request)
+    if err:
+        return err
     job = ConversionJob.objects.filter(job_id=job_id).first()
     if not job:
         return _cors(JsonResponse({"ok": False, "error": "Job not found."}, status=404))
-    user = _get_bearer_user(request)
-    if job.owner_id:
-        if user is None:
-            return _cors(JsonResponse({"ok": False, "error": "Authentication required."}, status=401))
-        if job.owner_id != user.id:
-            return _cors(JsonResponse({"ok": False, "error": "Access denied."}, status=403))
+    if not job.owner_id or job.owner_id != user.id:
+        return _cors(JsonResponse({"ok": False, "error": "Access denied."}, status=403))
 
     payload = {
         "ok": True,
@@ -652,9 +694,9 @@ def api_image_convert(request):
         if job_id:
             _update_job(job_id, percent=32, stage="CIELAB Denoising & Pre-processing..." if denoise else "Preparing artwork...")
         if job_id and str(fil).startswith("cloud_"):
-            _update_job(job_id, percent=52, stage="Running FLUX.1-Kontext-Dev on Cloud ZeroGPU...")
+            _update_job(job_id, percent=52, stage="Rendering Studio HD artwork...")
         elif job_id:
-            _update_job(job_id, percent=55, stage="Running ONNX / OpenCV engine...")
+            _update_job(job_id, percent=55, stage="Rendering Instant artwork...")
 
         stats = cartoonize_image(
             input_path=input_path,
@@ -704,7 +746,7 @@ def api_image_convert(request):
     try:
         return _cors(JsonResponse(_run(None)))
     except Exception as exc:
-        return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+        return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
 
 @csrf_exempt
@@ -760,7 +802,7 @@ def api_video_convert(request):
         if cancel_fn and cancel_fn():
             raise JobCancelledError("Cancelled by user.")
         if job_id:
-            _update_job(job_id, percent=35, stage="Stylizing video frames locally (ONNX / OpenCV)...")
+            _update_job(job_id, percent=35, stage="Stylizing video frames...")
         stats = cartoonize_video(
             input_path=input_path,
             output_path=output_path,
@@ -814,7 +856,7 @@ def api_video_convert(request):
     try:
         return _cors(JsonResponse(_run(None)))
     except Exception as exc:
-        return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+        return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
 
 @csrf_exempt
@@ -912,7 +954,7 @@ def api_gif_convert(request):
     try:
         return _cors(JsonResponse(_run(None)))
     except Exception as exc:
-        return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+        return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
 
 @csrf_exempt
@@ -948,7 +990,7 @@ def api_auth_forgot_password(request):
                 f"Your Celora password reset code is: {code} (valid 15 minutes).",
             )
         except Exception as exc:
-            return _cors(JsonResponse({"ok": False, "error": str(exc)}, status=500))
+            return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
     return _cors(JsonResponse({"ok": True, "message": "If an account exists for that email, a 6-digit reset code was sent."}))
 
 
@@ -968,8 +1010,11 @@ def api_auth_reset_password(request):
     pw_err = _validate_strong_password(new_pw)
     if pw_err:
         return _cors(JsonResponse({"ok": False, "error": pw_err}, status=400))
+    ok_ip, ip_msg = _check_sliding_rate_limit(f"reset_pw_ip:{_client_ip(request)}", 10, 900, "Too many password reset attempts. Please try again later.")
+    if not ok_ip:
+        return _cors(JsonResponse({"ok": False, "error": ip_msg}, status=429))
     otp_rec = EmailOTP.objects.filter(email=f"reset:{email}", expires_at__gt=timezone.now()).order_by("-created_at").first()
-    if not otp_rec or otp_rec.attempts >= 5 or otp_rec.code_hash != _hash_token(f"reset:{email}:{code}"):
+    if not otp_rec or otp_rec.attempts >= 5 or not secrets.compare_digest(otp_rec.code_hash, _hash_token(f"reset:{email}:{code}")):
         if otp_rec:
             otp_rec.attempts += 1
             otp_rec.save(update_fields=["attempts"])
@@ -990,7 +1035,7 @@ def _safe_unlink_under(base_dir: Path, rel_path: str) -> None:
     try:
         base_resolved = base_dir.resolve()
         target = (base_resolved / str(rel_path).lstrip("/")).resolve()
-        if str(target).startswith(str(base_resolved)) and target.is_file():
+        if _is_path_within(base_resolved, target) and target.is_file():
             target.unlink(missing_ok=True)
     except OSError:
         pass
@@ -1097,7 +1142,7 @@ def api_history(request):
         target = (output_root / str(out_rel).lstrip("/")).resolve()
 
         # Drop history entries whose backing file was cleaned up or expired
-        if not str(target).startswith(str(output_root)) or not target.is_file():
+        if not _is_path_within(output_root, target) or not target.is_file():
             stale_job_ids.append(j.job_id)
             continue
         if j.created_at < cutoff:
@@ -1320,8 +1365,9 @@ def api_pro_waitlist(request):
         return _cors(JsonResponse({"ok": False, "error": "Method not allowed."}, status=405))
 
     ip = _client_ip(request)
-    if not _check_rate_limit(f"waitlist:{ip}"):
-        return _cors(JsonResponse({"ok": False, "error": "Too many requests. Please try again later."}, status=429))
+    ok_rl, rl_msg = _check_sliding_rate_limit(f"waitlist:{ip}", 6, 900, "Too many waitlist requests. Please try again later.")
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
 
     try:
         body = json.loads((request.body or b"{}").decode("utf-8"))

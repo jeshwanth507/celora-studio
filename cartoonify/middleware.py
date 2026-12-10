@@ -1,0 +1,83 @@
+"""
+Celora Security & CORS Middleware.
+- Enforces strict origin-allowlisted CORS on /api/ routes (no wildcard '*').
+- Attaches defense-in-depth HTTP security headers (CSP, Permissions-Policy,
+  COOP, Referrer-Policy, X-Content-Type-Options, X-Frame-Options).
+"""
+
+from django.conf import settings
+from django.http import HttpResponse
+
+
+def is_origin_allowed(origin: str) -> bool:
+    if not origin:
+        return False
+    allowed = getattr(settings, "CORS_ALLOWED_ORIGINS", [])
+    return origin in allowed
+
+
+def apply_cors_headers(response, request=None):
+    origin = ""
+    if request is not None:
+        origin = (request.headers.get("Origin") or request.META.get("HTTP_ORIGIN") or "").strip()
+    if origin and is_origin_allowed(origin):
+        response["Access-Control-Allow-Origin"] = origin
+        response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App"
+        response["Access-Control-Max-Age"] = "600"
+        existing_vary = response.get("Vary", "")
+        if "Origin" not in existing_vary:
+            response["Vary"] = f"{existing_vary}, Origin".strip(", ")
+    return response
+
+
+class CeloraSecurityMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        # Fast-path preflight OPTIONS for API routes with strict origin checking
+        if request.method == "OPTIONS" and request.path.startswith("/api/"):
+            resp = HttpResponse(status=204)
+            apply_cors_headers(resp, request)
+            return self._add_security_headers(resp, request)
+
+        response = self.get_response(request)
+
+        if request.path.startswith("/api/"):
+            apply_cors_headers(response, request)
+
+        return self._add_security_headers(response, request)
+
+    def _add_security_headers(self, response, request):
+        response.setdefault("X-Content-Type-Options", "nosniff")
+        response.setdefault("X-Frame-Options", "DENY")
+        response.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+        )
+        response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+
+        # Content-Security-Policy (skip Django admin which uses its own inline assets)
+        admin_prefix = "/" + getattr(settings, "ADMIN_URL_PATH", "admin/").lstrip("/")
+        if not request.path.startswith(admin_prefix):
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline'; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com data:; "
+                "img-src 'self' data: blob: https://celora-studio.onrender.com; "
+                "media-src 'self' data: blob: https://celora-studio.onrender.com; "
+                "connect-src 'self' https://celora-studio.onrender.com; "
+                "object-src 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self'; "
+                "frame-ancestors 'none'"
+            )
+            response.setdefault("Content-Security-Policy", csp)
+
+        # Avoid leaking server stack headers if set upstream
+        if "X-Powered-By" in response:
+            del response["X-Powered-By"]
+        return response
