@@ -2149,34 +2149,101 @@
       .split-char { opacity: 1 !important; transform: none !important; transition: none !important; }
     }
 
-    /* Rubber Segment Control (Navbar + Studio Mode Tabs) */
-    .nav-links.rubber-track {
+    /* Borderless Magnetic Glide Nav (Linear / Vercel Editorial Style) */
+    header .nav-links {
       position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 2px;
-      padding: 3px;
-      border-radius: 12px;
-      background: #27272a;
-      border: 1px solid rgba(255, 255, 255, 0.10);
+      gap: 4px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
       user-select: none;
-      touch-action: pan-y;
     }
-    .nav-links.rubber-track a {
+    header .nav-links a {
       position: relative;
       z-index: 2;
-      padding: 7px 15px;
-      border-radius: 9px;
-      color: #fafafa;
+      padding: 8px 14px;
+      border-radius: 8px;
+      color: var(--ink-nav);
       font-size: 13.5px;
       font-weight: 500;
-      transition: color 0.22s ease;
+      letter-spacing: -0.005em;
+      transition: color 180ms ease;
       white-space: nowrap;
       text-decoration: none;
     }
-    .nav-links.rubber-track a.is-active {
-      color: #18181b;
+    header .nav-links a:hover {
+      color: #f4f7f5;
+    }
+    header .nav-links a.is-active {
+      color: #ffffff;
       font-weight: 600;
+    }
+    header .nav-links .nav-hover-bg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1;
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                  width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 180ms ease;
+      will-change: transform, width;
+    }
+    header .nav-links .nav-glide-bar {
+      position: absolute;
+      left: 0;
+      bottom: -8px;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--vermilion), var(--vermilion-bright));
+      box-shadow: 0 0 12px rgba(224, 35, 28, 0.45);
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0;
+      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+                  width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 200ms ease;
+      will-change: transform, width;
+    }
+    .nav-app-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.03);
+      color: #d6dfd9;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+    }
+    .nav-app-link:hover,
+    .nav-app-link.is-active {
+      border-color: rgba(224, 35, 28, 0.55);
+      background: rgba(224, 35, 28, 0.10);
+      color: #ffffff;
+    }
+    .nav-app-link span {
+      font-size: 11px;
+      opacity: 0.78;
+      transition: transform 180ms ease;
+    }
+    .nav-app-link:hover span {
+      transform: translate(1px, -1px);
+    }
+    @media (max-width: 900px) {
+      .nav-app-link { display: none; }
     }
     .mode-tabs.rubber-track {
       position: relative;
@@ -2811,16 +2878,7 @@
       display: none !important;
     }
 
-    /* Matching subtle glow polish on top navbar capsule */
-    header .nav-links {
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      background: linear-gradient(135deg, rgba(32, 22, 20, 0.68), rgba(14, 16, 26, 0.88));
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    }
-    header .nav-links a.is-active {
-      box-shadow: 0 0 20px rgba(255, 255, 255, 0.26);
-    }
+
 
 
     /* === Celora Flagship Redesign (Impeccable + Motion-Framer + Design-Taste) === */
@@ -3973,8 +4031,7 @@
         0 10px 28px rgba(16, 185, 129, 0.3);
     }
 
-    /* Floating Glass Capsule on Top Nav Bar & Mode Track */
-    header .nav-links,
+    /* Floating Glass Capsule on Mode Track & Billing Switch */
     .tab-track,
     .celora-billing-switch {
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -4428,16 +4485,16 @@
         <span>CELORA STUDIO</span>
       </a>
 
-      <nav class="nav-links" aria-label="Primary">
+      <nav class="nav-links" id="celoraMainNav" aria-label="Primary">
         <a href="#home" class="is-active">Home</a>
         <a href="#workspace">Workspace</a>
         <a href="#styles">Styles</a>
         <a href="#pricing">Pricing</a>
         <a href="#faq">FAQ</a>
-        <a href="#download-app">Get App</a>
       </nav>
 
       <div class="nav-right">
+        <a href="#download-app" class="nav-app-link" id="navAppLink">Get App <span aria-hidden="true">&#8599;</span></a>
         <span class="welcome-pill" id="webGreetingPill"></span>
         <button type="button" class="nav-user-pill" id="myCreationsBtn" style="display:none;background:rgba(255,255,255,0.06);">My Creations</button>
         <button type="button" class="nav-user-pill" id="webAuthTrigger">Sign In</button>
@@ -6760,20 +6817,67 @@
         return { moveTo, items };
       }
 
-      const navTrack = document.querySelector('header .nav-links');
-      const navCtrl = attachRubber(navTrack, 'a', 'is-active', (a) => {
-        const href = a.getAttribute('href');
-        if (href && href.startsWith('#')) {
-          const sec = document.querySelector(href);
-          if (sec) sec.scrollIntoView({ behavior: 'smooth' });
+      const navTrack = document.getElementById('celoraMainNav') || document.querySelector('header .nav-links');
+      const navAppLink = document.getElementById('navAppLink');
+      if (navTrack) {
+        const navItems = Array.from(navTrack.querySelectorAll('a'));
+        const hoverBg = document.createElement('span');
+        hoverBg.className = 'nav-hover-bg';
+        const glideBar = document.createElement('span');
+        glideBar.className = 'nav-glide-bar';
+        navTrack.appendChild(hoverBg);
+        navTrack.appendChild(glideBar);
+
+        let currentNavIdx = 0;
+        function positionBar(idx) {
+          if (idx < 0 || idx >= navItems.length) {
+            glideBar.style.opacity = '0';
+            return;
+          }
+          const el = navItems[idx];
+          const pad = 14;
+          const w = Math.max(18, el.offsetWidth - pad * 2);
+          const x = el.offsetLeft + pad;
+          glideBar.style.width = w + 'px';
+          glideBar.style.transform = 'translateX(' + x + 'px)';
+          glideBar.style.opacity = '1';
         }
-      });
-      if (navCtrl) {
+
+        function setActiveNav(idx) {
+          currentNavIdx = idx;
+          navItems.forEach((a, i) => a.classList.toggle('is-active', i === idx));
+          if (navAppLink) navAppLink.classList.toggle('is-active', idx === -1);
+          positionBar(idx);
+        }
+
+        navItems.forEach((a, idx) => {
+          a.addEventListener('mouseenter', () => {
+            hoverBg.style.width = a.offsetWidth + 'px';
+            hoverBg.style.transform = 'translateX(' + a.offsetLeft + 'px)';
+            hoverBg.style.opacity = '1';
+          });
+          a.addEventListener('click', (e) => {
+            const href = a.getAttribute('href');
+            if (href && href.startsWith('#')) {
+              const sec = document.querySelector(href);
+              if (sec) {
+                e.preventDefault();
+                setActiveNav(idx);
+                sec.scrollIntoView({ behavior: 'smooth' });
+              }
+            }
+          });
+        });
+
+        navTrack.addEventListener('mouseleave', () => {
+          hoverBg.style.opacity = '0';
+        });
+
         const sectionIds = ['home', 'workspace', 'styles', 'pricing', 'faq', 'download-app'];
         let spyTicking = false;
         function updateNavFromScroll() {
           spyTicking = false;
-          if (window.scrollY < 140) { navCtrl.moveTo(0, { fromSpy: true }); return; }
+          if (window.scrollY < 140) { setActiveNav(0); return; }
           let activeIdx = 0;
           const threshold = 180;
           for (let i = 0; i < sectionIds.length; i++) {
@@ -6781,11 +6885,15 @@
             if (!sec) continue;
             if (sec.getBoundingClientRect().top <= threshold) activeIdx = i;
           }
-          navCtrl.moveTo(activeIdx, { fromSpy: true });
+          setActiveNav(activeIdx === 5 ? -1 : activeIdx);
         }
         window.addEventListener('scroll', () => {
           if (!spyTicking) { spyTicking = true; requestAnimationFrame(updateNavFromScroll); }
         }, { passive: true });
+        window.addEventListener('resize', () => positionBar(currentNavIdx), { passive: true });
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => positionBar(currentNavIdx));
+        }
         updateNavFromScroll();
       }
 
