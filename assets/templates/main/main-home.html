@@ -2718,6 +2718,15 @@
 
 
     /* === Premium Single-Line Jelly Radio Studio Bar & Frosted Glass Capsule === */
+    .tab-track-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 0 auto 30px;
+      max-width: 100%;
+    }
     .tab-track {
       display: flex !important;
       flex-wrap: nowrap !important;
@@ -2726,7 +2735,7 @@
       gap: 9px !important;
       width: fit-content;
       max-width: 100%;
-      margin: 0 auto 30px !important;
+      margin: 0 !important;
       padding: 8px 12px !important;
       border-radius: 999px !important;
       background: linear-gradient(135deg, rgba(34, 24, 22, 0.72) 0%, rgba(16, 18, 28, 0.88) 55%, rgba(12, 14, 22, 0.94) 100%) !important;
@@ -4611,7 +4620,8 @@
 
         </div>
 
-        <!-- Mode Tabs -->
+        <!-- Mode Tabs + Pro Squish Switch -->
+        <div class="tab-track-row">
         <div class="tab-track" role="tablist" aria-label="Studio Mode">
           <span class="tab-track-brand">CELORA</span>
           <button class="tab-pill active" role="tab" aria-selected="true" data-mode="image">
@@ -4631,6 +4641,8 @@
             <span>Photo Edit</span>
             <span class="pro-tab-badge">PRO</span>
           </button>
+        </div>
+        <div id="webProSquishMount"></div>
         </div>
 
         <div class="studio-grid" id="mainStudioGrid">
@@ -7585,7 +7597,7 @@
       }
 
 
-      // Pro Engine Toggle (Pro users + Owner switch between Pro & Standard GPU pools; locked for Free users)
+      // Pro Squish Switch right beside Photo Edit PRO (OFF by default for everyone; Pro users can flick ON)
       (function () {
         var PRO_KEY = 'celora_use_pro_engine';
         function isUserPro() {
@@ -7596,52 +7608,24 @@
         }
         window.getCeloraProToggle = function () {
           if (!isUserPro()) return false;
-          var saved = localStorage.getItem(PRO_KEY);
-          return saved === null ? true : saved === '1';
+          return localStorage.getItem(PRO_KEY) === '1';
         };
-        if (tabBar && !document.getElementById('webProEngineToggle')) {
-          var tBtn = document.createElement('button');
-          tBtn.type = 'button';
-          tBtn.id = 'webProEngineToggle';
-          tBtn.className = 'tab-pill';
-          tBtn.style.cssText = 'display:inline-flex;align-items:center;gap:7px;padding:6px 11px;font-size:12px;font-weight:600;letter-spacing:0.02em;cursor:pointer;transition:all .18s ease;';
-          tabBar.appendChild(tBtn);
-
-          function renderProToggle() {
-            var pro = isUserPro();
-            var on = window.getCeloraProToggle();
-            if (!pro) {
-              tBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.75"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Pro</span><span style="width:24px;height:13px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;display:inline-block"><span style="position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.45)"></span></span>';
-              tBtn.style.borderColor = 'rgba(255,255,255,0.12)';
-              tBtn.style.color = 'rgba(255,255,255,0.68)';
-              tBtn.style.background = 'rgba(255,255,255,0.04)';
-              tBtn.title = 'Upgrade to Celora Pro to unlock the dedicated Pro GPU engine';
-            } else if (on) {
-              tBtn.innerHTML = '<span>Pro</span><span style="width:26px;height:14px;border-radius:999px;background:#ef5a3c;position:relative;display:inline-block;box-shadow:0 0 8px rgba(239,90,60,.45)"><span style="position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#fff"></span></span>';
-              tBtn.style.borderColor = 'rgba(239,90,60,0.55)';
-              tBtn.style.color = '#fff';
-              tBtn.style.background = 'rgba(239,90,60,0.14)';
-              tBtn.title = 'Pro Engine ON (Dedicated Pro GPU pool). Click to switch to Standard.';
-            } else {
-              tBtn.innerHTML = '<span>Pro</span><span style="width:26px;height:14px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;display:inline-block"><span style="position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.7)"></span></span>';
-              tBtn.style.borderColor = 'rgba(255,255,255,0.16)';
-              tBtn.style.color = 'rgba(255,255,255,0.75)';
-              tBtn.style.background = 'rgba(255,255,255,0.05)';
-              tBtn.title = 'Pro Engine OFF (Using Standard pool). Click to enable Pro pool.';
-            }
-          }
-          tBtn.addEventListener('click', function () {
-            if (!isUserPro()) {
+        var mount = document.getElementById('webProSquishMount');
+        if (mount && window.CeloraUI && window.CeloraUI.mountSquishSwitch) {
+          var sw = window.CeloraUI.mountSquishSwitch(mount, {
+            label: 'Pro',
+            locked: !isUserPro(),
+            checked: window.getCeloraProToggle(),
+            onChange: function (on) {
+              localStorage.setItem(PRO_KEY, on ? '1' : '0');
+            },
+            onLockedClick: function () {
               if (window.openCeloraProPricingModal) window.openCeloraProPricingModal();
-              return;
             }
-            var next = !window.getCeloraProToggle();
-            localStorage.setItem(PRO_KEY, next ? '1' : '0');
-            renderProToggle();
           });
-          renderProToggle();
-          window.addEventListener('storage', renderProToggle);
-          setInterval(renderProToggle, 2500);
+          setInterval(function () {
+            if (sw) sw.update({ locked: !isUserPro(), checked: window.getCeloraProToggle() });
+          }, 2000);
         }
       })();
 

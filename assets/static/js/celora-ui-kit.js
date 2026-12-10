@@ -1668,6 +1668,166 @@
   /* =========================================================================
      PUBLIC API
      ========================================================================= */
+
+  /* =========================================================================
+     PRO SQUISH SWITCH (Spring stretch-with-speed & squash-at-end physics)
+     ========================================================================= */
+  function mountSquishSwitch(host, opts) {
+    if (!host) return null;
+    opts = opts || {};
+
+    var checked = Boolean(opts.checked);
+    var locked = Boolean(opts.locked);
+    var label = opts.label || 'Pro';
+
+    host.innerHTML = '';
+    var wrap = document.createElement('button');
+    wrap.type = 'button';
+    wrap.className = 'celora-squish-pill';
+    wrap.setAttribute('role', 'switch');
+    wrap.setAttribute('aria-checked', (checked && !locked) ? 'true' : 'false');
+    wrap.style.cssText = [
+      'display:inline-flex', 'align-items:center', 'gap:8px',
+      'padding:7px 12px 7px 9px', 'border-radius:999px',
+      'border:1px solid rgba(255,255,255,0.14)',
+      'background:linear-gradient(135deg, rgba(24,20,24,0.86), rgba(14,16,24,0.94))',
+      'backdrop-filter:blur(18px)', '-webkit-backdrop-filter:blur(18px)',
+      'box-shadow:0 10px 28px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.12)',
+      'color:#f4f4f6', 'font-size:12.5px', 'font-weight:700',
+      'letter-spacing:0.02em', 'cursor:pointer', 'user-select:none',
+      'transition:border-color .18s ease, box-shadow .18s ease, background .18s ease',
+      'flex-shrink:0', 'white-space:nowrap'
+    ].join(';');
+
+    var track = document.createElement('span');
+    track.style.cssText = [
+      'position:relative', 'display:inline-block',
+      'width:42px', 'height:24px', 'border-radius:999px',
+      'background:rgba(255,255,255,0.14)',
+      'box-shadow:inset 0 1px 3px rgba(0,0,0,0.45)',
+      'transition:background .22s ease, box-shadow .22s ease',
+      'flex-shrink:0'
+    ].join(';');
+
+    var thumb = document.createElement('span');
+    thumb.style.cssText = [
+      'position:absolute', 'top:3px', 'left:3px',
+      'width:18px', 'height:18px', 'border-radius:999px',
+      'background:#ffffff', 'box-shadow:0 2px 6px rgba(0,0,0,0.35)',
+      'transform-origin:center center', 'will-change:transform'
+    ].join(';');
+    track.appendChild(thumb);
+
+    var lbl = document.createElement('span');
+    lbl.textContent = label;
+    lbl.style.cssText = 'display:inline-flex;align-items:center;gap:5px;';
+
+    var lockEl = document.createElement('span');
+    lockEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    lockEl.style.cssText = 'display:none;align-items:center;opacity:0.7;';
+
+    wrap.appendChild(track);
+    wrap.appendChild(lbl);
+    wrap.appendChild(lockEl);
+    host.appendChild(wrap);
+
+    var TRAVEL = 18;
+    var x = (checked && !locked) ? TRAVEL : 0;
+    var v = 0;
+    var rafId = null;
+
+    function applyVisualState() {
+      var active = checked && !locked;
+      wrap.setAttribute('aria-checked', active ? 'true' : 'false');
+      lockEl.style.display = locked ? 'inline-flex' : 'none';
+      if (active) {
+        track.style.background = 'linear-gradient(135deg, #f16748, #df4c2d)';
+        track.style.boxShadow = '0 0 14px rgba(239,90,60,0.45), inset 0 1px 1px rgba(255,255,255,0.22)';
+        wrap.style.borderColor = 'rgba(239,90,60,0.55)';
+        wrap.title = 'Pro Engine ON (Dedicated Pro GPU pool). Click to switch to Standard.';
+      } else if (locked) {
+        track.style.background = 'rgba(255,255,255,0.10)';
+        track.style.boxShadow = 'inset 0 1px 3px rgba(0,0,0,0.45)';
+        wrap.style.borderColor = 'rgba(255,255,255,0.12)';
+        wrap.title = 'Upgrade to Celora Pro to unlock the dedicated Pro GPU engine.';
+      } else {
+        track.style.background = 'rgba(255,255,255,0.16)';
+        track.style.boxShadow = 'inset 0 1px 3px rgba(0,0,0,0.45)';
+        wrap.style.borderColor = 'rgba(255,255,255,0.15)';
+        wrap.title = 'Pro Engine OFF (Using Standard GPU pool). Click to activate Pro.';
+      }
+    }
+
+    function stepSpring() {
+      var target = (checked && !locked) ? TRAVEL : 0;
+      var dt = 1 / 60;
+      var k = 380;
+      var damp = 24;
+      var force = -k * (x - target) - damp * v;
+      v += force * dt;
+      x += v * dt;
+
+      var speed = Math.abs(v);
+      var sx = 1;
+      var sy = 1;
+      if ((x <= 0.7 && target === 0 && speed > 14) || (x >= TRAVEL - 0.7 && target === TRAVEL && speed > 14)) {
+        var sq = Math.min(speed / 320, 0.24);
+        sx = 1 - sq;
+        sy = 1 + sq * 0.9;
+      } else {
+        var st = Math.min(speed / 240, 0.42);
+        sx = 1 + st;
+        sy = 1 - st * 0.34;
+      }
+
+      var clampedX = Math.max(-1.2, Math.min(TRAVEL + 1.2, x));
+      thumb.style.transform = 'translate3d(' + clampedX.toFixed(2) + 'px, 0, 0) scaleX(' + sx.toFixed(3) + ') scaleY(' + sy.toFixed(3) + ')';
+
+      if (Math.abs(x - target) < 0.08 && speed < 0.35) {
+        x = target;
+        v = 0;
+        thumb.style.transform = 'translate3d(' + target + 'px, 0, 0) scaleX(1) scaleY(1)';
+        rafId = null;
+        return;
+      }
+      rafId = requestAnimationFrame(stepSpring);
+    }
+
+    function kickSpring(impulse) {
+      v += impulse;
+      if (!rafId) rafId = requestAnimationFrame(stepSpring);
+    }
+
+    thumb.style.transform = 'translate3d(' + x + 'px, 0, 0) scaleX(1) scaleY(1)';
+    applyVisualState();
+
+    wrap.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (locked) {
+        kickSpring(42);
+        if (typeof opts.onLockedClick === 'function') opts.onLockedClick();
+        return;
+      }
+      checked = !checked;
+      applyVisualState();
+      kickSpring(checked ? 165 : -165);
+      if (typeof opts.onChange === 'function') opts.onChange(checked);
+    });
+
+    return {
+      update: function (nextOpts) {
+        nextOpts = nextOpts || {};
+        var nextLocked = Boolean(nextOpts.locked);
+        var nextChecked = nextLocked ? false : Boolean(nextOpts.checked);
+        var changed = (nextLocked !== locked) || (nextChecked !== checked);
+        locked = nextLocked;
+        checked = nextChecked;
+        applyVisualState();
+        if (changed) kickSpring(checked ? 140 : -140);
+      }
+    };
+  }
+
   global.CeloraUI = {
     mountBot,
     openFloatingPanel,
@@ -1677,6 +1837,7 @@
     openFeedbackPopover,
     openBotColorPopover,
     openStudioOnboarding,
+    mountSquishSwitch,
     BOT_TYPES: ['star', 'clover', 'cat', 'cloud', 'droid', 'ghost'],
     getSavedBotType() {
       return localStorage.getItem('celora_bot_avatar_type') || 'star';

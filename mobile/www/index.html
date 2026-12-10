@@ -2804,11 +2804,14 @@
         </div>
       </section>
 
-      <!-- Floating Liquid Glass Media Switcher inside Create Tab -->
-      <div class="create-mode-bar" id="createModeBar" role="tablist" aria-label="Media Mode">
-        <button type="button" class="create-mode-btn active" data-cmode="image">Photo</button>
-        <button type="button" class="create-mode-btn" data-cmode="video">Video</button>
-        <button type="button" class="create-mode-btn" data-cmode="gif">GIF</button>
+      <!-- Floating Liquid Glass Media Switcher + Pro Squish Switch -->
+      <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+        <div class="create-mode-bar" id="createModeBar" role="tablist" aria-label="Media Mode" style="margin:0;">
+          <button type="button" class="create-mode-btn active" data-cmode="image">Photo</button>
+          <button type="button" class="create-mode-btn" data-cmode="video">Video</button>
+          <button type="button" class="create-mode-btn" data-cmode="gif">GIF</button>
+        </div>
+        <div id="mobProSquishMount"></div>
       </div>
       <div id="mobAuraGlow" aria-hidden="true"></div>
       <div id="mobRevealBeam" aria-hidden="true"></div>
@@ -6366,7 +6369,7 @@
       }
 
 
-      // Pro Engine Toggle inside Mobile Mini-Bar (Pro users + Owner toggle; locked for Free users)
+      // Pro Squish Switch beside Mobile Create Mode Bar (OFF by default for everyone; Pro users can flick ON)
       (function () {
         var PRO_KEY = 'celora_use_pro_engine';
         function isMobPro() {
@@ -6377,51 +6380,25 @@
         }
         window.getCeloraMobProToggle = function () {
           if (!isMobPro()) return false;
-          var saved = localStorage.getItem(PRO_KEY);
-          return saved === null ? true : saved === '1';
+          return localStorage.getItem(PRO_KEY) === '1';
         };
-        var bar = document.getElementById('celoraMiniBar');
-        if (bar && !document.getElementById('mobProEngineToggle')) {
-          var tBtn = document.createElement('button');
-          tBtn.type = 'button';
-          tBtn.id = 'mobProEngineToggle';
-          tBtn.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.15);font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
-          var acts = bar.querySelector('.lg-mini-actions') || bar;
-          acts.appendChild(tBtn);
-
-          function renderMobToggle() {
-            var pro = isMobPro();
-            var on = window.getCeloraMobProToggle();
-            if (!pro) {
-              tBtn.innerHTML = '&#x1F512; Pro';
-              tBtn.style.background = 'rgba(255,255,255,.06)';
-              tBtn.style.borderColor = 'rgba(255,255,255,.14)';
-              tBtn.style.color = 'rgba(255,255,255,.65)';
-            } else if (on) {
-              tBtn.innerHTML = 'Pro <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef5a3c;box-shadow:0 0 6px #ef5a3c"></span>';
-              tBtn.style.background = 'rgba(239,90,60,.18)';
-              tBtn.style.borderColor = 'rgba(239,90,60,.55)';
-              tBtn.style.color = '#fff';
-            } else {
-              tBtn.innerHTML = 'Pro <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)"></span>';
-              tBtn.style.background = 'rgba(255,255,255,.06)';
-              tBtn.style.borderColor = 'rgba(255,255,255,.16)';
-              tBtn.style.color = 'rgba(255,255,255,.72)';
-            }
-          }
-          tBtn.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            if (!isMobPro()) {
+        var mount = document.getElementById('mobProSquishMount');
+        if (mount && window.CeloraUI && window.CeloraUI.mountSquishSwitch) {
+          var sw = window.CeloraUI.mountSquishSwitch(mount, {
+            label: 'Pro',
+            locked: !isMobPro(),
+            checked: window.getCeloraMobProToggle(),
+            onChange: function (on) {
+              localStorage.setItem(PRO_KEY, on ? '1' : '0');
+            },
+            onLockedClick: function () {
               var sheet = document.getElementById('mobProUpgradeSheet');
               if (sheet) sheet.classList.add('open');
-              return;
             }
-            var next = !window.getCeloraMobProToggle();
-            localStorage.setItem(PRO_KEY, next ? '1' : '0');
-            renderMobToggle();
           });
-          renderMobToggle();
-          setInterval(renderMobToggle, 2500);
+          setInterval(function () {
+            if (sw) sw.update({ locked: !isMobPro(), checked: window.getCeloraMobProToggle() });
+          }, 2000);
         }
       })();
 
