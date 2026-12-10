@@ -850,6 +850,7 @@ def cartoonize_image(
         raise ValueError(f"Could not read image: {input_path}")
 
     orig_h, orig_w = img_bgr.shape[:2]
+    engine_used = "Celora Fast" if style_id.startswith("opencv_") else "Celora Studio"
 
     if style_id in CLOUD_STYLE_MAP:
         working_path = input_path
