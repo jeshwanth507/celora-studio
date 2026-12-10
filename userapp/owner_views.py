@@ -82,8 +82,9 @@ def _csv_safe(val) -> str:
 
 
 def owner_dashboard_page(request):
-    """Render the private Owner Command Dashboard (404 if a logged-in non-admin visits)."""
-    if getattr(request, "user", None) and request.user.is_authenticated and not is_owner_user(request.user):
+    """Render the private Owner Command Dashboard (strict 404 for anonymous & non-owner visitors)."""
+    owner = _get_bearer_user(request)
+    if not is_owner_user(owner):
         raise Http404("Not found.")
     owner_path = "/" + getattr(settings, "OWNER_DASHBOARD_PATH", "celora-command/").lstrip("/")
     return render(

@@ -28,7 +28,7 @@ from cartoonify.middleware import is_same_origin_request
 
 import requests as _http
 from django.conf import settings
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, login as django_auth_login, logout as django_auth_logout
 from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import IntegrityError
@@ -621,6 +621,11 @@ def api_auth_login(request):
     _clear_login_failures(rl_key)
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
+    if getattr(user, "is_admin", False):
+        try:
+            django_auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        except Exception:
+            pass
     token = _issue_token(user, device)
     _audit("login_success", request, user=user, device_name=device, detail="Signed in")
     return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))

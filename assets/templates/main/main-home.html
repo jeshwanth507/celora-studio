@@ -902,7 +902,7 @@
 
     .stage-canvas-wrap.side-by-side .compare-layer {
       position: relative;
-      clip-path: none !important;
+      clip-path: none;
     }
 
     .stage-canvas-wrap.side-by-side .compare-handle {
@@ -916,7 +916,7 @@
     }
 
     .stage-canvas-wrap.output-only .compare-after {
-      clip-path: none !important;
+      clip-path: none;
     }
 
     /* Telemetry Row */
@@ -1503,11 +1503,7 @@
       border-radius: 999px;
       background: radial-gradient(circle, rgba(244, 63, 94, 0.24) 0%, rgba(224, 35, 28, 0.06) 45%, transparent 72%);
       pointer-events: none;
-      animation: dlAuraPulse 6s ease-in-out infinite alternate;
-    }
-    @keyframes dlAuraPulse {
-      from { transform: scale(0.95) translate(0, 0); opacity: 0.72; }
-      to   { transform: scale(1.12) translate(-18px, 14px); opacity: 1; }
+      animation: none;
     }
     .dl-copy-col {
       position: relative;
@@ -1530,21 +1526,16 @@
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.08em;
-      color: #fda4af;
+      color: var(--vermilion-hi);
       margin-bottom: 14px;
     }
     .dl-live-dot {
       width: 7px;
       height: 7px;
       border-radius: 999px;
-      background: #f43f5e;
+      background: var(--vermilion);
       box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7);
-      animation: dlDotPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-    }
-    @keyframes dlDotPing {
-      0%   { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.75); }
-      70%  { box-shadow: 0 0 0 9px rgba(244, 63, 94, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+      animation: none; display: none;
     }
     .dl-title {
       font-size: clamp(32px, 3.6vw, 46px);
@@ -1555,7 +1546,7 @@
     }
     .dl-title em {
       font-style: italic;
-      background: linear-gradient(135deg, #ff7a5c, #f43f5e);
+      background: linear-gradient(135deg, var(--vermilion-hi), var(--vermilion));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -1599,11 +1590,7 @@
       width: 65%;
       height: 100%;
       background: linear-gradient(110deg, transparent, rgba(255,255,255,0.32), transparent);
-      animation: dlBtnSweep 3.8s ease-in-out infinite;
-    }
-    @keyframes dlBtnSweep {
-      0%, 55% { left: -120%; }
-      100%    { left: 160%; }
+      animation: none;
     }
     .dl-ios-pill {
       border-radius: 999px !important;
@@ -1633,15 +1620,11 @@
       object-fit: cover;
       object-position: center;
       display: block;
-      animation: dlFloatPhone 6.5s ease-in-out infinite;
+      animation: none; transition: transform 0.3s ease;
       transition: transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     .dl-card:hover .dl-visual-art {
       transform: scale(1.045);
-    }
-    @keyframes dlFloatPhone {
-      0%, 100% { transform: translateY(0px) scale(1.02); }
-      50%      { transform: translateY(-7px) scale(1.04); }
     }
     .dl-visual-vignette {
       position: absolute;
@@ -1686,13 +1669,9 @@
       left: 0;
       right: 0;
       height: 2px;
-      background: linear-gradient(90deg, transparent, #f43f5e, transparent);
-      box-shadow: 0 0 8px #f43f5e;
-      animation: dlLaserScan 2.6s ease-in-out infinite;
-    }
-    @keyframes dlLaserScan {
-      0%, 100% { top: 6%; opacity: 0.4; }
-      50%      { top: 90%; opacity: 1; }
+      background: linear-gradient(90deg, transparent, var(--vermilion), transparent);
+      box-shadow: 0 0 8px var(--vermilion);
+      animation: none; display: none;
     }
     .dl-qr-dock span {
       display: block;
@@ -2532,11 +2511,7 @@
       width: 7px; height: 7px; border-radius: 50%;
       background: #ff5a3c;
       box-shadow: 0 0 10px #ff5a3c;
-      animation: proPulse 1.6s ease-in-out infinite;
-    }
-    @keyframes proPulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.8); }
+      animation: none; display: none;
     }
     .pro-reel-stage {
       position: relative;
@@ -2556,7 +2531,7 @@
       position: absolute; inset: 0;
       overflow: hidden;
       clip-path: inset(0 0 0 50%);
-      animation: proWipe 5.4s ease-in-out infinite;
+      animation: proWipe 1.4s ease-out 1 forwards;
     }
     @keyframes proWipe {
       0%, 100% { clip-path: inset(0 0 0 18%); }
@@ -2567,7 +2542,7 @@
       width: 2px; background: rgba(255,255,255,0.88);
       box-shadow: 0 0 16px rgba(255,90,60,0.8);
       pointer-events: none;
-      animation: proDivider 5.4s ease-in-out infinite;
+      animation: proDivider 1.4s ease-out 1 forwards;
     }
     @keyframes proDivider {
       0%, 100% { left: 18%; }
@@ -2695,7 +2670,7 @@
     .pro-feat-list li {
       font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 6px;
     }
-    .pro-feat-list li::before { content: "✓"; color: #ff7a5c; font-weight: 800; }
+    .pro-feat-list li::before { content: "✓"; color: var(--vermilion-hi); font-weight: 800; }
     .pro-waitlist-form {
       display: flex; gap: 8px;
     }
@@ -3042,12 +3017,8 @@
       inset: 0;
       background: linear-gradient(108deg, transparent 36%, rgba(255, 140, 105, 0.22) 50%, transparent 64%);
       transform: translateX(-120%);
-      animation: celoraCardSweep 5.2s ease-in-out infinite;
+      animation: none;
       pointer-events: none;
-    }
-    @keyframes celoraCardSweep {
-      0%, 55% { transform: translateX(-120%); }
-      100% { transform: translateX(140%); }
     }
     .celora-vis-pill {
       position: absolute;
@@ -3107,15 +3078,11 @@
       border-radius: 50%;
       background: #ff5636;
       box-shadow: 0 0 10px #ff5636;
-      animation: celoraLivePulse 1.8s ease-in-out infinite;
+      animation: none;
     }
     .celora-pulse-dot.is-emerald {
       background: #10b981;
       box-shadow: 0 0 10px #10b981;
-    }
-    @keyframes celoraLivePulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.45); opacity: 0.55; }
     }
     .celora-plan-name {
       font-family: 'Instrument Serif', Georgia, serif;
@@ -3215,11 +3182,7 @@
       position: absolute;
       top: 0; left: -120%; width: 70%; height: 100%;
       background: linear-gradient(105deg, transparent, rgba(255,255,255,0.34), transparent);
-      animation: celoraBtnShimmer 3.4s ease-in-out infinite;
-    }
-    @keyframes celoraBtnShimmer {
-      0%, 58% { left: -120%; }
-      100% { left: 150%; }
+      animation: none;
     }
     .celora-plan-card.is-pro .celora-plan-cta:hover {
       background: linear-gradient(135deg, #ff6446 0%, #ef4125 100%);
@@ -3256,11 +3219,7 @@
       height: 100%;
       object-fit: cover;
       display: block;
-      animation: celoraSlowBreathe 14s ease-in-out infinite alternate;
-    }
-    @keyframes celoraSlowBreathe {
-      0% { transform: scale(1); }
-      100% { transform: scale(1.06); }
+      animation: none;
     }
     .celora-faq-visual-wrap::after {
       content: "";
@@ -4968,7 +4927,7 @@
         <div class="pro-video-studio" id="proVideoStudioView" aria-label="Celora Pro AI Video Studio">
           <div class="pvs-col">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <span class="pro-live-pill"><span class="pro-live-dot"></span> CELORA PRO VIDEO STUDIO</span>
+              <span class="pro-live-pill">CELORA PRO VIDEO STUDIO</span>
               <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:11.5px;color:#9eb0c4;">HD · Synced Audio · Zero Watermark</span><button type="button" id="webPromptNotesBtn" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#e2e8f0;font-size:11.5px;font-weight:600;cursor:pointer;">Saved Prompts</button></div>
             </div>
 
@@ -5028,7 +4987,7 @@
             <div class="pvs-gate-card" style="padding:0;overflow:hidden;max-width:440px;width:92%;border-radius:22px;border:1px solid rgba(255,255,255,0.14);background:linear-gradient(160deg,rgba(19,22,34,0.96),rgba(11,13,21,0.98));box-shadow:0 28px 70px rgba(0,0,0,0.65);">
               <div style="position:relative;height:156px;overflow:hidden;background:#0b0d14;">
                 <img src="/static/celora_samples/sample_orig.jpg" alt="Original frame" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.55;">
-                <img src="/static/celora_samples/sample_painted_anime.jpg" alt="Stylized AI motion frame" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 50%);animation:pvsGateSweep 4.2s ease-in-out infinite alternate;">
+                <img src="/static/celora_samples/sample_painted_anime.jpg" alt="Stylized AI motion frame" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 50%);">
                 <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,13,21,0.15) 0%,rgba(11,13,21,0.92) 100%);"></div>
                 <div style="position:absolute;top:12px;left:14px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(11,13,21,0.72);backdrop-filter:blur(10px);border:1px solid rgba(245,208,97,0.45);font-size:10.5px;font-weight:700;letter-spacing:0.08em;color:#fde68a;">
                   <span style="width:6px;height:6px;border-radius:50%;background:#f5d061;box-shadow:0 0 8px #f5d061;"></span>CELORA PRO VIDEO
@@ -5048,14 +5007,13 @@
               </div>
             </div>
           </div>
-          <style>@keyframes pvsGateSweep{0%{clip-path:inset(0 0 0 68%);}100%{clip-path:inset(0 0 0 28%);}}</style>
         </div>
 
         <!-- Locked Photo Edit PRO Showcase (Web Paywall + Free Android App CTA) -->
         <div class="pro-showcase" id="proPhotoEditView" aria-label="Celora Pro Photo Edit Showcase">
           <div class="pro-demo-card">
             <div class="pro-demo-head">
-              <div class="pro-live-pill"><span class="pro-live-dot"></span> LIVE PREMIUM PREVIEW</div>
+              <div class="pro-live-pill">PRO DARKROOM PREVIEW</div>
               <span style="font-size:12px;color:#94a3b8;" id="proReelSubtitle">Exposure, 6-Zone Tone &amp; Auto-Tone</span>
             </div>
 

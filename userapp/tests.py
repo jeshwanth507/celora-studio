@@ -388,13 +388,13 @@ class CeloraApiSecurityTests(TestCase):
         for i in range(6):
             r = self.client.post(
                 "/api/waitlist",
-                data=json.dumps({"email": f"u{i}@example.com", "plan": "monthly"}),
+                data=json.dumps({"email": self.user.email, "plan": "monthly"}),
                 content_type="application/json",
             )
             self.assertEqual(r.status_code, 200)
         blocked = self.client.post(
             "/api/waitlist",
-            data=json.dumps({"email": "u7@example.com", "plan": "monthly"}),
+            data=json.dumps({"email": self.user.email, "plan": "monthly"}),
             content_type="application/json",
         )
         self.assertEqual(blocked.status_code, 429)
@@ -706,4 +706,38 @@ class ProTokenRoutingTests(TestCase):
             self.assertIsNone(_resolve_hf_token(req_off, pro_user))
             # Free user forging use_pro_token=1 MUST NEVER receive HF_PRO_TOKEN
             self.assertIsNone(_resolve_hf_token(req_on, free_user))
+
+class OwnerDashboardPageSecurityTests(TestCase):
+    def test_owner_dashboard_page_returns_404_for_anonymous_and_normal_users(self):
+        from django.conf import settings
+        from django.contrib.auth.hashers import make_password
+        from userapp.models import MyUser
+
+        url = "/" + getattr(settings, "OWNER_DASHBOARD_PATH", "celora-command/").lstrip("/")
+        # Anonymous visitor -> strict 404
+        r_anon = self.client.get(url)
+        self.assertEqual(r_anon.status_code, 404)
+
+        # Normal authenticated user -> strict 404
+        normal = MyUser.objects.create(
+            fullname="Normal User",
+            email="norm_dash@example.com",
+            password=make_password("StrongPass123!"),
+            is_admin=False,
+        )
+        self.client.force_login(normal)
+        r_norm = self.client.get(url)
+        self.assertEqual(r_norm.status_code, 404)
+
+        # Authenticated owner -> 200 OK
+        owner = MyUser.objects.create(
+            fullname="Owner Admin",
+            email="owner_dash@example.com",
+            password=make_password("StrongPass123!"),
+            is_admin=True,
+        )
+        with patch.dict(os.environ, {"OWNER_EMAIL": "owner_dash@example.com"}):
+            self.client.force_login(owner)
+            r_owner = self.client.get(url)
+            self.assertEqual(r_owner.status_code, 200)
 

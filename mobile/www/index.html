@@ -556,8 +556,8 @@
     }
     .pill-cta-white:hover::before, .pill-cta-red:hover::before, .go-btn:hover::before { left: 140%; }
     .proc-fill {
-      background: linear-gradient(90deg, var(--vermilion), var(--vermilion-hi), #ff9c8a) !important;
-      background-size: 200% 100% !important;
+      background: linear-gradient(90deg, var(--vermilion), var(--vermilion-hi), #ff9c8a);
+      background-size: 200% 100%;
       animation: appShimmer 1.4s linear infinite;
       box-shadow: 0 0 14px rgba(255, 90, 60, 0.8);
     }
@@ -737,7 +737,7 @@
       border-radius: 50%;
       background: radial-gradient(circle, rgba(255, 90, 60, 0.24) 0%, rgba(245, 158, 11, 0.10) 45%, transparent 72%);
       filter: blur(18px);
-      animation: splashPulse 1.8s ease-in-out infinite;
+      animation: splashPulse 1.2s ease-out 1 forwards;
     }
     @keyframes splashPulse {
       0%, 100% { transform: scale(0.88); opacity: 0.55; }
@@ -1336,7 +1336,7 @@
     }
 
     body, .phone-frame {
-      background: #060709 !important;
+      background: #060709;
       font-variant-numeric: tabular-nums;
     }
 
@@ -1348,33 +1348,33 @@
         background-color 180ms ease,
         border-color 180ms ease,
         box-shadow 220ms ease,
-        color 180ms ease !important;
+        color 180ms ease;
       will-change: transform;
     }
     .dock-item:active, .fab-pill:active, .lr-icon-btn:active, .lr-cat-pill:active,
     .lr-preset-card:active, .lr-aspect-card:active, .lr-seg-btn:active,
     .lr-mask-chip:active, .lr-pick-cta:active, .wiz-card:active, .style-card:active {
-      transform: scale(0.93) !important;
-      transition-duration: 90ms !important;
+      transform: scale(0.93);
+      transition-duration: 90ms;
     }
 
     /* Floating Frosted Obsidian Dock with Active Glow Pill */
     .dock {
-      background: linear-gradient(180deg, rgba(16, 18, 25, 0.92), rgba(9, 11, 16, 0.98)) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+      background: linear-gradient(180deg, rgba(16, 18, 25, 0.92), rgba(9, 11, 16, 0.98));
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
       box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
     }
     .dock-item {
       border-radius: 999px;
-      padding: 7px 4px !important;
-      font-size: 11px !important;
+      padding: 7px 4px;
+      font-size: 11px;
       letter-spacing: 0.02em;
     }
     .dock-item.active {
-      background: rgba(255, 77, 46, 0.16) !important;
-      color: #ffffff !important;
+      background: rgba(255, 77, 46, 0.16);
+      color: #ffffff;
       box-shadow: inset 0 0 0 1px rgba(255, 77, 46, 0.48), 0 0 18px rgba(255, 77, 46, 0.18);
       animation: appPillPop 320ms var(--app-spring);
     }
@@ -1395,13 +1395,13 @@
 
     /* Specular Lightroom Darkroom Panels */
     .lr-topbar {
-      background: linear-gradient(180deg, rgba(14, 16, 22, 0.96), rgba(9, 11, 16, 0.92)) !important;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+      background: linear-gradient(180deg, rgba(14, 16, 22, 0.96), rgba(9, 11, 16, 0.92));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04);
     }
     .lr-panel {
-      background: linear-gradient(180deg, rgba(13, 15, 22, 0.96), rgba(8, 10, 14, 0.99)) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+      background: linear-gradient(180deg, rgba(13, 15, 22, 0.96), rgba(8, 10, 14, 0.99));
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
     }
     .lr-slider-val {
@@ -1712,8 +1712,8 @@
 
     /* Direct Camera Capture Button inside CTA Row */
     .cta-row {
-      grid-template-columns: auto auto auto 1fr !important;
-      gap: 8px !important;
+      grid-template-columns: auto auto auto 1fr;
+      gap: 8px;
     }
     .cam-btn {
       height: 46px;
@@ -1736,8 +1736,8 @@
        EXACT iOS 26 APPLE MUSIC FLOATING LIQUID GLASS DOCK + MINI-BAR
        ================================================================ */
     .control-deck {
-      background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.72) 45%, rgba(0,0,0,0.94) 100%) !important;
-      border-top: none !important;
+      background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.72) 45%, rgba(0,0,0,0.94) 100%);
+      border-top: none;
       padding-bottom: calc(env(safe-area-inset-bottom, 10px) + 10px) !important;
       pointer-events: none;
     }
@@ -1833,26 +1833,26 @@
 
     /* Floating 4-Tab iOS 26 Liquid Glass Capsule Dock */
     .tab-dock {
-      position: relative !important;
-      display: grid !important;
-      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-      align-items: center !important;
-      padding: 5px 6px !important;
-      margin: 0 2px !important;
-      border-radius: 999px !important;
-      background: linear-gradient(155deg, rgba(36, 40, 52, 0.56) 0%, rgba(16, 18, 25, 0.68) 100%) !important;
-      border: 1px solid rgba(255, 255, 255, 0.26) !important;
-      backdrop-filter: blur(28px) saturate(220%) brightness(1.12) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(220%) brightness(1.12) !important;
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: center;
+      padding: 5px 6px;
+      margin: 0 2px;
+      border-radius: 999px;
+      background: linear-gradient(155deg, rgba(36, 40, 52, 0.56) 0%, rgba(16, 18, 25, 0.68) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      backdrop-filter: blur(28px) saturate(220%) brightness(1.12);
+      -webkit-backdrop-filter: blur(28px) saturate(220%) brightness(1.12);
       box-shadow:
         inset 0 1.5px 0 rgba(255, 255, 255, 0.48),
         inset 0 -1px 0 rgba(255, 255, 255, 0.14),
         inset 0 0 22px rgba(255, 255, 255, 0.06),
-        0 18px 44px rgba(0, 0, 0, 0.68) !important;
+        0 18px 44px rgba(0, 0, 0, 0.68);
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
-      overflow: visible !important;
+      overflow: visible;
     }
 
     /* Sliding Magnifying Liquid Glass Droplet Lens (exact iOS 26 Apple Music scrub bubble) */
@@ -1891,22 +1891,22 @@
     .dock-item {
       position: relative;
       z-index: 2;
-      display: flex !important;
-      flex-direction: column !important;
-      align-items: center !important;
-      justify-content: center !important;
-      gap: 3px !important;
-      height: 50px !important;
-      padding: 4px 2px !important;
-      border: none !important;
-      background: transparent !important;
-      border-radius: 999px !important;
-      color: rgba(235, 240, 248, 0.72) !important;
-      font-size: 10px !important;
-      font-weight: 700 !important;
-      letter-spacing: 0.01em !important;
-      transition: color 180ms ease, transform 220ms cubic-bezier(0.22, 1.3, 0.36, 1) !important;
-      box-shadow: none !important;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 50px;
+      padding: 4px 2px;
+      border: none;
+      background: transparent;
+      border-radius: 999px;
+      color: rgba(235, 240, 248, 0.72);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      transition: color 180ms ease, transform 220ms cubic-bezier(0.22, 1.3, 0.36, 1);
+      box-shadow: none;
     }
     .dock-item svg {
       width: 21px;
@@ -1914,8 +1914,8 @@
       transition: transform 220ms cubic-bezier(0.22, 1.3, 0.36, 1), filter 180ms ease;
     }
     .dock-item.active {
-      color: #ffffff !important;
-      background: transparent !important;
+      color: #ffffff;
+      background: transparent;
     }
     .dock-item.active svg {
       color: #ff6b4e;
@@ -1923,8 +1923,8 @@
       transform: scale(1.08);
     }
     .dock-item.is-magnified {
-      color: #ffffff !important;
-      transform: scale(1.16) translateY(-1px) !important;
+      color: #ffffff;
+      transform: scale(1.16) translateY(-1px);
     }
     .dock-item.is-magnified svg {
       color: #5ce1ff;
@@ -1933,23 +1933,23 @@
 
     /* Liquid Glass Buttons across Mobile Studio */
     .go-btn, .pill-cta-red {
-      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72)) !important;
-      border: 1px solid rgba(255, 195, 180, 0.5) !important;
-      backdrop-filter: blur(18px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
-      box-shadow: inset 0 1.5px 0 rgba(255, 232, 224, 0.62), 0 10px 26px rgba(255, 77, 46, 0.38) !important;
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72));
+      border: 1px solid rgba(255, 195, 180, 0.5);
+      backdrop-filter: blur(18px) saturate(190%);
+      -webkit-backdrop-filter: blur(18px) saturate(190%);
+      box-shadow: inset 0 1.5px 0 rgba(255, 232, 224, 0.62), 0 10px 26px rgba(255, 77, 46, 0.38);
     }
     .pick-btn, .fab-pill, .circle-btn, .lr-icon-btn {
-      background: linear-gradient(155deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)) !important;
-      border: 1px solid rgba(255, 255, 255, 0.22) !important;
-      backdrop-filter: blur(18px) saturate(185%) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 18px rgba(0, 0, 0, 0.34) !important;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(18px) saturate(185%);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 18px rgba(0, 0, 0, 0.34);
     }
     .lr-icon-btn.primary {
-      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72)) !important;
-      border-color: rgba(255, 195, 180, 0.5) !important;
-      color: #ffffff !important;
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72));
+      border-color: rgba(255, 195, 180, 0.5);
+      color: #ffffff;
     }
 
     /* Social Aspect Export Sheet Grid */
@@ -1975,8 +1975,8 @@
     .export-aspect-btn strong { font-size: 13.5px; font-weight: 800; }
     .export-aspect-btn span { font-size: 11px; color: #9eb0c4; }
     .export-aspect-btn:active { transform: scale(0.97); }
-    .lr-studio-view { padding-bottom: 132px !important; }
-    .gallery-view { background: #000000 !important; padding-bottom: 158px !important; }
+    .lr-studio-view { padding-bottom: 132px; }
+    .gallery-view { background: #000000; padding-bottom: 158px; }
 
   
     /* Mobile Pro-Only AI Video Studio (T2V · I2V · V2V) */
@@ -2094,62 +2094,62 @@
        WEBSITE-MATCHED AUTH CARD, ACCOUNT PROFILE & CLOUD GALLERY
        ================================================================ */
     .phone-frame {
-      flex-direction: column !important;
-      width: 100% !important;
-      max-width: 100% !important;
-      height: 100dvh !important;
+      flex-direction: column;
+      width: 100%;
+      max-width: 100%;
+      height: 100dvh;
     }
     .dock {
-      position: fixed !important;
-      left: 50% !important;
-      right: auto !important;
+      position: fixed;
+      left: 50%;
+      right: auto;
       bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
-      transform: translateX(-50%) !important;
-      width: min(calc(100% - 24px), 440px) !important;
-      margin: 0 !important;
-      z-index: 45 !important;
+      transform: translateX(-50%);
+      width: min(calc(100% - 24px), 440px);
+      margin: 0;
+      z-index: 45;
       transition: transform 0.22s ease, opacity 0.2s ease;
     }
     #celoraMiniBar {
-      position: fixed !important;
-      left: 50% !important;
-      right: auto !important;
+      position: fixed;
+      left: 50%;
+      right: auto;
       bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-      transform: translateX(-50%) !important;
-      width: min(calc(100% - 24px), 440px) !important;
-      margin: 0 !important;
-      z-index: 44 !important;
+      transform: translateX(-50%);
+      width: min(calc(100% - 24px), 440px);
+      margin: 0;
+      z-index: 44;
       transition: transform 0.22s ease, opacity 0.2s ease;
     }
     #celoraMiniBar.hidden {
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transform: translate(-50%, 16px) !important;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 16px);
     }
     body.kb-open .dock,
     body.kb-open #celoraMiniBar {
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transform: translate(-50%, 140%) !important;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 140%);
     }
 
     /* Centered vertical containers on tablets & wide portrait devices */
     @media (min-width: 700px) {
       .home-view {
-        padding-left: max(20px, calc((100% - 680px) / 2)) !important;
-        padding-right: max(20px, calc((100% - 680px) / 2)) !important;
+        padding-left: max(20px, calc((100% - 680px) / 2));
+        padding-right: max(20px, calc((100% - 680px) / 2));
       }
       .mob-pro-vid-view {
-        padding-left: max(20px, calc((100% - 620px) / 2)) !important;
-        padding-right: max(20px, calc((100% - 620px) / 2)) !important;
+        padding-left: max(20px, calc((100% - 620px) / 2));
+        padding-right: max(20px, calc((100% - 620px) / 2));
       }
       .gallery-view {
-        padding-left: max(20px, calc((100% - 760px) / 2)) !important;
-        padding-right: max(20px, calc((100% - 760px) / 2)) !important;
+        padding-left: max(20px, calc((100% - 760px) / 2));
+        padding-right: max(20px, calc((100% - 760px) / 2));
       }
       .gallery-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-        gap: 14px !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
       }
     }
 
@@ -2274,7 +2274,7 @@
       box-shadow: 0 10px 24px rgba(16, 22, 34, 0.25);
     }
     #authSheet #appForgotBtn {
-      color: #475569 !important;
+      color: #475569;
       font-weight: 600;
     }
     .auth-v2-foot {
