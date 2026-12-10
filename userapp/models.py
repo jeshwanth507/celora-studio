@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 from django.contrib.auth.models import BaseUserManager, AbstractBaseUser
 
 
@@ -28,6 +29,10 @@ class MyUser(AbstractBaseUser):
     )
     is_active = models.BooleanField(default=True)
     is_admin = models.BooleanField(default=False)
+    is_pro = models.BooleanField(default=False)
+    pro_expires_at = models.DateTimeField(null=True, blank=True)
+    pro_granted_at = models.DateTimeField(null=True, blank=True)
+    pro_granted_by = models.CharField(max_length=255, blank=True, default="")
 
     objects = MyUserManager()
     USERNAME_FIELD = "email"
@@ -44,6 +49,16 @@ class MyUser(AbstractBaseUser):
     @property
     def is_staff(self):
         return self.is_admin
+
+    @property
+    def has_active_pro(self):
+        if self.is_admin:
+            return True
+        if not self.is_pro:
+            return False
+        if self.pro_expires_at is None:
+            return True
+        return self.pro_expires_at > timezone.now()
 
     class Meta:
         db_table = "User"
@@ -139,3 +154,20 @@ class ProWaitlist(models.Model):
 
     class Meta:
         db_table = "pro_waitlist"
+
+
+class UserActivityLog(models.Model):
+    """Audit trail of logins, conversions, Pro grants, and security events for the Owner Dashboard."""
+    user = models.ForeignKey(
+        MyUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="activity_logs"
+    )
+    email = models.CharField(max_length=255, db_index=True, blank=True, default="")
+    event_type = models.CharField(max_length=40, db_index=True)
+    ip_address = models.CharField(max_length=64, blank=True, default="")
+    device_name = models.CharField(max_length=120, blank=True, default="")
+    detail = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "user_activity_logs"
+        ordering = ["-created_at"]

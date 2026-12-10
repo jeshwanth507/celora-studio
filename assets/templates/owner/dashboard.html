@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Celora Command</title>
+  <style>
+    :root {
+      --bg: #06070a;
+      --surface: #0d1016;
+      --surface-2: #131822;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #f3f6f4;
+      --muted: #8b95a5;
+      --accent: #ff5a3c;
+      --accent-soft: rgba(255, 90, 60, 0.15);
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      font-size: 14px; line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    button, input { font-family: inherit; }
+
+    /* Unlock Gate */
+    .gate-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 20%, rgba(255,90,60,0.08), transparent 55%), var(--bg);
+    }
+    .gate-card {
+      width: 100%; max-width: 390px; padding: 28px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    }
+    .gate-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .gate-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .gate-card h1 { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+    .gate-card p { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .field input {
+      width: 100%; padding: 11px 13px; border-radius: 10px;
+      background: var(--bg); border: 1px solid var(--border-strong); color: var(--text);
+      font-size: 14px; outline: none;
+    }
+    .field input:focus { border-color: var(--accent); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border-strong);
+      background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { border-color: rgba(255,255,255,0.28); background: #1a2130; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #ff4726; border-color: #ff4726; }
+    .btn-emerald { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: #6ee7b7; }
+    .btn-amber { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+    .btn-danger { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.42); color: #fca5a5; }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 8px; }
+    .err-msg { color: #fca5a5; font-size: 12.5px; margin-top: 10px; min-height: 18px; }
+
+    /* Shell */
+    .app-shell { display: none; min-height: 100vh; flex-direction: column; }
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 22px;
+      background: rgba(6, 7, 10, 0.88); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand-left { display: flex; align-items: center; gap: 10px; }
+    .brand-title { font-weight: 800; letter-spacing: 0.04em; font-size: 14px; }
+    .owner-pill {
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--accent-soft); border: 1px solid rgba(255,90,60,0.4); color: #ffb4a2;
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .nav-tabs {
+      display: flex; gap: 6px; padding: 12px 22px 0;
+      border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+    .nav-tab {
+      padding: 9px 14px; border: none; background: transparent; color: var(--muted);
+      font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      border-bottom: 2px solid transparent; transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
+    .main-wrap { padding: 20px 22px 48px; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 15px 16px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-size: 26px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+    .split-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .split-grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px 18px;
+    }
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .panel-title { font-size: 14px; font-weight: 700; margin: 0; }
+
+    /* Bar Rows */
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; font-size: 12.5px; }
+    .bar-name { width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+    .bar-track { flex: 1; height: 8px; background: rgba(255,255,255,0.06); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), #f97316); border-radius: 999px; }
+    .bar-count { width: 42px; text-align: right; color: var(--muted); font-weight: 700; }
+
+    /* 7-day mini chart */
+    .trend-bars { display: flex; align-items: flex-end; gap: 10px; height: 130px; padding-top: 12px; }
+    .trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+    .trend-pair { display: flex; align-items: flex-end; gap: 3px; width: 100%; justify-content: center; flex: 1; }
+    .t-bar { width: 11px; border-radius: 4px 4px 0 0; min-height: 3px; }
+    .t-bar.login { background: #38bdf8; }
+    .t-bar.conv { background: var(--accent); }
+    .trend-lbl { font-size: 10.5px; color: var(--muted); }
+
+    /* Toolbar & Filters */
+    .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .search-inp {
+      flex: 1; min-width: 210px; max-width: 360px;
+      padding: 8px 12px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border-strong); color: var(--text);
+      font-size: 13px; outline: none;
+    }
+    .search-inp:focus { border-color: var(--accent); }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .pill.active { background: var(--accent-soft); border-color: rgba(255,90,60,0.5); color: #fff; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: rgba(255,255,255,0.02); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.015); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-pro { background: rgba(255,90,60,0.18); color: #ffb4a2; border: 1px solid rgba(255,90,60,0.4); }
+    .b-admin { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+    .b-free { background: rgba(255,255,255,0.06); color: var(--muted); border: 1px solid var(--border); }
+    .b-ban { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+    .b-ok { background: rgba(16,185,129,0.14); color: #6ee7b7; }
+    .b-warn { background: rgba(245,158,11,0.16); color: #fcd34d; }
+    .b-err { background: rgba(239,68,68,0.16); color: #fca5a5; }
+    .act-cell { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    /* Creations Grid */
+    .creations-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .cr-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+    .cr-media { aspect-ratio: 4/3; background: #040508; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .cr-media img, .cr-media video { width: 100%; height: 100%; object-fit: cover; }
+    .cr-meta { padding: 10px 12px; font-size: 12px; }
+    .cr-email { font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cr-sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+    /* User Dossier Drawer */
+    .drawer-bg {
+      position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.65);
+      display: none; justify-content: flex-end;
+    }
+    .drawer-bg.open { display: flex; }
+    .drawer {
+      width: 100%; max-width: 520px; height: 100%; overflow-y: auto;
+      background: var(--surface); border-left: 1px solid var(--border-strong);
+      padding: 20px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 80;
+      padding: 10px 16px; border-radius: 10px;
+      background: #141a24; border: 1px solid rgba(255,90,60,0.5); color: #fff;
+      font-size: 13px; font-weight: 600; box-shadow: 0 14px 36px rgba(0,0,0,0.6);
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="gateWrap" class="gate-wrap">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <span class="gate-dot"></span>
+        <strong style="letter-spacing:0.06em;font-size:13px;">CELORA COMMAND</strong>
+      </div>
+      <h1>Owner Verification</h1>
+      <p>Sign in with your administrator credentials to unlock telemetry, audit logs, and Pro access controls.</p>
+      <form id="ownerLoginForm">
+        <div class="field">
+          <label for="oEmail">Admin Email</label>
+          <input id="oEmail" type="email" required autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="oPass">Password</label>
+          <input id="oPass" type="password" required autocomplete="current-password" />
+        </div>
+        <button class="btn btn-primary" type="submit" style="width:100%;padding:11px;">Unlock Command Center</button>
+        <div id="gateErr" class="err-msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="appShell" class="app-shell">
+    <header class="topbar">
+      <div class="brand-left">
+        <span class="gate-dot"></span>
+        <span class="brand-title">CELORA COMMAND</span>
+        <span class="owner-pill" id="ownerEmailPill">OWNER</span>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-sm" id="refreshAllBtn" type="button">Refresh</button>
+        <button class="btn btn-sm" id="expUsersBtn" type="button">CSV: Users</button>
+        <button class="btn btn-sm" id="expLogsBtn" type="button">CSV: Activity</button>
+        <button class="btn btn-sm" id="expWaitBtn" type="button">CSV: Waitlist</button>
+        <a class="btn btn-sm" href="/" style="text-decoration:none;">Studio Home</a>
+      </div>
+    </header>
+
+    <nav class="nav-tabs" id="ownerNavTabs">
+      <button class="nav-tab active" data-tab="overview">Overview</button>
+      <button class="nav-tab" data-tab="users">Users &amp; Pro</button>
+      <button class="nav-tab" data-tab="activity">Login &amp; Activity Log</button>
+      <button class="nav-tab" data-tab="creations">Recent Creations</button>
+      <button class="nav-tab" data-tab="sessions">Active Sessions</button>
+      <button class="nav-tab" data-tab="waitlist">Pro Waitlist</button>
+    </nav>
+
+    <main class="main-wrap">
+      <!-- OVERVIEW -->
+      <section class="tab-pane active" id="pane-overview">
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">7-Day Logins vs. Conversions</h2>
+              <span style="font-size:11.5px;color:var(--muted);">Blue: Logins · Vermilion: Conversions</span>
+            </div>
+            <div class="trend-bars" id="trendBars"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Top Styles &amp; Mode Mix</h2>
+              <span id="modeMixLabel" style="font-size:11.5px;color:var(--muted);"></span>
+            </div>
+            <div id="styleBars"></div>
+          </div>
+        </div>
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">Recent Security Alerts</h2></div>
+            <div id="alertsList"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">Server Security Posture</h2></div>
+            <div id="systemPosture" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- USERS & PRO -->
+      <section class="tab-pane" id="pane-users">
+        <div class="toolbar">
+          <input id="userSearch" class="search-inp" type="search" placeholder="Search users by email or name..." />
+          <div class="pill-row" id="userFilters">
+            <button class="pill active" data-flt="all">All</button>
+            <button class="pill" data-flt="pro">Pro</button>
+            <button class="pill" data-flt="free">Free</button>
+            <button class="pill" data-flt="banned">Banned</button>
+            <button class="pill" data-flt="admin">Admin</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Status / Pro</th>
+                <th>Last Login &amp; IP</th>
+                <th class="num">Logins</th>
+                <th class="num">Jobs</th>
+                <th class="num">Sessions</th>
+                <th>Permissions &amp; Controls</th>
+              </tr>
+            </thead>
+            <tbody id="usersTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ACTIVITY LOG -->
+      <section class="tab-pane" id="pane-activity">
+        <div class="toolbar">
+          <input id="actSearch" class="search-inp" type="search" placeholder="Filter by email, IP, device, or detail..." />
+          <div class="pill-row" id="actFilters">
+            <button class="pill active" data-ev="all">All Events</button>
+            <button class="pill" data-ev="login">Logins</button>
+            <button class="pill" data-ev="failed">Failed Logins</button>
+            <button class="pill" data-ev="convert">Conversions</button>
+            <button class="pill" data-ev="pro">Pro &amp; Waitlist</button>
+            <button class="pill" data-ev="security">Security</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Event</th>
+                <th>Email</th>
+                <th>IP Address</th>
+                <th>Device</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody id="actTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CREATIONS INSPECTOR -->
+      <section class="tab-pane" id="pane-creations">
+        <div class="creations-grid" id="creationsGrid"></div>
+      </section>
+
+      <!-- ACTIVE SESSIONS -->
+      <section class="tab-pane" id="pane-sessions">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Device</th>
+                <th>Created (UTC)</th>
+                <th>Expires</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="sessionsTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PRO WAITLIST -->
+      <section class="tab-pane" id="pane-waitlist">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Plan Interest</th>
+                <th>Joined (UTC)</th>
+                <th>Account Status</th>
+                <th>Quick Grant</th>
+              </tr>
+            </thead>
+            <tbody id="waitlistTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- User Dossier Drawer -->
+  <div id="drawerBg" class="drawer-bg">
+    <div class="drawer">
+      <div class="panel-head">
+        <h2 class="panel-title" id="drawerTitle">User Dossier</h2>
+        <button class="btn btn-sm" id="closeDrawerBtn" type="button">Close</button>
+      </div>
+      <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      let token = localStorage.getItem('celora_token') || '';
+      let userFilter = 'all';
+      let actFilter = 'all';
+
+      function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.style.display = 'block';
+        clearTimeout(el._t);
+        el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+      }
+
+      function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      async function api(path, opts) {
+        const headers = Object.assign({ 'Accept': 'application/json' }, (opts && opts.headers) || {});
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        const res = await fetch(path, Object.assign({}, opts || {}, { headers }));
+        if (res.status === 404 && path.startsWith('/api/owner/')) {
+          throw new Error('NOT_OWNER');
+        }
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Request failed');
+        return data;
+      }
+
+      async function downloadCsv(kind) {
+        try {
+          const res = await fetch(`/api/owner/export/${kind}.csv`, {
+            headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+          });
+          if (!res.ok) throw new Error('Export failed');
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `celora_${kind}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          toast(`Exported celora_${kind}.csv`);
+        } catch (err) {
+          toast(err.message || 'CSV export failed');
+        }
+      }
+
+      async function loadOverview() {
+        const d = await api('/api/owner/overview');
+        $('ownerEmailPill').textContent = d.owner.email;
+        const k = d.kpis;
+        const cards = [
+          ['Total Users', k.total_users, `${k.banned_users} banned`],
+          ['Active Pro Users', k.active_pro_users, 'Web Edit + Unlimited HD'],
+          ['Logins (24h)', k.logins_24h, `${k.logins_7d} in last 7 days`],
+          ['Failed Logins (24h)', k.failed_logins_24h, 'Brute-force monitor'],
+          ['Conversions (24h)', k.conversions_24h, `${k.total_conversions} stored total`],
+          ['Active Sessions', k.active_sessions, 'Live signed-in devices'],
+          ['Pro Waitlist', k.waitlist_count, 'Upgrade leads'],
+          ['Running Jobs', k.running_jobs, `${k.failed_jobs_24h} failed (24h)`],
+        ];
+        const kg = $('kpiGrid');
+        kg.textContent = '';
+        cards.forEach(([lbl, val, sub]) => {
+          const c = el('div', 'kpi-card');
+          c.append(el('div', 'kpi-label', lbl), el('div', 'kpi-val num', val), el('div', 'kpi-sub', sub));
+          kg.appendChild(c);
+        });
+
+        // 7-day trend
+        const tb = $('trendBars');
+        tb.textContent = '';
+        const maxV = Math.max(1, ...d.daily_trend.map((x) => Math.max(x.logins, x.conversions)));
+        d.daily_trend.forEach((day) => {
+          const col = el('div', 'trend-col');
+          const pair = el('div', 'trend-pair');
+          const b1 = el('div', 't-bar login');
+          b1.style.height = Math.max(4, Math.round((day.logins / maxV) * 95)) + '%';
+          b1.title = `${day.day}: ${day.logins} logins`;
+          const b2 = el('div', 't-bar conv');
+          b2.style.height = Math.max(4, Math.round((day.conversions / maxV) * 95)) + '%';
+          b2.title = `${day.day}: ${day.conversions} conversions`;
+          pair.append(b1, b2);
+          col.append(pair, el('div', 'trend-lbl', day.day));
+          tb.appendChild(col);
+        });
+
+        // Mode & styles
+        const m = d.mode_breakdown;
+        $('modeMixLabel').textContent = `Img: ${m.image} · Vid: ${m.video} · GIF: ${m.gif}`;
+        const sb = $('styleBars');
+        sb.textContent = '';
+        if (!d.style_breakdown.length) {
+          sb.appendChild(el('div', 'kpi-sub', 'No completed conversions recorded yet.'));
+        } else {
+          d.style_breakdown.forEach((s) => {
+            const row = el('div', 'bar-row');
+            const tr = el('div', 'bar-track');
+            const fl = el('div', 'bar-fill');
+            fl.style.width = s.pct + '%';
+            tr.appendChild(fl);
+            row.append(el('div', 'bar-name', s.style), tr, el('div', 'bar-count num', s.count));
+            sb.appendChild(row);
+          });
+        }
+
+        // Security alerts
+        const al = $('alertsList');
+        al.textContent = '';
+        if (!d.recent_alerts.length) {
+          al.appendChild(el('div', 'kpi-sub', 'No security alerts or failed logins recorded.'));
+        } else {
+          d.recent_alerts.forEach((a) => {
+            const row = el('div', 'bar-row');
+            row.append(
+              el('span', 'badge b-err', a.event_type),
+              el('span', '', `${a.email || 'unknown'} (${a.ip})`),
+              el('span', 'kpi-sub', a.at)
+            );
+            al.appendChild(row);
+          });
+        }
+
+        // System posture
+        const sp = $('systemPosture');
+        sp.textContent = '';
+        const badges = [
+          [d.system.debug ? 'DEBUG: ON' : 'DEBUG: OFF (Safe)', d.system.debug ? 'b-err' : 'b-ok'],
+          [`DB: ${d.system.db_engine}`, 'b-ok'],
+          [d.system.otp_required ? 'Email OTP: Required' : 'Email OTP: Optional', d.system.otp_required ? 'b-ok' : 'b-warn'],
+          [d.system.owner_email_locked ? 'OWNER_EMAIL: Locked' : 'Admin Role Guarded', 'b-ok'],
+        ];
+        badges.forEach(([txt, cls]) => sp.appendChild(el('span', 'badge ' + cls, txt)));
+      }
+
+      async function userAction(userId, action) {
+        try {
+          const r = await api(`/api/owner/users/${userId}/action`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action }),
+          });
+          toast(r.message);
+          loadUsers();
+          loadOverview();
+          loadWaitlist();
+          loadSessions();
+        } catch (err) {
+          toast(err.message);
+        }
+      }
+
+      async function openUserDossier(userId) {
+        try {
+          const d = await api(`/api/owner/users/${userId}`);
+          $('drawerTitle').textContent = `${d.user.fullname} (${d.user.email})`;
+          const body = $('drawerBody');
+          body.textContent = '';
+
+          const sec1 = el('div', 'panel');
+          sec1.style.marginBottom = '14px';
+          sec1.appendChild(el('h3', 'panel-title', `Active Sessions (${d.sessions.length})`));
+          if (!d.sessions.length) {
+            sec1.appendChild(el('div', 'kpi-sub', 'No active sessions.'));
+          } else {
+            d.sessions.forEach((s) => {
+              const r = el('div', 'bar-row');
+              r.style.marginTop = '8px';
+              const rev = el('button', 'btn btn-sm btn-danger', 'Revoke');
+              rev.onclick = async () => {
+                await api(`/api/owner/sessions/${s.id}/revoke`, { method: 'POST' });
+                toast('Session revoked');
+                openUserDossier(userId);
+                loadSessions();
+              };
+              r.append(el('span', '', `${s.device_name} · ${s.created_at}`), rev);
+              sec1.appendChild(r);
+            });
+          }
+          body.appendChild(sec1);
+
+          const sec2 = el('div', 'panel');
+          sec2.style.marginBottom = '14px';
+          sec2.appendChild(el('h3', 'panel-title', `Recent Activity (${d.logs.length})`));
+          d.logs.slice(0, 20).forEach((l) => {
+            const r = el('div', 'kpi-sub');
+            r.style.padding = '6px 0';
+            r.style.borderBottom = '1px solid var(--border)';
+            r.textContent = `[${l.at}] ${l.event_type} · IP ${l.ip || '—'} · ${l.detail || l.device || ''}`;
+            sec2.appendChild(r);
+          });
+          body.appendChild(sec2);
+
+          const sec3 = el('div', 'panel');
+          sec3.appendChild(el('h3', 'panel-title', `Recent Conversions (${d.creations.length})`));
+          d.creations.forEach((c) => {
+            const r = el('div', 'kpi-sub');
+            r.style.padding = '6px 0';
+            r.textContent = `${c.created_at} · ${c.media_type.toUpperCase()} · ${c.style} · ${c.status}`;
+            sec3.appendChild(r);
+          });
+          body.appendChild(sec3);
+
+          $('drawerBg').classList.add('open');
+        } catch (err) {
+          toast(err.message);
+        }
+      }
+
+      async function loadUsers() {
+        const q = encodeURIComponent($('userSearch').value.trim());
+        const d = await api(`/api/owner/users?q=${q}&filter=${userFilter}`);
+        const tb = $('usersTbody');
+        tb.textContent = '';
+        if (!d.users.length) {
+          const tr = document.createElement('tr');
+          const td = el('td', 'kpi-sub', 'No users match this filter.');
+          td.colSpan = 7;
+          tr.appendChild(td);
+          tb.appendChild(tr);
+          return;
+        }
+        d.users.forEach((u) => {
+          const tr = document.createElement('tr');
+          const tdUser = document.createElement('td');
+          tdUser.append(el('div', '', u.fullname), el('div', 'kpi-sub', u.email));
+
+          const tdStatus = document.createElement('td');
+          if (!u.is_active) tdStatus.appendChild(el('span', 'badge b-ban', 'Banned'));
+          else if (u.is_admin) tdStatus.appendChild(el('span', 'badge b-admin', 'Owner / Admin'));
+          else if (u.has_active_pro) tdStatus.appendChild(el('span', 'badge b-pro', u.pro_label));
+          else tdStatus.appendChild(el('span', 'badge b-free', u.pro_label));
+
+          const tdLast = document.createElement('td');
+          tdLast.append(el('div', '', u.last_login), el('div', 'kpi-sub', `${u.last_ip} · ${u.last_device}`));
+
+          const tdAct = document.createElement('td');
+          const wrap = el('div', 'act-cell');
+          const insp = el('button', 'btn btn-sm', 'Inspect');
+          insp.onclick = () => openUserDossier(u.id);
+          wrap.appendChild(insp);
+
+          if (!u.is_admin) {
+            if (!u.has_active_pro) {
+              const p30 = el('button', 'btn btn-sm btn-emerald', '+30d Pro');
+              p30.onclick = () => userAction(u.id, 'grant_pro_30d');
+              const plife = el('button', 'btn btn-sm btn-primary', 'Lifetime Pro');
+              plife.onclick = () => userAction(u.id, 'grant_pro_lifetime');
+              wrap.append(p30, plife);
+            } else {
+              const rev = el('button', 'btn btn-sm btn-amber', 'Revoke Pro');
+              rev.onclick = () => userAction(u.id, 'revoke_pro');
+              wrap.appendChild(rev);
+            }
+            if (u.active_sessions > 0) {
+              const rs = el('button', 'btn btn-sm', 'Kick');
+              rs.title = 'Revoke all sessions';
+              rs.onclick = () => userAction(u.id, 'revoke_sessions');
+              wrap.appendChild(rs);
+            }
+            const banBtn = el('button', 'btn btn-sm ' + (u.is_active ? 'btn-danger' : 'btn-emerald'), u.is_active ? 'Ban' : 'Unban');
+            banBtn.onclick = () => userAction(u.id, u.is_active ? 'ban' : 'unban');
+            wrap.appendChild(banBtn);
+          }
+          tdAct.appendChild(wrap);
+
+          tr.append(
+            tdUser,
+            tdStatus,
+            tdLast,
+            el('td', 'num', u.login_count),
+            el('td', 'num', u.total_jobs),
+            el('td', 'num', u.active_sessions),
+            tdAct
+          );
+          tb.appendChild(tr);
+        });
+      }
+
+      async function loadActivity() {
+        const q = encodeURIComponent($('actSearch').value.trim());
+        const d = await api(`/api/owner/activity?event=${actFilter}&q=${q}`);
+        const tb = $('actTbody');
+        tb.textContent = '';
+        d.logs.forEach((l) => {
+          const tr = document.createElement('tr');
+          const bCls = l.event_type.includes('failed') || l.event_type.includes('banned') ? 'b-err'
+            : l.event_type.includes('pro_') ? 'b-pro'
+            : l.event_type.includes('login') ? 'b-ok' : 'b-free';
+          const tdEv = document.createElement('td');
+          tdEv.appendChild(el('span', 'badge ' + bCls, l.event_type));
+          tr.append(
+            el('td', 'num', l.at),
+            tdEv,
+            el('td', '', l.email),
+            el('td', 'num', l.ip),
+            el('td', 'kpi-sub', l.device),
+            el('td', '', l.detail)
+          );
+          tb.appendChild(tr);
+        });
+      }
+
+      async function loadCreations() {
+        const d = await api('/api/owner/creations');
+        const grid = $('creationsGrid');
+        grid.textContent = '';
+        if (!d.creations.length) {
+          grid.appendChild(el('div', 'kpi-sub', 'No creations found in the current 24-hour window.'));
+          return;
+        }
+        d.creations.forEach((c) => {
+          const card = el('div', 'cr-card');
+          const media = el('div', 'cr-media');
+          if (c.preview_url) {
+            if (c.media_type === 'video') {
+              const v = document.createElement('video');
+              v.src = c.preview_url; v.muted = true; v.controls = true; v.playsInline = true;
+              media.appendChild(v);
+            } else {
+              const im = document.createElement('img');
+              im.src = c.preview_url; im.alt = c.style;
+              media.appendChild(im);
+            }
+          } else {
+            media.appendChild(el('span', 'kpi-sub', c.status === 'done' ? 'Expired (>24h)' : c.status));
+          }
+          const meta = el('div', 'cr-meta');
+          meta.append(
+            el('div', 'cr-email', c.user_email),
+            el('div', 'cr-sub', `${c.media_type.toUpperCase()} · ${c.style} · ${c.created_at}`)
+          );
+          card.append(media, meta);
+          grid.appendChild(card);
+        });
+      }
+
+      async function loadSessions() {
+        const d = await api('/api/owner/sessions');
+        const tb = $('sessionsTbody');
+        tb.textContent = '';
+        d.sessions.forEach((s) => {
+          const tr = document.createElement('tr');
+          const tdU = document.createElement('td');
+          tdU.append(el('div', '', s.fullname), el('div', 'kpi-sub', s.email));
+          const tdA = document.createElement('td');
+          const btn = el('button', 'btn btn-sm btn-danger', 'Revoke');
+          btn.onclick = async () => {
+            await api(`/api/owner/sessions/${s.id}/revoke`, { method: 'POST' });
+            toast('Session revoked');
+            loadSessions();
+            loadOverview();
+          };
+          tdA.appendChild(btn);
+          tr.append(tdU, el('td', '', s.device_name), el('td', 'num', s.created_at), el('td', 'num', s.expires_at), tdA);
+          tb.appendChild(tr);
+        });
+      }
+
+      async function loadWaitlist() {
+        const d = await api('/api/owner/waitlist');
+        const tb = $('waitlistTbody');
+        tb.textContent = '';
+        if (!d.waitlist.length) {
+          const tr = document.createElement('tr');
+          const td = el('td', 'kpi-sub', 'No waitlist signups yet.');
+          td.colSpan = 5;
+          tr.appendChild(td);
+          tb.appendChild(tr);
+          return;
+        }
+        d.waitlist.forEach((w) => {
+          const tr = document.createElement('tr');
+          const tdSt = document.createElement('td');
+          if (!w.has_account) tdSt.appendChild(el('span', 'badge b-free', 'Not Registered Yet'));
+          else if (w.has_active_pro) tdSt.appendChild(el('span', 'badge b-pro', 'Already Pro'));
+          else tdSt.appendChild(el('span', 'badge b-ok', 'Registered (Free)'));
+
+          const tdAct = document.createElement('td');
+          if (w.has_account && !w.has_active_pro) {
+            const b1 = el('button', 'btn btn-sm btn-emerald', 'Grant 30d Pro');
+            b1.onclick = () => userAction(w.user_id, 'grant_pro_30d');
+            const b2 = el('button', 'btn btn-sm btn-primary', 'Lifetime Pro');
+            b2.onclick = () => userAction(w.user_id, 'grant_pro_lifetime');
+            const wrap = el('div', 'act-cell');
+            wrap.append(b1, b2);
+            tdAct.appendChild(wrap);
+          } else {
+            tdAct.textContent = '—';
+          }
+
+          tr.append(el('td', '', w.email), el('td', '', w.plan), el('td', 'num', w.joined_at), tdSt, tdAct);
+          tb.appendChild(tr);
+        });
+      }
+
+      async function bootDashboard() {
+        try {
+          await loadOverview();
+          $('gateWrap').style.display = 'none';
+          $('appShell').style.display = 'flex';
+          loadUsers();
+          loadActivity();
+          loadCreations();
+          loadSessions();
+          loadWaitlist();
+        } catch (err) {
+          $('gateWrap').style.display = 'flex';
+          $('appShell').style.display = 'none';
+        }
+      }
+
+      // Wire login gate
+      $('ownerLoginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('gateErr').textContent = '';
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: $('oEmail').value.trim(),
+              password: $('oPass').value,
+              device_name: 'Owner Command Browser',
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Sign in failed');
+          if (!data.user || !data.user.is_owner) {
+            throw new Error('Not found.');
+          }
+          token = data.token;
+          localStorage.setItem('celora_token', token);
+          bootDashboard();
+        } catch (err) {
+          $('gateErr').textContent = err.message || 'Access denied';
+        }
+      });
+
+      // Wire tabs
+      $('ownerNavTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('.nav-tab');
+        if (!btn) return;
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + tab));
+      });
+
+      $('userFilters').addEventListener('click', (e) => {
+        const b = e.target.closest('.pill');
+        if (!b) return;
+        userFilter = b.dataset.flt;
+        $('userFilters').querySelectorAll('.pill').forEach((p) => p.classList.toggle('active', p === b));
+        loadUsers();
+      });
+      $('userSearch').addEventListener('input', () => { clearTimeout(window._usT); window._usT = setTimeout(loadUsers, 220); });
+
+      $('actFilters').addEventListener('click', (e) => {
+        const b = e.target.closest('.pill');
+        if (!b) return;
+        actFilter = b.dataset.ev;
+        $('actFilters').querySelectorAll('.pill').forEach((p) => p.classList.toggle('active', p === b));
+        loadActivity();
+      });
+      $('actSearch').addEventListener('input', () => { clearTimeout(window._asT); window._asT = setTimeout(loadActivity, 220); });
+
+      $('refreshAllBtn').addEventListener('click', () => { bootDashboard(); toast('Refreshed live data'); });
+      $('expUsersBtn').addEventListener('click', () => downloadCsv('users'));
+      $('expLogsBtn').addEventListener('click', () => downloadCsv('activity'));
+      $('expWaitBtn').addEventListener('click', () => downloadCsv('waitlist'));
+      $('closeDrawerBtn').addEventListener('click', () => $('drawerBg').classList.remove('open'));
+      $('drawerBg').addEventListener('click', (e) => { if (e.target === $('drawerBg')) $('drawerBg').classList.remove('open'); });
+
+      bootDashboard();
+    })();
+  </script>
+</body>
+</html>

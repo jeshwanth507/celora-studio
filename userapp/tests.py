@@ -400,3 +400,77 @@ class CeloraApiSecurityTests(TestCase):
         self.assertEqual(unauth.status_code, 401)
         other = self.client.get("/api/job/orphan0000000001", **self.auth_headers)
         self.assertEqual(other.status_code, 403)
+
+    def test_owner_dashboard_invisible_404_to_normal_users(self):
+        # Unauthenticated & normal user both receive 404 on every Owner API
+        self.assertEqual(self.client.get("/api/owner/overview").status_code, 404)
+        self.assertEqual(self.client.get("/api/owner/overview", **self.auth_headers).status_code, 404)
+        self.assertEqual(self.client.get("/api/owner/users", **self.auth_headers).status_code, 404)
+        self.assertEqual(self.client.get("/api/owner/activity", **self.auth_headers).status_code, 404)
+        self.assertEqual(self.client.get("/api/owner/export/users.csv", **self.auth_headers).status_code, 404)
+
+        # Normal user /api/auth/me never leaks owner_dashboard_url
+        me = self.client.get("/api/auth/me", **self.auth_headers).json()
+        self.assertFalse(me["user"].get("is_pro"))
+        self.assertNotIn("owner_dashboard_url", me["user"])
+        self.assertNotIn("is_owner", me["user"])
+
+    def test_owner_can_grant_pro_ban_revoke_and_export_csv(self):
+        from userapp.views import _issue_token
+        owner = MyUser.objects.create_superuser("owner@celora.studio", "OwnerStrongPass99!")
+        owner_tok = _issue_token(owner, "Owner Laptop")
+        owner_hdrs = {"HTTP_AUTHORIZATION": f"Bearer {owner_tok}"}
+
+        # Owner /api/auth/me includes hidden dashboard URL and Pro access
+        me = self.client.get("/api/auth/me", **owner_hdrs).json()
+        self.assertTrue(me["user"].get("is_owner"))
+        self.assertTrue(me["user"].get("is_pro"))
+        self.assertIn("owner_dashboard_url", me["user"])
+
+        # Overview returns live KPIs
+        ov = self.client.get("/api/owner/overview", **owner_hdrs)
+        self.assertEqual(ov.status_code, 200)
+        self.assertGreaterEqual(ov.json()["kpis"]["total_users"], 2)
+
+        # Grant 30-day Pro to regular user
+        r_grant = self.client.post(
+            f"/api/owner/users/{self.user.id}/action",
+            data=json.dumps({"action": "grant_pro_30d"}),
+            content_type="application/json",
+            **owner_hdrs,
+        )
+        self.assertEqual(r_grant.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.has_active_pro)
+        self.assertIsNotNone(self.user.pro_expires_at)
+
+        # Regular user now sees is_pro=True on /api/auth/me
+        me_u = self.client.get("/api/auth/me", **self.auth_headers).json()
+        self.assertTrue(me_u["user"]["is_pro"])
+
+        # Revoke Pro
+        r_rev = self.client.post(
+            f"/api/owner/users/{self.user.id}/action",
+            data=json.dumps({"action": "revoke_pro"}),
+            content_type="application/json",
+            **owner_hdrs,
+        )
+        self.assertEqual(r_rev.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_active_pro)
+
+        # Ban user immediately invalidates their Bearer token
+        r_ban = self.client.post(
+            f"/api/owner/users/{self.user.id}/action",
+            data=json.dumps({"action": "ban"}),
+            content_type="application/json",
+            **owner_hdrs,
+        )
+        self.assertEqual(r_ban.status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me", **self.auth_headers).status_code, 401)
+
+        # CSV export works for owner
+        csv_resp = self.client.get("/api/owner/export/users.csv", **owner_hdrs)
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertIn("text/csv", csv_resp["Content-Type"])
+        self.assertIn("owner@celora.studio", csv_resp.content.decode("utf-8"))

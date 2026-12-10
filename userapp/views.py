@@ -142,7 +142,7 @@ def _check_user_job_limits(user, is_cloud: bool = False):
                 status=429,
             )
         )
-    if is_cloud:
+    if is_cloud and not getattr(user, "has_active_pro", False):
         limit = int(os.getenv("CLOUD_HD_HOURLY_LIMIT", "15"))
         if limit > 0:
             now = time.time()
@@ -361,6 +361,38 @@ def _validate_strong_password(pw: str):
     return None
 
 
+def _audit(event_type: str, request=None, user=None, email: str = "", device_name: str = "", detail: str = "") -> None:
+    try:
+        from userapp.models import UserActivityLog
+        ip = _client_ip(request) if request is not None else ""
+        em = (email or (user.email if user else "")).strip().lower()[:255]
+        dev = (device_name or (request.headers.get("User-Agent", "")[:100] if request is not None else ""))[:120]
+        UserActivityLog.objects.create(
+            user=user if (user and getattr(user, "pk", None)) else None,
+            email=em,
+            event_type=str(event_type)[:40],
+            ip_address=str(ip)[:64],
+            device_name=str(dev)[:120],
+            detail=str(detail or "")[:500],
+        )
+    except Exception:
+        pass
+
+
+def _user_auth_payload(user: MyUser) -> dict:
+    from userapp.owner_views import is_owner_user
+    data = {
+        "email": user.email,
+        "fullname": user.fullname,
+        "is_pro": bool(user.has_active_pro),
+        "pro_expires_at": user.pro_expires_at.strftime("%b %d, %Y") if user.pro_expires_at else None,
+    }
+    if is_owner_user(user):
+        data["is_owner"] = True
+        data["owner_dashboard_url"] = "/" + getattr(settings, "OWNER_DASHBOARD_PATH", "celora-command/").lstrip("/")
+    return data
+
+
 def _issue_token(user: MyUser, device_name: str = "Celora Device") -> str:
     raw = secrets.token_urlsafe(48)
     MobileAuthToken.objects.create(
@@ -516,7 +548,8 @@ def api_auth_register(request):
         return _cors(JsonResponse({"ok": False, "error": "An account with this email already exists."}, status=409))
 
     token = _issue_token(user, device)
-    return _cors(JsonResponse({"ok": True, "token": token, "user": {"email": user.email, "fullname": user.fullname}}))
+    _audit("register", request, user=user, device_name=device, detail="New account registered")
+    return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
 
 
 @csrf_exempt
@@ -547,11 +580,15 @@ def api_auth_login(request):
     user = authenticate(request, email=email, password=password)
     if user is None:
         _record_login_failure(rl_key)
+        _audit("login_failed", request, email=email, device_name=device, detail="Invalid credentials")
         return _cors(JsonResponse({"ok": False, "error": "Invalid email or password."}, status=401))
 
     _clear_login_failures(rl_key)
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login"])
     token = _issue_token(user, device)
-    return _cors(JsonResponse({"ok": True, "token": token, "user": {"email": user.email, "fullname": user.fullname}}))
+    _audit("login_success", request, user=user, device_name=device, detail="Signed in")
+    return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
 
 
 @csrf_exempt
@@ -561,7 +598,7 @@ def api_auth_me(request):
     user, err = _require_auth(request)
     if err:
         return err
-    return _cors(JsonResponse({"ok": True, "user": {"email": user.email, "fullname": user.fullname}}))
+    return _cors(JsonResponse({"ok": True, "user": _user_auth_payload(user)}))
 
 
 @csrf_exempt
@@ -724,6 +761,7 @@ def api_image_convert(request):
             "style_used": fil,
             "stats": stats,
         }
+        _audit("convert_image", request, user=user, detail=f"Style: {fil}")
         if job_id:
             _update_job(job_id, status="done", percent=100, stage="Complete!", result=payload)
         return payload
@@ -832,6 +870,7 @@ def api_video_convert(request):
             "style_used": fil,
             "stats": stats,
         }
+        _audit("convert_video", request, user=user, detail=f"Style: {fil}")
         if job_id:
             _update_job(job_id, status="done", percent=100, stage="Video complete!", result=payload)
         return payload
@@ -932,6 +971,7 @@ def api_gif_convert(request):
             "style_used": fil,
             "stats": stats,
         }
+        _audit("convert_gif", request, user=user, detail=f"Style: {fil}")
         if job_id:
             _update_job(job_id, status="done", percent=100, stage="GIF complete!", result=payload)
         return payload
@@ -1026,6 +1066,7 @@ def api_auth_reset_password(request):
     user.save()
     otp_rec.delete()
     MobileAuthToken.objects.filter(user=user).delete()
+    _audit("password_reset", request, user=user, detail="Password reset via email OTP")
     return _cors(JsonResponse({"ok": True, "message": "Password updated. Please sign in with your new password."}))
 
 
@@ -1095,6 +1136,7 @@ def api_auth_delete_account(request):
     user, err = _require_auth(request)
     if err:
         return err
+    _audit("account_deleted", request, email=user.email, detail="User deleted their own account")
     _delete_user_files(user)
     MobileAuthToken.objects.filter(user=user).delete()
     user.delete()
@@ -1389,6 +1431,8 @@ def api_pro_waitlist(request):
     if not created and obj.plan != plan:
         obj.plan = plan
         obj.save(update_fields=["plan"])
+    if created:
+        _audit("waitlist_join", request, email=email, detail=f"Joined Pro waitlist ({plan})")
 
     return _cors(JsonResponse({
         "ok": True,

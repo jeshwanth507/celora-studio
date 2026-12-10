@@ -59,6 +59,10 @@ CSRF_TRUSTED_ORIGINS = [
 _raw_admin_path = os.getenv("ADMIN_URL_PATH", "admin/").strip().strip("/")
 ADMIN_URL_PATH = f"{_raw_admin_path}/" if _raw_admin_path else "admin/"
 
+# Secret Owner Command Dashboard URL (override via OWNER_DASHBOARD_PATH on Render)
+_raw_owner_path = os.getenv("OWNER_DASHBOARD_PATH", "celora-command/").strip().strip("/")
+OWNER_DASHBOARD_PATH = f"{_raw_owner_path}/" if _raw_owner_path else "celora-command/"
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

@@ -5,12 +5,26 @@ from django.views.generic import RedirectView
 
 from mainapp import views as main_views
 from userapp import views as user_views
+from userapp import owner_views
 
 _ADMIN_PATH = getattr(settings, "ADMIN_URL_PATH", "admin/").lstrip("/")
+_OWNER_PATH = getattr(settings, "OWNER_DASHBOARD_PATH", "celora-command/").lstrip("/")
 
 urlpatterns = [
     path(f"{_ADMIN_PATH}login/", user_views.rate_limited_admin_login, name="admin_login_guarded"),
     path(_ADMIN_PATH, admin.site.urls),
+    # Strictly Private Owner Command Center (returns 404 to non-admins)
+    path(_OWNER_PATH, owner_views.owner_dashboard_page, name="owner_dashboard"),
+    path("api/owner/overview", owner_views.api_owner_overview, name="api_owner_overview"),
+    path("api/owner/users", owner_views.api_owner_users, name="api_owner_users"),
+    path("api/owner/users/<int:user_id>", owner_views.api_owner_user_detail, name="api_owner_user_detail"),
+    path("api/owner/users/<int:user_id>/action", owner_views.api_owner_user_action, name="api_owner_user_action"),
+    path("api/owner/activity", owner_views.api_owner_activity, name="api_owner_activity"),
+    path("api/owner/creations", owner_views.api_owner_creations, name="api_owner_creations"),
+    path("api/owner/sessions", owner_views.api_owner_sessions, name="api_owner_sessions"),
+    path("api/owner/sessions/<int:token_id>/revoke", owner_views.api_owner_revoke_session, name="api_owner_revoke_session"),
+    path("api/owner/waitlist", owner_views.api_owner_waitlist, name="api_owner_waitlist"),
+    path("api/owner/export/<str:kind>.csv", owner_views.api_owner_export_csv, name="api_owner_export_csv"),
     # Single Celora Studio Interface
     path("favicon.ico", RedirectView.as_view(url="/static/favicon.ico", permanent=True)),
     path("", main_views.home, name="home"),
