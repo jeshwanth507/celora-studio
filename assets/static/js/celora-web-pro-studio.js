@@ -537,52 +537,196 @@
         font-family: 'JetBrains Mono', monospace;
       }
 
-      /* Pro Plans / Remove Watermark Modal */
+      /* Pro Plans / Remove Watermark Modal (Editorial Split-Hero Sheet) */
       .cps-pro-modal-bg {
         position: fixed;
         inset: 0;
         z-index: 420;
         background: rgba(4,6,10,0.82);
         backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
         display: none;
         align-items: center;
         justify-content: center;
-        padding: 20px;
+        padding: 18px;
       }
       .cps-pro-modal-bg.open { display: flex; }
       .cps-pro-modal {
-        width: min(640px, 100%);
+        width: min(460px, 100%);
         max-height: 92vh;
         overflow-y: auto;
-        background: #0d1017;
-        border: 1px solid rgba(255,255,255,0.12);
-        border-radius: 24px;
-        padding: 28px;
-        color: #f8fafc;
-        box-shadow: 0 32px 90px rgba(0,0,0,0.72);
+        background: #f9fafb;
+        border-radius: 26px;
+        color: #0d1117;
+        box-shadow: 0 32px 90px rgba(0,0,0,0.75);
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        overflow-x: hidden;
+        animation: cpsModalPop 240ms cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .cps-plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-      .cps-plan-card {
-        border: 1px solid rgba(255,255,255,0.12);
-        background: rgba(255,255,255,0.03);
-        border-radius: 16px;
-        padding: 18px;
+      @keyframes cpsModalPop {
+        from { opacity: 0; transform: translateY(14px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .cps-pro-hero {
+        position: relative;
+        width: 100%;
+        height: 244px;
+        background: #111318;
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+      .cps-pro-hero img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 22%;
+        display: block;
+      }
+      .cps-pro-close {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        border: 1px solid rgba(255,255,255,0.28);
+        background: rgba(12,14,18,0.42);
+        backdrop-filter: blur(8px);
+        color: #ffffff;
+        font-size: 20px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         cursor: pointer;
+      }
+      .cps-pro-close:hover { background: rgba(12,14,18,0.72); }
+      .cps-pro-tag {
+        position: absolute;
+        bottom: 12px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(12,14,18,0.74);
+        backdrop-filter: blur(8px);
+        color: #ffffff;
+        font-size: 11.5px;
+        font-weight: 700;
+        pointer-events: none;
+      }
+      .cps-pro-tag.before { left: 14px; }
+      .cps-pro-tag.after { right: 14px; }
+      .cps-pro-body {
+        padding: 24px 26px 24px;
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        transition: border-color 150ms ease, background 150ms ease;
+        gap: 12px;
+        text-align: center;
       }
-      .cps-plan-card.selected {
+      .cps-pro-body h3 {
+        margin: 0;
+        font-size: 25px;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #0b0d12;
+      }
+      .cps-pro-sub {
+        margin: -6px 0 6px;
+        font-size: 13.5px;
+        color: #5b6472;
+      }
+      .cps-plan-stack { display: flex; flex-direction: column; gap: 10px; }
+      .cps-plan-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        border-radius: 15px;
+        background: #ffffff;
+        border: 1.5px solid #e2e6ec;
+        cursor: pointer;
+        text-align: left;
+        transition: border-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
+      }
+      .cps-plan-row:hover { border-color: #cbd5e1; }
+      .cps-plan-row.selected {
         border-color: #f43f5e;
-        background: rgba(244,63,94,0.1);
+        box-shadow: 0 0 0 1px #f43f5e, 0 8px 22px rgba(244,63,94,0.1);
       }
-      .cps-plan-price { font-size: 26px; font-weight: 800; color: #fff; }
-      .cps-plan-price span { font-size: 13px; font-weight: 500; color: #94a3b8; }
-      .cps-plan-perks { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #cbd5e1; }
+      .cps-plan-left strong {
+        display: block;
+        font-size: 15.5px;
+        font-weight: 800;
+        color: #0b0d12;
+      }
+      .cps-plan-left span {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: #f43f5e;
+        margin-top: 2px;
+      }
+      .cps-plan-right { text-align: right; flex-shrink: 0; }
+      .cps-plan-right strong {
+        display: block;
+        font-size: 15px;
+        font-weight: 800;
+        color: #f43f5e;
+      }
+      .cps-plan-right span {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: #4b5563;
+        margin-top: 1px;
+      }
+      .cps-pro-email {
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 12px;
+        border: 1.5px solid #dfe4ec;
+        background: #ffffff;
+        color: #0d1117;
+        font-size: 13.5px;
+        margin-top: 2px;
+      }
+      .cps-pro-email:focus { outline: none; border-color: #0d1117; }
+      .cps-pro-cta {
+        width: 100%;
+        height: 50px;
+        border: 0;
+        border-radius: 999px;
+        background: #0b0d12;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        margin-top: 4px;
+        transition: background 140ms ease, transform 100ms ease;
+      }
+      .cps-pro-cta:hover { background: #1e2430; }
+      .cps-pro-cta:active { transform: scale(0.99); }
+      .cps-pro-cta:disabled { opacity: 0.6; cursor: not-allowed; }
+      .cps-pro-fine {
+        font-size: 12px;
+        color: #6b7280;
+        margin: 0;
+      }
+      .cps-pro-fine strong { color: #0b0d12; }
+      .cps-other-link {
+        background: none;
+        border: 0;
+        color: #0b0d12;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+        margin-top: 2px;
+      }
 
       @media (max-width: 1020px) {
         .cps-workspace { grid-template-columns: 280px minmax(0, 1fr); }
@@ -937,130 +1081,160 @@
     root.append(topbar, workspace, photoInput, xmpInput);
     container.appendChild(root);
 
-    // --- CELORA PRO PLANS / REMOVE WATERMARK MODAL ---
+    // --- CELORA PRO PLANS / REMOVE WATERMARK MODAL (EDITORIAL HERO SHEET) ---
     const proModalBg = document.createElement('div');
     proModalBg.className = 'cps-pro-modal-bg';
     proModalBg.id = 'celoraProUpgradeModal';
     const proModal = document.createElement('div');
     proModal.className = 'cps-pro-modal';
 
-    const pmHead = document.createElement('div');
-    pmHead.style.cssText = 'display:flex;justify-content:space-between;align-items:flex-start;gap:12px;';
-    const pmTitleWrap = document.createElement('div');
+    // Top Full-Bleed Before/After Hero Banner
+    const hero = document.createElement('div');
+    hero.className = 'cps-pro-hero';
+    const heroImg = document.createElement('img');
+    heroImg.src = '/static/celora-pro-hero.jpg';
+    heroImg.alt = 'Celora Pro Before and After enhancement preview';
+    const pmClose = document.createElement('button');
+    pmClose.type = 'button';
+    pmClose.className = 'cps-pro-close';
+    pmClose.setAttribute('aria-label', 'Close plans');
+    pmClose.textContent = '×';
+    pmClose.addEventListener('click', () => proModalBg.classList.remove('open'));
+    const tagBefore = document.createElement('span');
+    tagBefore.className = 'cps-pro-tag before';
+    tagBefore.textContent = 'Before';
+    const tagAfter = document.createElement('span');
+    tagAfter.className = 'cps-pro-tag after';
+    tagAfter.textContent = 'After';
+    hero.append(heroImg, pmClose, tagBefore, tagAfter);
+
+    // Bottom Pure-White Plan Selector Sheet
+    const pmBody = document.createElement('div');
+    pmBody.className = 'cps-pro-body';
     const pmH = document.createElement('h3');
-    pmH.style.cssText = 'margin:0 0 4px;font-size:22px;font-weight:800;color:#fff;';
-    pmH.textContent = 'Upgrade to Celora Pro';
+    pmH.textContent = 'Choose your plan';
     const pmSub = document.createElement('p');
-    pmSub.style.cssText = 'margin:0;font-size:13px;color:#94a3b8;';
-    pmSub.textContent = 'Remove the Celora watermark on all Photo Edit exports and unlock unlimited Cloud HD.';
-    pmTitleWrap.append(pmH, pmSub);
-    const pmClose = mkTopBtn('×', () => proModalBg.classList.remove('open'));
-    pmClose.style.fontSize = '18px';
-    pmHead.append(pmTitleWrap, pmClose);
+    pmSub.className = 'cps-pro-sub';
+    pmSub.textContent = 'Unlimited HD edits & conversions without watermark';
 
-    let selectedPlan = 'Yearly (₹2,299/yr)';
-    const planGrid = document.createElement('div');
-    planGrid.className = 'cps-plan-grid';
+    const PLANS = [
+      { id: 'welcome', title: 'Welcome offer', sub: '', duration: '30 days', priceLabel: 'at ₹299', fineBold: '₹299 for 30 days,', fineRest: ' cancel anytime', primary: true },
+      { id: 'trial',   title: 'Trial Plan', sub: 'Try now for free', duration: '7 days', priceLabel: 'at ₹0/week', fineBold: '₹0 for the first 7 days,', fineRest: ' then ₹299/month', primary: true },
+      { id: 'yearly',  title: 'Pro Yearly', sub: 'Best value · Save 35%', duration: '1 year', priceLabel: 'at ₹2,299', fineBold: '₹2,299 billed yearly,', fineRest: ' includes priority HD', primary: false },
+      { id: 'lifetime', title: 'Lifetime Pro', sub: 'One-time studio pass', duration: 'Forever', priceLabel: 'at ₹4,999', fineBold: 'One-time ₹4,999,', fineRest: ' permanent watermark-free access', primary: false },
+    ];
+    let selectedPlan = PLANS[0];
+    let showingOther = false;
 
-    function mkPlanCard(name, price, period, tag, perks, isDefault) {
-      const card = document.createElement('div');
-      card.className = 'cps-plan-card' + (isDefault ? ' selected' : '');
-      const topRow = document.createElement('div');
-      topRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
-      const title = document.createElement('strong');
-      title.style.fontSize = '14px';
-      title.textContent = name;
-      topRow.appendChild(title);
-      if (tag) {
-        const badge = document.createElement('span');
-        badge.className = 'cps-badge pro';
-        badge.textContent = tag;
-        topRow.appendChild(badge);
-      }
-      const pr = document.createElement('div');
-      pr.className = 'cps-plan-price';
-      pr.textContent = price + ' ';
-      const sp = document.createElement('span');
-      sp.textContent = period;
-      pr.appendChild(sp);
-      const ul = document.createElement('ul');
-      ul.className = 'cps-plan-perks';
-      perks.forEach((pk) => {
-        const li = document.createElement('li');
-        li.textContent = '✓ ' + pk;
-        ul.appendChild(li);
-      });
-      card.append(topRow, pr, ul);
-      card.addEventListener('click', () => {
-        selectedPlan = `${name} (${price}${period})`;
-        Array.from(planGrid.children).forEach((c) => c.classList.remove('selected'));
-        card.classList.add('selected');
-      });
-      return card;
+    const planStack = document.createElement('div');
+    planStack.className = 'cps-plan-stack';
+    const extraStack = document.createElement('div');
+    extraStack.className = 'cps-plan-stack';
+    extraStack.style.display = 'none';
+
+    const fineLine = document.createElement('p');
+    fineLine.className = 'cps-pro-fine';
+    const allPlanRows = [];
+
+    function updateFineLine() {
+      fineLine.textContent = '';
+      const b = document.createElement('strong');
+      b.textContent = selectedPlan.fineBold;
+      fineLine.append(b, selectedPlan.fineRest);
     }
 
-    planGrid.append(
-      mkPlanCard('Pro Monthly', '₹299', '/month', '', [
-        '100% watermark-free Photo Edit exports',
-        'Unlimited Cloud HD photo & video renders',
-        'Full-res uncompressed exports',
-      ], false),
-      mkPlanCard('Pro Yearly', '₹2,299', '/year', 'SAVE 35%', [
-        'Everything in Pro Monthly',
-        'Priority rendering & early AI styles',
-        'Instant activation by studio owner',
-      ], true),
-    );
+    PLANS.forEach((pl) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'cps-plan-row' + (pl.id === selectedPlan.id ? ' selected' : '');
+      const left = document.createElement('div');
+      left.className = 'cps-plan-left';
+      const st = document.createElement('strong');
+      st.textContent = pl.title;
+      left.appendChild(st);
+      if (pl.sub) {
+        const sp = document.createElement('span');
+        sp.textContent = pl.sub;
+        left.appendChild(sp);
+      }
+      const right = document.createElement('div');
+      right.className = 'cps-plan-right';
+      const dur = document.createElement('strong');
+      dur.textContent = pl.duration;
+      const pr = document.createElement('span');
+      pr.textContent = pl.priceLabel;
+      right.append(dur, pr);
+      row.append(left, right);
+      row.addEventListener('click', () => {
+        selectedPlan = pl;
+        allPlanRows.forEach((r) => r.classList.remove('selected'));
+        row.classList.add('selected');
+        updateFineLine();
+      });
+      allPlanRows.push(row);
+      (pl.primary ? planStack : extraStack).appendChild(row);
+    });
+    updateFineLine();
 
-    const reqForm = document.createElement('div');
-    reqForm.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding-top:4px;';
     const reqEmail = document.createElement('input');
     reqEmail.type = 'email';
-    reqEmail.placeholder = 'Your Celora account email';
-    reqEmail.style.cssText = 'width:100%;padding:11px 14px;border-radius:11px;border:1px solid rgba(255,255,255,0.16);background:#07090e;color:#fff;font-size:13.5px;';
+    reqEmail.className = 'cps-pro-email';
+    reqEmail.placeholder = 'Enter your Celora account email';
+
     const reqMsg = document.createElement('div');
-    reqMsg.style.cssText = 'font-size:12.5px;display:none;padding:8px 12px;border-radius:10px;';
-    const reqBtn = document.createElement('button');
-    reqBtn.type = 'button';
-    reqBtn.className = 'cps-btn-primary';
-    reqBtn.style.cssText = 'width:100%;height:44px;justify-content:center;font-size:14px;';
-    reqBtn.textContent = 'Request Pro Access';
-    reqBtn.addEventListener('click', async () => {
+    reqMsg.style.cssText = 'font-size:12.5px;display:none;padding:8px 12px;border-radius:10px;text-align:left;';
+
+    const continueBtn = document.createElement('button');
+    continueBtn.type = 'button';
+    continueBtn.className = 'cps-pro-cta';
+    continueBtn.textContent = 'Continue';
+    continueBtn.addEventListener('click', async () => {
       const em = reqEmail.value.trim();
       if (!em || !em.includes('@')) {
         reqMsg.style.display = 'block';
-        reqMsg.style.background = 'rgba(239,68,68,0.14)';
-        reqMsg.style.color = '#fca5a5';
-        reqMsg.textContent = 'Enter a valid email address so we can activate Pro on your account.';
+        reqMsg.style.background = '#fef2f2';
+        reqMsg.style.color = '#b91c1c';
+        reqMsg.textContent = 'Please enter your Celora account email so we can activate Pro for you.';
+        reqEmail.focus();
         return;
       }
-      reqBtn.disabled = true;
-      reqBtn.textContent = 'Sending Request...';
+      continueBtn.disabled = true;
+      continueBtn.textContent = 'Activating request...';
       try {
         const r = await fetch('/api/waitlist', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: em, feature: 'Pro Photo Edit — ' + selectedPlan }),
+          body: JSON.stringify({ email: em, feature: `Celora Pro — ${selectedPlan.title} (${selectedPlan.duration} ${selectedPlan.priceLabel})` }),
         });
         const d = await r.json();
         if (!r.ok || !d.ok) throw new Error(d.error || 'Could not submit request.');
         reqMsg.style.display = 'block';
-        reqMsg.style.background = 'rgba(16,185,129,0.16)';
-        reqMsg.style.color = '#6ee7b7';
-        reqMsg.textContent = 'Pro request received! Once approved, your watermark disappears automatically.';
+        reqMsg.style.background = '#ecfdf5';
+        reqMsg.style.color = '#047857';
+        reqMsg.textContent = `Request sent for ${selectedPlan.title}! Once approved, your watermark is removed automatically.`;
       } catch (err) {
         reqMsg.style.display = 'block';
-        reqMsg.style.background = 'rgba(239,68,68,0.14)';
-        reqMsg.style.color = '#fca5a5';
+        reqMsg.style.background = '#fef2f2';
+        reqMsg.style.color = '#b91c1c';
         reqMsg.textContent = err.message;
       } finally {
-        reqBtn.disabled = false;
-        reqBtn.textContent = 'Request Pro Access';
+        continueBtn.disabled = false;
+        continueBtn.textContent = 'Continue';
       }
     });
-    reqForm.append(reqEmail, reqMsg, reqBtn);
 
-    proModal.append(pmHead, planGrid, reqForm);
+    const otherBtn = document.createElement('button');
+    otherBtn.type = 'button';
+    otherBtn.className = 'cps-other-link';
+    otherBtn.textContent = 'Other plans';
+    otherBtn.addEventListener('click', () => {
+      showingOther = !showingOther;
+      extraStack.style.display = showingOther ? 'flex' : 'none';
+      otherBtn.textContent = showingOther ? 'Hide other plans' : 'Other plans';
+    });
+
+    pmBody.append(pmH, pmSub, planStack, extraStack, reqEmail, reqMsg, continueBtn, fineLine, otherBtn);
+    proModal.append(hero, pmBody);
     proModalBg.appendChild(proModal);
     proModalBg.addEventListener('click', (e) => { if (e.target === proModalBg) proModalBg.classList.remove('open'); });
     document.body.appendChild(proModalBg);
