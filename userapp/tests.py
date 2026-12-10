@@ -511,3 +511,86 @@ class CeloraApiSecurityTests(TestCase):
         self.assertEqual(data["user"]["email"], "googleuser@example.com")
         self.assertEqual(data["user"]["fullname"], "Google Creator")
         self.assertTrue(MyUser.objects.filter(email="googleuser@example.com").exists())
+
+    def test_pro_video_endpoints_require_pro_tier(self):
+        # Free signed-in user must receive 403 pro_required on both /api/video/generate and /api/video
+        r_gen = self.client.post(
+            "/api/video/generate",
+            {"mode": "text_to_video", "prompt": "Cinematic neon rain street at night"},
+            **self.auth_headers,
+        )
+        self.assertEqual(r_gen.status_code, 403)
+        self.assertEqual(r_gen.json().get("error"), "pro_required")
+
+        r_vid = self.client.post(
+            "/api/video",
+            {"filter": "opencv_comic"},
+            **self.auth_headers,
+        )
+        self.assertEqual(r_vid.status_code, 403)
+        self.assertEqual(r_vid.json().get("error"), "pro_required")
+
+        # Grant Pro to user -> /api/video/generate queues job cleanly (worker mocked)
+        self.user.is_pro = True
+        self.user.save(update_fields=["is_pro"])
+        with patch("userapp.views.threading.Thread") as mock_thread:
+            r_ok = self.client.post(
+                "/api/video/generate",
+                {"mode": "text_to_video", "prompt": "A golden retriever surfing at sunset", "aspect_ratio": "16:9", "duration": "4"},
+                **self.auth_headers,
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            body = r_ok.json()
+            self.assertTrue(body.get("ok"))
+            self.assertTrue(body.get("job_id"))
+            mock_thread.assert_called_once()
+
+    def test_creations_save_history_and_delete(self):
+        from io import BytesIO
+        from PIL import Image as _PILImage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        buf = BytesIO()
+        _PILImage.new("RGB", (64, 64), (40, 110, 210)).save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "output"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            with override_settings(OUTPUT_DIRS=str(out_dir)):
+                up = SimpleUploadedFile("pro_grade.png", png_bytes, content_type="image/png")
+                r_save = self.client.post(
+                    "/api/creations/save",
+                    {"image": up, "title": "Cyberpunk Grade"},
+                    **self.auth_headers,
+                )
+                self.assertEqual(r_save.status_code, 200)
+                saved = r_save.json()
+                self.assertTrue(saved.get("ok"))
+                job_id = saved.get("job_id")
+                self.assertTrue(job_id)
+
+                # Appears in /api/history with 7-day expiry metadata and is_pro_edit flag
+                r_hist = self.client.get("/api/history", **self.auth_headers)
+                self.assertEqual(r_hist.status_code, 200)
+                items = r_hist.json().get("items", [])
+                self.assertEqual(len(items), 1)
+                self.assertEqual(items[0]["job_id"], job_id)
+                self.assertTrue(items[0].get("is_pro_edit"))
+                self.assertGreaterEqual(items[0].get("expires_in_days", 0), 6)
+
+                # Another user cannot delete it
+                other = MyUser.objects.create_user(email="stranger@example.com", password="Password123")
+                other_tok = views._issue_token(other, "Stranger")
+                r_forbid = self.client.delete(
+                    f"/api/creations/{job_id}",
+                    HTTP_AUTHORIZATION=f"Bearer {other_tok}",
+                )
+                self.assertEqual(r_forbid.status_code, 404)
+
+                # Owner can delete it cleanly
+                r_del = self.client.delete(f"/api/creations/{job_id}", **self.auth_headers)
+                self.assertEqual(r_del.status_code, 200)
+                self.assertFalse(ConversionJob.objects.filter(job_id=job_id).exists())
+                r_hist2 = self.client.get("/api/history", **self.auth_headers)
+                self.assertEqual(len(r_hist2.json().get("items", [])), 0)

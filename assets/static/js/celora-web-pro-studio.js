@@ -2158,7 +2158,19 @@
 
       const finalCanvas = state.isPro ? expCanvas : bakeCornerWatermark(expCanvas);
       const dataUrl = finalCanvas.toDataURL('image/jpeg', 0.94);
-      const a = document.createElement('a');
+      // Also save a copy into My Creations (7-day Celora Cloud) when signed in
+        try {
+          const tok = localStorage.getItem('celora_token') || '';
+          if (tok && finalCanvas) {
+            const jpegData = finalCanvas.toDataURL('image/jpeg', 0.88);
+            fetch('/api/creations/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+              body: JSON.stringify({ image_data: jpegData, title: 'Pro Darkroom Edit' })
+            }).catch(() => {});
+          }
+        } catch (_) {}
+        const a = document.createElement('a');
       a.href = dataUrl;
       a.download = `celora_edit_${state.isPro ? 'pro' : 'studio'}_${Date.now()}.jpg`;
       document.body.appendChild(a);

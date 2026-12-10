@@ -1,3 +1,4 @@
+import base64
 """
 Celora Studio API Views.
 - Hardened Email OTP + SHA-256 Bearer token auth (shared by web & mobile)
@@ -21,6 +22,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 import secrets
 import time
+import threading
 import uuid
 
 import requests as _http
@@ -42,6 +44,7 @@ from userapp.cartoon_engine import (
     check_video_duration,
     get_available_styles,
 )
+from userapp import cloud_storage, video_ai_engine
 from userapp.models import (
     ConversionJob,
     ProWaitlist,
@@ -610,8 +613,9 @@ def api_auth_google(request):
         )
 
     ip = _client_ip(request)
-    if _is_rate_limited(f"google_auth:{ip}", max_attempts=20, window_seconds=300):
-        return _cors(JsonResponse({"ok": False, "error": "Too many sign-in attempts. Please wait a few minutes."}, status=429))
+    rl_ok, rl_msg = _check_sliding_rate_limit(f"google_auth:{ip}", 20, 300, "Too many sign-in attempts. Please wait a few minutes.")
+    if not rl_ok:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
 
     try:
         body = json.loads(request.body.decode("utf-8") or "{}")
@@ -712,10 +716,40 @@ def _is_job_cancelled(job_id: str) -> bool:
     return ConversionJob.objects.filter(job_id=job_id, status="cancelled").exists()
 
 
+def _mirror_result_to_cloud(job_id: str, result_obj: dict) -> dict:
+    """Upload completed local output to Supabase Storage (if configured) with 7-day expiry."""
+    if not isinstance(result_obj, dict):
+        return result_obj
+    if "expires_at" not in result_obj:
+        result_obj["expires_at"] = cloud_storage.retention_expiry().isoformat()
+    if result_obj.get("cloud_url") or not cloud_storage.is_configured():
+        return result_obj
+    out_rel = result_obj.get("out_rel")
+    if not out_rel:
+        return result_obj
+    output_root = Path(settings.OUTPUT_DIRS).resolve()
+    target = (output_root / str(out_rel).lstrip("/")).resolve()
+    if not _is_path_within(output_root, target) or not target.is_file():
+        return result_obj
+    job = ConversionJob.objects.filter(job_id=job_id).only("owner_id").first()
+    owner_tag = f"u{job.owner_id}" if (job and job.owner_id) else "anon"
+    fname = Path(result_obj.get("filename") or target.name).name
+    storage_path = f"{owner_tag}/{job_id}_{fname}"
+    cloud_url = cloud_storage.upload_file(target, storage_path)
+    if cloud_url:
+        result_obj["cloud_url"] = cloud_url
+        result_obj["storage_path"] = storage_path
+        result_obj["output_url"] = cloud_url
+        result_obj["download_url"] = cloud_url
+    return result_obj
+
+
 def _update_job(job_id: str, **kwargs):
     """Update job progress without ever overwriting a cancelled job."""
     result_obj = kwargs.pop("result", None)
     if result_obj is not None:
+        if kwargs.get("status") == "done" and isinstance(result_obj, dict):
+            result_obj = _mirror_result_to_cloud(job_id, result_obj)
         kwargs["result_json"] = json.dumps(result_obj)
     ConversionJob.objects.filter(job_id=job_id).exclude(status="cancelled").update(**kwargs)
 
@@ -889,6 +923,12 @@ def api_video_convert(request):
     user, err = _require_auth(request)
     if err:
         return err
+    if not user.has_active_pro:
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": "pro_required",
+            "message": "Video Studio is exclusively available for Celora Pro members.",
+        }, status=403))
 
     styles = get_available_styles(include_cloud=False)
     uploaded = request.FILES.get("video")
@@ -1254,8 +1294,10 @@ def api_history(request):
         return err
 
     output_root = Path(settings.OUTPUT_DIRS).resolve()
-    cutoff = timezone.now() - timedelta(hours=24)
-    jobs = ConversionJob.objects.filter(owner=user, status="done").order_by("-created_at")[:40]
+    now = timezone.now()
+    retention_days = cloud_storage.RETENTION_DAYS
+    cutoff = now - timedelta(days=retention_days)
+    jobs = ConversionJob.objects.filter(owner=user, status="done").order_by("-created_at")[:60]
     items = []
     stale_job_ids = []
 
@@ -1271,23 +1313,36 @@ def api_history(request):
 
         filename = res.get("filename", "celora_output")
         media_type = _infer_media_type(filename, res.get("media_type", ""))
+        cloud_url = (res.get("cloud_url") or "").strip()
+        storage_path = (res.get("storage_path") or "").strip()
         out_rel = res.get("out_rel") or f"{media_type}/{filename}"
         target = (output_root / str(out_rel).lstrip("/")).resolve()
 
-        # Drop history entries whose backing file was cleaned up or expired
-        if not _is_path_within(output_root, target) or not target.is_file():
-            stale_job_ids.append(j.job_id)
-            continue
-        if j.created_at < cutoff:
-            try:
-                target.unlink(missing_ok=True)
-            except OSError:
-                pass
+        # Check 7-day retention expiry
+        is_expired = j.created_at < cutoff
+        if is_expired:
+            if storage_path:
+                cloud_storage.delete_object(storage_path)
+            if _is_path_within(output_root, target):
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
             stale_job_ids.append(j.job_id)
             continue
 
-        # Re-sign fresh URL so live files never 404 from stale signatures
-        fresh_url = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+        # Prefer persistent Supabase Storage URL; fall back to live local signed URL
+        if cloud_url:
+            fresh_url = cloud_url
+        else:
+            if not _is_path_within(output_root, target) or not target.is_file():
+                stale_job_ids.append(j.job_id)
+                continue
+            fresh_url = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+
+        remaining_sec = max(0, int((j.created_at + timedelta(days=retention_days) - now).total_seconds()))
+        expires_in_days = max(1, (remaining_sec + 86399) // 86400)
+
         items.append({
             "job_id": j.job_id,
             "style": res.get("style_used", "Celora"),
@@ -1296,14 +1351,23 @@ def api_history(request):
             "download_url": fresh_url,
             "filename": filename,
             "created_at": j.created_at.strftime("%b %d, %H:%M"),
+            "expires_in_days": expires_in_days,
+            "is_cloud": bool(cloud_url),
+            "is_pro_edit": bool(res.get("is_pro_edit")),
+            "prompt": res.get("prompt", ""),
         })
-        if len(items) >= 24:
+        if len(items) >= 36:
             break
 
     if stale_job_ids:
         ConversionJob.objects.filter(job_id__in=stale_job_ids, owner=user).delete()
 
-    return _cors(JsonResponse({"ok": True, "items": items}))
+    return _cors(JsonResponse({
+        "ok": True,
+        "items": items,
+        "retention_days": retention_days,
+        "cloud_enabled": cloud_storage.is_configured(),
+    }))
 
 
 @csrf_exempt
@@ -1535,3 +1599,270 @@ def api_pro_waitlist(request):
             else "You're on the Celora Pro waitlist! Meanwhile, unlock Photo Edit 100% free in the Android app."
         ),
     }))
+
+
+@csrf_exempt
+def api_creations_save(request):
+    """Save a finished Pro Darkroom edit into My Creations (Supabase Storage + 7-day retention)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    raw_bytes = None
+    ext = ".jpg"
+    title = "Pro Darkroom Edit"
+
+    if request.FILES.get("image"):
+        up = request.FILES["image"]
+        v_err = _validate_upload(up, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+        if v_err:
+            return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+        raw_bytes = up.read()
+        ext = Path(up.name or "edit.jpg").suffix.lower() or ".jpg"
+        title = (request.POST.get("title") or title).strip()[:80]
+    else:
+        try:
+            body = json.loads(request.body.decode("utf-8") or "{}")
+        except Exception:
+            body = {}
+        data_url = (body.get("image_data") or "").strip()
+        title = (body.get("title") or title).strip()[:80]
+        if not data_url:
+            return _cors(JsonResponse({"ok": False, "error": "No image provided."}, status=400))
+        if "," in data_url and data_url.startswith("data:image/"):
+            header, b64_part = data_url.split(",", 1)
+            if "png" in header.lower():
+                ext = ".png"
+            elif "webp" in header.lower():
+                ext = ".webp"
+            try:
+                raw_bytes = base64.b64decode(b64_part)
+            except Exception:
+                return _cors(JsonResponse({"ok": False, "error": "Invalid image encoding."}, status=400))
+        else:
+            return _cors(JsonResponse({"ok": False, "error": "Unsupported image payload."}, status=400))
+
+    if not raw_bytes or len(raw_bytes) > MAX_IMAGE_BYTES:
+        return _cors(JsonResponse({"ok": False, "error": "Image size exceeds limit."}, status=400))
+
+    job_id = uuid.uuid4().hex[:16]
+    filename = f"celora_edit_{job_id}{ext}"
+    out_rel = f"image/{filename}"
+    content_type = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+
+    storage_path = f"u{user.id}/{job_id}_{filename}"
+    cloud_url = cloud_storage.upload_bytes(raw_bytes, storage_path, content_type=content_type)
+    final_url = cloud_url
+
+    if not cloud_url:
+        local_path = Path(settings.OUTPUT_DIRS) / out_rel
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(raw_bytes)
+        final_url = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+
+    payload = {
+        "ok": True,
+        "media_type": "image",
+        "is_pro_edit": True,
+        "style_used": title,
+        "filename": filename,
+        "out_rel": out_rel,
+        "cloud_url": cloud_url or "",
+        "storage_path": storage_path if cloud_url else "",
+        "output_url": final_url,
+        "download_url": final_url,
+        "expires_at": cloud_storage.retention_expiry().isoformat(),
+    }
+    ConversionJob.objects.create(
+        job_id=job_id,
+        owner=user,
+        status="done",
+        percent=100,
+        stage="Saved to My Creations",
+        result_json=json.dumps(payload),
+    )
+    _audit("save_pro_edit", request, user=user, detail=title)
+    return _cors(JsonResponse({
+        "ok": True,
+        "job_id": job_id,
+        "output_url": final_url,
+        "expires_in_days": cloud_storage.RETENTION_DAYS,
+        "is_cloud": bool(cloud_url),
+    }))
+
+
+@csrf_exempt
+def api_creation_delete(request, job_id):
+    """Delete a single creation from Supabase Storage, local disk, and Postgres."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method not in ("DELETE", "POST"):
+        return _cors(JsonResponse({"ok": False, "error": "DELETE required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    job = ConversionJob.objects.filter(job_id=job_id, owner=user).first()
+    if not job:
+        return _cors(JsonResponse({"ok": False, "error": "Creation not found."}, status=404))
+
+    try:
+        res = json.loads(job.result_json or "{}")
+    except Exception:
+        res = {}
+
+    storage_path = (res.get("storage_path") or "").strip()
+    if storage_path:
+        cloud_storage.delete_object(storage_path)
+
+    out_rel = res.get("out_rel")
+    if out_rel:
+        output_root = Path(settings.OUTPUT_DIRS).resolve()
+        target = (output_root / str(out_rel).lstrip("/")).resolve()
+        if _is_path_within(output_root, target):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    job.delete()
+    return _cors(JsonResponse({"ok": True, "deleted": job_id}))
+
+
+@csrf_exempt
+def api_video_generate(request):
+    """Strictly Pro-only AI Video Studio (Text-to-Video, Image-to-Video, Video-to-Video)."""
+    _cleanup_old_files()
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    if not user.has_active_pro:
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": "pro_required",
+            "message": "AI Video Generation is exclusively available for Celora Pro members.",
+        }, status=403))
+
+    limit_err = _check_user_job_limits(user, is_cloud=True)
+    if limit_err:
+        return limit_err
+
+    mode = (request.POST.get("mode") or "text_to_video").strip().lower()
+    if mode not in ("text_to_video", "image_to_video", "video_to_video"):
+        return _cors(JsonResponse({"ok": False, "error": "Invalid video mode."}, status=400))
+
+    prompt = (request.POST.get("prompt") or "").strip()[:500]
+    aspect_ratio = (request.POST.get("aspect_ratio") or "16:9").strip()
+    if aspect_ratio not in ("16:9", "9:16", "1:1"):
+        aspect_ratio = "16:9"
+    try:
+        duration_sec = max(3, min(5, int(request.POST.get("duration") or 4)))
+    except ValueError:
+        duration_sec = 4
+    sync_audio = _is_truthy(request.POST.get("sync_audio", "1"))
+    hf_token = (request.headers.get("X-HF-Token") or "").strip() or None
+
+    if mode == "text_to_video" and not prompt:
+        return _cors(JsonResponse({"ok": False, "error": "Please enter a prompt to generate a video."}, status=400))
+
+    source_path = None
+    if mode == "image_to_video":
+        up_img = request.FILES.get("image")
+        if not up_img:
+            return _cors(JsonResponse({"ok": False, "error": "Please upload a source image to animate."}, status=400))
+        v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+        if v_err:
+            return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+        rec = Image_c.objects.create(owner=user, image=up_img)
+        source_path = Path(settings.MEDIA_ROOT) / str(rec.image)
+    elif mode == "video_to_video":
+        up_vid = request.FILES.get("video")
+        if not up_vid:
+            return _cors(JsonResponse({"ok": False, "error": "Please upload a source video clip."}, status=400))
+        v_err = _validate_upload(up_vid, ALLOWED_VIDEO_EXTS, MAX_VIDEO_BYTES, "Video")
+        if v_err:
+            return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+        rec = Video_c.objects.create(owner=user, video=up_vid)
+        source_path = Path(settings.MEDIA_ROOT) / str(rec.video)
+        try:
+            check_video_duration(source_path, max_seconds=12.0)
+        except ValueError as dur_exc:
+            source_path.unlink(missing_ok=True)
+            rec.delete()
+            return _cors(JsonResponse({"ok": False, "error": str(dur_exc)}, status=400))
+
+    job_id = uuid.uuid4().hex[:16]
+    filename = f"celora_{mode}_{job_id}.mp4"
+    out_rel = f"video/{filename}"
+    output_path = Path(settings.OUTPUT_DIRS) / out_rel
+    out_signed = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+
+    ConversionJob.objects.create(
+        job_id=job_id,
+        owner=user,
+        status="running",
+        percent=10,
+        stage="Queued for Celora Pro Video Studio...",
+    )
+
+    mode_labels = {
+        "text_to_video": "Text to Video",
+        "image_to_video": "Image to Video",
+        "video_to_video": "Video to Video",
+    }
+
+    def _worker():
+        try:
+            def _cb(pct, msg):
+                if not _is_job_cancelled(job_id):
+                    _update_job(job_id, percent=pct, stage=msg)
+
+            ok, msg = video_ai_engine.generate_pro_video(
+                mode=mode,
+                prompt=prompt,
+                output_path=output_path,
+                aspect_ratio=aspect_ratio,
+                duration_sec=duration_sec,
+                sync_audio=sync_audio,
+                source_path=source_path,
+                hf_token=hf_token,
+                progress_cb=_cb,
+            )
+            if _is_job_cancelled(job_id):
+                output_path.unlink(missing_ok=True)
+                return
+            if not ok or not output_path.is_file():
+                _update_job(job_id, status="error", error=msg)
+                return
+
+            payload = {
+                "ok": True,
+                "media_type": "video",
+                "out_rel": out_rel,
+                "output_url": out_signed,
+                "download_url": out_signed,
+                "filename": filename,
+                "style_used": mode_labels.get(mode, "Pro Video"),
+                "prompt": prompt,
+                "aspect_ratio": aspect_ratio,
+                "duration": duration_sec,
+            }
+            _audit("pro_video_generate", request, user=user, detail=f"{mode}: {prompt[:80]}")
+            _update_job(job_id, status="done", percent=100, stage="Video ready!", result=payload)
+        except Exception as exc:
+            _update_job(job_id, status="error", error=f"Video generation failed: {exc}")
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return _cors(JsonResponse({"ok": True, "job_id": job_id, "status": "running"}))

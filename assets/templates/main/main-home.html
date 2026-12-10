@@ -4033,6 +4033,238 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 14px rgba(15, 23, 42, 0.08) !important;
     }
 
+    /* === Upgraded Liquid Glass My Creations Modal === */
+    .creations-card {
+      background: linear-gradient(165deg, rgba(16, 20, 29, 0.94), rgba(8, 10, 16, 0.98)) !important;
+      border: 1px solid rgba(255, 255, 255, 0.16) !important;
+      backdrop-filter: blur(26px) saturate(190%) !important;
+      -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 32px 84px rgba(0, 0, 0, 0.72) !important;
+      width: min(860px, 96vw) !important;
+    }
+    .creations-sub-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 12px 0 14px;
+    }
+    .creations-filters {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cf-pill {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #b4c0ce;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 160ms ease;
+    }
+    .cf-pill.active {
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.85), rgba(224, 35, 28, 0.7));
+      border-color: rgba(255, 195, 180, 0.5);
+      color: #ffffff;
+    }
+    .creations-retention-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: #6ee7b7;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.34);
+    }
+    .creation-tile {
+      position: relative;
+      transition: transform 200ms ease, border-color 200ms ease;
+    }
+    .creation-tile:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 90, 60, 0.45);
+    }
+    .ct-exp-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(6, 8, 13, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      color: #dbe3ee;
+      pointer-events: none;
+    }
+    .ct-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .ct-del-btn {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+    }
+    .ct-del-btn:hover { color: #f87171; }
+
+    /* === Pro-Only AI Video Studio (T2V · I2V · V2V) === */
+    .pro-video-studio {
+      position: relative;
+      display: none;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+      gap: 22px;
+      margin-top: 20px;
+      padding: 24px;
+      border-radius: 24px;
+      background: linear-gradient(165deg, rgba(16, 19, 28, 0.92), rgba(8, 10, 15, 0.97));
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .pro-video-studio.active { display: grid; }
+    .pvs-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+    .pvs-mode-bar {
+      display: inline-flex;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      width: fit-content;
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+    .pvs-mode-btn {
+      padding: 8px 15px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: #b4c0ce;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pvs-mode-btn.active {
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72));
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 232, 224, 0.55), 0 6px 18px rgba(255, 77, 46, 0.35);
+    }
+    .pvs-textarea {
+      width: 100%;
+      min-height: 104px;
+      resize: vertical;
+      padding: 13px 15px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.5;
+      outline: none;
+    }
+    .pvs-textarea:focus { border-color: rgba(255, 90, 60, 0.65); }
+    .pvs-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pvs-chip {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .pvs-chip:hover { border-color: rgba(255, 90, 60, 0.5); color: #ffffff; }
+    .pvs-opts-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .pvs-select {
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .pvs-stage {
+      position: relative;
+      border-radius: 18px;
+      background: #040508;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      min-height: 310px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 18px;
+      text-align: center;
+    }
+    .pvs-stage video {
+      width: 100%;
+      max-height: 360px;
+      border-radius: 12px;
+      background: #000;
+    }
+    .pvs-gate-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      background: rgba(5, 7, 12, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .pvs-gate-overlay.unlocked { display: none; }
+    .pvs-gate-card {
+      max-width: 400px;
+      width: 100%;
+      padding: 28px 24px;
+      border-radius: 22px;
+      background: linear-gradient(165deg, rgba(20, 24, 35, 0.95), rgba(9, 11, 17, 0.98));
+      border: 1px solid rgba(255, 90, 60, 0.45);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .pvs-gate-card h4 { margin: 0; font-size: 21px; font-weight: 800; color: #ffffff; }
+    .pvs-gate-card p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.5; color: #9eb0c4; }
+    @media (max-width: 860px) {
+      .pro-video-studio { grid-template-columns: 1fr; padding: 16px; }
+    }
+
     /* Accessibility: Respect Reduced Motion */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -4154,11 +4386,20 @@
 
   <div class="creations-modal-bg" id="creationsModal">
     <div class="creations-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="margin:0;color:#f3f6f4;">My Creations</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <h3 style="margin:0;color:#f3f6f4;font-size:20px;font-weight:800;">My Creations</h3>
         <button type="button" id="closeCreationsBtn" style="background:none;border:none;color:#c7d2de;font-size:24px;cursor:pointer;">&times;</button>
       </div>
-      <div id="creationsEmpty" style="padding:32px 12px;text-align:center;color:#9aa8b8;font-size:14px;">Sign in and stylize a photo, video, or GIF to see your creations here.</div>
+      <div class="creations-sub-bar">
+        <div class="creations-filters" id="creationsFilters">
+          <button type="button" class="cf-pill active" data-cf="all">All</button>
+          <button type="button" class="cf-pill" data-cf="image">Photos</button>
+          <button type="button" class="cf-pill" data-cf="pro_edit">Pro Edits</button>
+          <button type="button" class="cf-pill" data-cf="video">Videos &amp; GIFs</button>
+        </div>
+        <span class="creations-retention-badge" id="creationsRetentionBadge">Saved 7 days in Celora Cloud</span>
+      </div>
+      <div id="creationsEmpty" style="padding:32px 12px;text-align:center;color:#9aa8b8;font-size:14px;">Sign in and create a photo, Pro edit, video, or GIF to see it saved here.</div>
       <div class="creations-grid" id="creationsGrid"></div>
     </div>
   </div>
@@ -4557,6 +4798,76 @@
           </div>
         </div>
       
+        <!-- Pro-Only AI Video Studio (Text-to-Video · Image-to-Video · Video-to-Video) -->
+        <div class="pro-video-studio" id="proVideoStudioView" aria-label="Celora Pro AI Video Studio">
+          <div class="pvs-col">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <span class="pro-live-pill"><span class="pro-live-dot"></span> CELORA PRO VIDEO STUDIO</span>
+              <span style="font-size:11.5px;color:#9eb0c4;">HD · Synced Audio · Zero Watermark</span>
+            </div>
+
+            <div class="pvs-mode-bar" id="pvsModeBar" role="tablist">
+              <button type="button" class="pvs-mode-btn active" data-vmode="text_to_video">Text to Video</button>
+              <button type="button" class="pvs-mode-btn" data-vmode="image_to_video">Image to Video</button>
+              <button type="button" class="pvs-mode-btn" data-vmode="video_to_video">Video to Video</button>
+            </div>
+
+            <div id="pvsSourceWrap" style="display:none;">
+              <label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:6px;" id="pvsSourceLabel">Upload Source Image</label>
+              <input type="file" id="pvsSourceInput" accept="image/*" style="width:100%;padding:10px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;">
+            </div>
+
+            <textarea class="pvs-textarea" id="pvsPrompt" placeholder="Describe your scene, camera motion, lighting, and atmosphere..."></textarea>
+
+            <div class="pvs-chips">
+              <button type="button" class="pvs-chip" data-pvs-preset="Cinematic golden hour drone glide over misty ocean cliffs, warm amber light, crisp film grain">Golden Hour Cliffs</button>
+              <button type="button" class="pvs-chip" data-pvs-preset="Neon-lit rainy Tokyo alleyway at midnight, reflective wet pavement, slow handheld camera push-in">Cyberpunk Rain</button>
+              <button type="button" class="pvs-chip" data-pvs-preset="Hand-painted watercolor forest clearing with drifting sunlit leaves and gentle breeze">Painterly Forest</button>
+            </div>
+
+            <div class="pvs-opts-row">
+              <select class="pvs-select" id="pvsAspect">
+                <option value="16:9">16:9 Landscape</option>
+                <option value="9:16">9:16 Vertical</option>
+                <option value="1:1">1:1 Square</option>
+              </select>
+              <select class="pvs-select" id="pvsDuration">
+                <option value="3">3 seconds</option>
+                <option value="4" selected>4 seconds</option>
+                <option value="5">5 seconds</option>
+              </select>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#cbd5e1;cursor:pointer;">
+                <input type="checkbox" id="pvsAudio" checked>
+                <span>Synced Audio</span>
+              </label>
+            </div>
+
+            <button type="button" class="btn btn-vermilion" id="pvsGenerateBtn" style="width:100%;justify-content:center;min-height:46px;">Generate Pro Video &rarr;</button>
+            <div id="pvsStatusMsg" style="font-size:12.5px;color:#9eb0c4;min-height:18px;"></div>
+          </div>
+
+          <div class="pvs-col">
+            <div class="pvs-stage" id="pvsStage">
+              <div id="pvsEmptyState">
+                <strong style="display:block;font-size:16px;color:#f8fafc;margin-bottom:6px;">Pro Video Preview Ready</strong>
+                <span style="font-size:13px;color:#94a3b8;">Generate Text-to-Video, animate a Photo, or restyle a Video clip in HD.</span>
+              </div>
+              <video id="pvsVideoPlayer" controls playsinline style="display:none;"></video>
+              <a id="pvsDownloadBtn" class="btn btn-light" download="celora_pro_video.mp4" style="display:none;margin-top:12px;">Download HD Video</a>
+            </div>
+          </div>
+
+          <!-- Strict Pro-Only Gate Overlay (Guests -> Sign In, Free -> Pro Paywall) -->
+          <div class="pvs-gate-overlay" id="proVideoGateOverlay">
+            <div class="pvs-gate-card">
+              <span class="pro-lock-pill" id="pvsGatePill">&#128274; CELORA PRO EXCLUSIVE</span>
+              <h4 id="pvsGateTitle">AI Video Studio is for Celora Pro</h4>
+              <p id="pvsGateSub">Create Text-to-Video with synced audio, Image-to-Video animations, and Video-to-Video restyles—saved to My Creations for 7 days.</p>
+              <button type="button" class="btn btn-vermilion" id="pvsGateCta" style="width:100%;justify-content:center;min-height:44px;">Unlock Celora Pro &rarr;</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Locked Photo Edit PRO Showcase (Web Paywall + Free Android App CTA) -->
         <div class="pro-showcase" id="proPhotoEditView" aria-label="Celora Pro Photo Edit Showcase">
           <div class="pro-demo-card">
@@ -6368,6 +6679,81 @@
       if (accCloseBtn) accCloseBtn.addEventListener('click', closeAccountSideMenu);
       if (accBackdrop) accBackdrop.addEventListener('click', closeAccountSideMenu);
 
+      const $cBadge = document.getElementById('creationsRetentionBadge');
+      window._celoraCreationsCache = [];
+      window._celoraCreationsFilter = 'all';
+
+      function renderCreationsList(filterKey) {
+        window._celoraCreationsFilter = filterKey || 'all';
+        document.querySelectorAll('#creationsFilters .cf-pill').forEach((p) => {
+          p.classList.toggle('active', p.dataset.cf === window._celoraCreationsFilter);
+        });
+        const items = (window._celoraCreationsCache || []).filter((it) => {
+          if (window._celoraCreationsFilter === 'all') return true;
+          if (window._celoraCreationsFilter === 'pro_edit') return Boolean(it.is_pro_edit);
+          if (window._celoraCreationsFilter === 'video') return it.media_type === 'video' || it.media_type === 'gif';
+          return it.media_type === 'image' && !it.is_pro_edit;
+        });
+        if (!items.length) {
+          if (creationsGrid) creationsGrid.innerHTML = '';
+          if (creationsEmpty) {
+            creationsEmpty.textContent = 'No creations in this view yet. Create a photo, Pro edit, video, or GIF to see it saved here.';
+            creationsEmpty.style.display = 'block';
+          }
+          return;
+        }
+        if (creationsEmpty) creationsEmpty.style.display = 'none';
+        if (creationsGrid) {
+          creationsGrid.innerHTML = items.map((it) => {
+            const isVid = it.media_type === 'video' || /\.(mp4|mov|webm)$/i.test(it.filename || '');
+            const expTxt = (it.expires_in_days ? it.expires_in_days + 'd left' : '7d');
+            const mediaEl = isVid
+              ? `<video src="${it.output_url}" muted playsinline controls preload="metadata" style="width:100%;height:150px;object-fit:cover;background:#000;"></video>`
+              : `<img src="${it.output_url}" alt="${it.style}" onclick="window.openCeloraLightbox && window.openCeloraLightbox('${it.output_url}')">`;
+            return `
+            <div class="creation-tile" data-job-id="${it.job_id}">
+              <span class="ct-exp-badge">${expTxt}</span>
+              ${mediaEl}
+              <div class="ct-meta">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px;">${it.style}</span>
+                <span class="ct-actions">
+                  <a href="${it.download_url || it.output_url}" download="${it.filename || (isVid ? 'celora.mp4' : 'celora.png')}" style="color:#ff5a3c;text-decoration:none;font-weight:700;">Save</a>
+                  <button type="button" class="ct-del-btn" data-del-job="${it.job_id}" title="Delete">Delete</button>
+                </span>
+              </div>
+            </div>`;
+          }).join('');
+        }
+      }
+
+      const cFilterWrap = document.getElementById('creationsFilters');
+      if (cFilterWrap) {
+        cFilterWrap.addEventListener('click', (e) => {
+          const btn = e.target.closest('.cf-pill');
+          if (btn) renderCreationsList(btn.dataset.cf);
+        });
+      }
+      if (creationsGrid) {
+        creationsGrid.addEventListener('click', async (e) => {
+          const delBtn = e.target.closest('[data-del-job]');
+          if (!delBtn) return;
+          const jid = delBtn.dataset.delJob;
+          const tok = localStorage.getItem('celora_token') || '';
+          if (!tok || !jid) return;
+          delBtn.textContent = '...';
+          try {
+            const r = await fetch('/api/creations/' + encodeURIComponent(jid), {
+              method: 'DELETE',
+              headers: { 'Authorization': 'Bearer ' + tok }
+            });
+            if (r.ok) {
+              window._celoraCreationsCache = (window._celoraCreationsCache || []).filter((x) => x.job_id !== jid);
+              renderCreationsList(window._celoraCreationsFilter);
+            }
+          } catch (_) {}
+        });
+      }
+
       async function openMyCreationsModal() {
         closeAccountSideMenu();
         if (!creationsModal) return;
@@ -6383,24 +6769,12 @@
         try {
           const r = await fetch('/api/history', { headers: { 'Authorization': 'Bearer ' + tok } });
           const d = await r.json();
-          if (r.ok && d.ok && Array.isArray(d.items) && d.items.length) {
-            if (creationsEmpty) creationsEmpty.style.display = 'none';
-            if (creationsGrid) {
-              creationsGrid.innerHTML = d.items.map((it) => {
-                const isVid = it.media_type === 'video' || /\.(mp4|mov|webm)$/i.test(it.filename || '');
-                const mediaEl = isVid
-                  ? `<video src="${it.output_url}" muted playsinline controls preload="metadata" style="width:100%;height:150px;object-fit:cover;background:#000;"></video>`
-                  : `<img src="${it.output_url}" alt="${it.style}" onclick="window.openCeloraLightbox && window.openCeloraLightbox('${it.output_url}')">`;
-                return `
-                <div class="creation-tile">
-                  ${mediaEl}
-                  <div class="ct-meta"><span>${it.style}</span><a href="${it.download_url || it.output_url}" download="${it.filename || (isVid ? 'celora.mp4' : 'celora.png')}" style="color:#ff5a3c;text-decoration:none;font-weight:600;">Save</a></div>
-                </div>`;
-              }).join('');
-            }
-          } else {
-            if (creationsEmpty) { creationsEmpty.textContent = 'No creations yet. Stylize a photo, video, or GIF to see it here.'; creationsEmpty.style.display = 'block'; }
+          const allItems = (r.ok && d.ok && Array.isArray(d.items)) ? d.items : [];
+          window._celoraCreationsCache = allItems;
+          if ($cBadge && d.retention_days) {
+            $cBadge.textContent = (d.cloud_enabled ? 'Saved ' : 'Stored ') + d.retention_days + ' days in Celora Cloud';
           }
+          renderCreationsList(window._celoraCreationsFilter || 'all');
         } catch (_) {
           if (creationsEmpty) { creationsEmpty.textContent = 'Could not load creations right now.'; creationsEmpty.style.display = 'block'; }
         }
@@ -6770,6 +7144,7 @@
             injectHiddenOwnerShortcut(d.user.owner_dashboard_url);
           }
           syncAccountDrawerProCard(Boolean(d.user.is_pro));
+          if (window.syncCeloraProVideoGate) window.syncCeloraProVideoGate();
           if (studio) {
             studio.setAuthState(true, Boolean(d.user.is_pro), d.user.pro_expires_at || null);
           }
@@ -6811,6 +7186,189 @@
         el.style.setProperty('--gx', (e.clientX - r.left).toFixed(1) + 'px');
         el.style.setProperty('--gy', (e.clientY - r.top).toFixed(1) + 'px');
       }, { passive: true });
+    })();
+  </script>
+  <script>
+    (function () {
+      'use strict';
+      const panel = document.getElementById('proVideoStudioView');
+      const gate = document.getElementById('proVideoGateOverlay');
+      const gateTitle = document.getElementById('pvsGateTitle');
+      const gateCta = document.getElementById('pvsGateCta');
+      const studioGrid = document.querySelector('.studio-grid');
+      const proPhotoView = document.getElementById('proPhotoEditView');
+      if (!panel) return;
+
+      let vMode = 'text_to_video';
+      let currentAuth = { signedIn: false, isPro: false };
+
+      function syncVideoGate() {
+        const tok = localStorage.getItem('celora_token') || '';
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('celora_user') || 'null'); } catch (_) {}
+        const signedIn = Boolean(tok);
+        const isPro = Boolean(signedIn && user && (user.is_pro || user.is_admin));
+        currentAuth = { signedIn, isPro };
+        if (gate) gate.classList.toggle('unlocked', isPro);
+        if (!signedIn) {
+          if (gateTitle) gateTitle.textContent = 'Sign in to Access AI Video Studio';
+          if (gateCta) gateCta.textContent = 'Sign In / Create Account →';
+        } else if (!isPro) {
+          if (gateTitle) gateTitle.textContent = 'AI Video Studio is for Celora Pro';
+          if (gateCta) gateCta.textContent = 'Choose Your Pro Plan →';
+        }
+      }
+      window.syncCeloraProVideoGate = syncVideoGate;
+
+      if (gateCta) {
+        gateCta.addEventListener('click', function () {
+          syncVideoGate();
+          if (!currentAuth.signedIn) {
+            const authBtn = document.getElementById('webAuthTrigger');
+            if (authBtn) authBtn.click();
+          } else if (!currentAuth.isPro) {
+            if (window.openCeloraProPricingModal) window.openCeloraProPricingModal();
+          }
+        });
+      }
+
+      // Show Pro Video Studio when Video tab is clicked; hide on Image / GIF / Photo Edit
+      document.querySelectorAll('.tab-pill[data-mode]').forEach((tabBtn) => {
+        tabBtn.addEventListener('click', function () {
+          const isVideo = tabBtn.dataset.mode === 'video';
+          panel.classList.toggle('active', isVideo);
+          if (isVideo) {
+            if (studioGrid) studioGrid.style.display = 'none';
+            if (proPhotoView) proPhotoView.classList.remove('active');
+            syncVideoGate();
+          } else if (tabBtn.dataset.mode === 'image' || tabBtn.dataset.mode === 'gif') {
+            if (studioGrid) studioGrid.style.display = '';
+          }
+        });
+      });
+
+      // Mode sub-switcher (Text to Video | Image to Video | Video to Video)
+      const modeBar = document.getElementById('pvsModeBar');
+      const srcWrap = document.getElementById('pvsSourceWrap');
+      const srcLabel = document.getElementById('pvsSourceLabel');
+      const srcInput = document.getElementById('pvsSourceInput');
+      if (modeBar) {
+        modeBar.addEventListener('click', (e) => {
+          const b = e.target.closest('.pvs-mode-btn');
+          if (!b) return;
+          vMode = b.dataset.vmode;
+          modeBar.querySelectorAll('.pvs-mode-btn').forEach((x) => x.classList.toggle('active', x === b));
+          if (vMode === 'text_to_video') {
+            srcWrap.style.display = 'none';
+          } else if (vMode === 'image_to_video') {
+            srcWrap.style.display = 'block';
+            srcLabel.textContent = 'Upload Source Photo to Animate';
+            srcInput.accept = 'image/*';
+          } else {
+            srcWrap.style.display = 'block';
+            srcLabel.textContent = 'Upload Source Video Clip (max 12s)';
+            srcInput.accept = 'video/*';
+          }
+        });
+      }
+
+      // Prompt presets
+      document.querySelectorAll('[data-pvs-preset]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const ta = document.getElementById('pvsPrompt');
+          if (ta) ta.value = chip.dataset.pvsPreset;
+        });
+      });
+
+      // Generate Pro Video
+      const genBtn = document.getElementById('pvsGenerateBtn');
+      const statusEl = document.getElementById('pvsStatusMsg');
+      const player = document.getElementById('pvsVideoPlayer');
+      const emptyEl = document.getElementById('pvsEmptyState');
+      const dlBtn = document.getElementById('pvsDownloadBtn');
+
+      if (genBtn) {
+        genBtn.addEventListener('click', async () => {
+          syncVideoGate();
+          if (!currentAuth.signedIn) { document.getElementById('webAuthTrigger')?.click(); return; }
+          if (!currentAuth.isPro) { window.openCeloraProPricingModal && window.openCeloraProPricingModal(); return; }
+
+          const prompt = (document.getElementById('pvsPrompt')?.value || '').trim();
+          const aspect = document.getElementById('pvsAspect')?.value || '16:9';
+          const duration = document.getElementById('pvsDuration')?.value || '4';
+          const audio = document.getElementById('pvsAudio')?.checked ? '1' : '0';
+          const fd = new FormData();
+          fd.append('mode', vMode);
+          fd.append('prompt', prompt);
+          fd.append('aspect_ratio', aspect);
+          fd.append('duration', duration);
+          fd.append('sync_audio', audio);
+
+          if (vMode === 'image_to_video') {
+            if (!srcInput.files || !srcInput.files[0]) { statusEl.textContent = 'Please upload a photo to animate.'; return; }
+            fd.append('image', srcInput.files[0]);
+          } else if (vMode === 'video_to_video') {
+            if (!srcInput.files || !srcInput.files[0]) { statusEl.textContent = 'Please upload a video clip to transform.'; return; }
+            fd.append('video', srcInput.files[0]);
+          } else if (!prompt) {
+            statusEl.textContent = 'Please enter a video prompt first.';
+            return;
+          }
+
+          genBtn.disabled = true;
+          statusEl.textContent = 'Starting Celora Pro Video Studio...';
+          const tok = localStorage.getItem('celora_token') || '';
+          try {
+            const resp = await fetch('/api/video/generate', {
+              method: 'POST',
+              headers: { 'Authorization': 'Bearer ' + tok },
+              body: fd
+            });
+            const data = await resp.json();
+            if (resp.status === 403 && data.error === 'pro_required') {
+              statusEl.textContent = 'Celora Pro subscription required.';
+              window.openCeloraProPricingModal && window.openCeloraProPricingModal();
+              genBtn.disabled = false;
+              return;
+            }
+            if (!resp.ok || !data.ok || !data.job_id) {
+              statusEl.textContent = data.error || 'Could not start video generation.';
+              genBtn.disabled = false;
+              return;
+            }
+            const jobId = data.job_id;
+            const poll = setInterval(async () => {
+              try {
+                const jr = await fetch('/api/job/' + encodeURIComponent(jobId), {
+                  headers: { 'Authorization': 'Bearer ' + tok }
+                });
+                const jd = await jr.json();
+                statusEl.textContent = (jd.stage || 'Rendering...') + ' (' + (jd.percent || 0) + '%)';
+                if (jd.status === 'done' && jd.result) {
+                  clearInterval(poll);
+                  const url = jd.result.output_url;
+                  if (emptyEl) emptyEl.style.display = 'none';
+                  if (player) { player.src = url; player.style.display = 'block'; player.play().catch(() => {}); }
+                  if (dlBtn) { dlBtn.href = url; dlBtn.download = jd.result.filename || 'celora_pro_video.mp4'; dlBtn.style.display = 'inline-flex'; }
+                  statusEl.textContent = 'HD Video ready & saved to My Creations (7 days)!';
+                  genBtn.disabled = false;
+                } else if (jd.status === 'error' || jd.status === 'cancelled') {
+                  clearInterval(poll);
+                  statusEl.textContent = jd.error || 'Video generation did not complete.';
+                  genBtn.disabled = false;
+                }
+              } catch (_) {}
+            }, 2500);
+          } catch (err) {
+            statusEl.textContent = 'Network error: ' + (err.message || 'failed');
+            genBtn.disabled = false;
+          }
+        });
+      }
+
+      // Sync gate whenever auth state updates
+      setTimeout(syncVideoGate, 400);
+      window.addEventListener('storage', syncVideoGate);
     })();
   </script>
 </body>

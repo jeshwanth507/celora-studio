@@ -2006,6 +2006,116 @@
     .lr-studio-view { padding-bottom: 132px !important; }
     .gallery-view { background: #000000 !important; padding-bottom: 158px !important; }
 
+  
+    /* Mobile Pro-Only AI Video Studio (T2V · I2V · V2V) */
+    .mob-pro-vid-view {
+      position: absolute;
+      inset: 0;
+      z-index: 11;
+      background: #000000;
+      display: none;
+      flex-direction: column;
+      gap: 13px;
+      padding: calc(env(safe-area-inset-top, 12px) + 106px) 16px 175px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .mob-pro-vid-view.show { display: flex; }
+    .mpv-mode-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .mpv-mode-btn {
+      padding: 8px 4px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: #a6b2c2;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mpv-mode-btn.active {
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72));
+      color: #ffffff;
+    }
+    .mpv-box {
+      width: 100%;
+      min-height: 92px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      resize: none;
+      outline: none;
+    }
+    .mpv-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .mpv-sel {
+      flex: 1;
+      min-width: 96px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .mpv-gate {
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .mpv-gate.unlocked { display: none; }
+    .mpv-gate-card {
+      width: 100%;
+      max-width: 340px;
+      padding: 24px 20px;
+      border-radius: 24px;
+      background: linear-gradient(165deg, rgba(22, 26, 38, 0.96), rgba(10, 12, 18, 0.98));
+      border: 1px solid rgba(255, 90, 60, 0.48);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+    .mpv-gate-card h3 { margin: 0; font-size: 20px; font-weight: 800; color: #ffffff; }
+    .mpv-gate-card p { margin: 0 0 4px; font-size: 13px; line-height: 1.5; color: #a6b2c2; }
+    .gal-exp-tag {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 10px;
+      font-weight: 700;
+      color: #dbe3ee;
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2426,6 +2536,51 @@
         <button type="button" class="fab-pill" id="shareBtn">Share</button>
       </div>
 
+      <section class="mob-pro-vid-view" id="mobProVidView" aria-label="Pro AI Video Studio">
+        <div class="mpv-mode-bar" id="mpvModeBar">
+          <button type="button" class="mpv-mode-btn active" data-mvmode="text_to_video">Text &rarr; Video</button>
+          <button type="button" class="mpv-mode-btn" data-mvmode="image_to_video">Image &rarr; Video</button>
+          <button type="button" class="mpv-mode-btn" data-mvmode="video_to_video">Video &rarr; Video</button>
+        </div>
+
+        <div id="mpvSrcWrap" style="display:none;">
+          <label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:5px;" id="mpvSrcLabel">Pick Source Photo</label>
+          <input type="file" id="mpvSrcInput" accept="image/*" style="width:100%;padding:9px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#fff;">
+        </div>
+
+        <textarea class="mpv-box" id="mpvPrompt" placeholder="Describe your cinematic video scene, motion, and lighting..."></textarea>
+
+        <div class="mpv-row">
+          <select class="mpv-sel" id="mpvAspect">
+            <option value="16:9">16:9 Wide</option>
+            <option value="9:16" selected>9:16 Vertical</option>
+            <option value="1:1">1:1 Square</option>
+          </select>
+          <select class="mpv-sel" id="mpvDur">
+            <option value="3">3 sec</option>
+            <option value="4" selected>4 sec</option>
+            <option value="5">5 sec</option>
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;">
+            <input type="checkbox" id="mpvAudio" checked> Audio
+          </label>
+        </div>
+
+        <button type="button" class="home-lg-cta" id="mpvGenBtn" style="flex:none;width:100%;">Generate Pro Video &rarr;</button>
+        <div id="mpvStatus" style="font-size:12px;color:#9eb0c4;min-height:16px;text-align:center;"></div>
+        <video id="mpvPlayer" controls playsinline style="display:none;width:100%;border-radius:16px;background:#000;"></video>
+
+        <!-- Strict Pro-Only Gate on Mobile AI Video -->
+        <div class="mpv-gate" id="mobProVidGate">
+          <div class="mpv-gate-card">
+            <span class="home-hero-badge" style="background:rgba(255,90,60,0.2);border-color:rgba(255,90,60,0.48);color:#ffb4a2;">&#128274; CELORA PRO ONLY</span>
+            <h3 id="mpvGateTitle">AI Video Studio is Pro-Only</h3>
+            <p id="mpvGateSub">Generate Text-to-Video with audio, Image-to-Video, and Video-to-Video clips—saved 7 days in My Creations.</p>
+            <button type="button" class="home-lg-cta" id="mpvGateBtn" style="flex:none;width:100%;">Upgrade to Celora Pro &rarr;</button>
+          </div>
+        </div>
+      </section>
+
       <div class="alt-stage" id="altStage">
         <div class="alt-empty" id="altEmpty">
           <strong id="altEmptyTitle">Video Studio Ready</strong>
@@ -2586,6 +2741,29 @@
     <!-- Bottom Sheet: Enhancements -->
     <div class="greet-banner" id="greetBanner"></div>
     <div class="save-toast" id="saveToast">Saved to Celora/Images ✓</div>
+
+    <div class="flow-sheet-bg" id="mobProUpgradeSheet">
+      <div class="flow-sheet">
+        <div class="sheet-drag"></div>
+        <div class="sheet-head-row">
+          <h2>Unlock Celora Pro</h2>
+          <button type="button" class="sheet-x" data-close="mobProUpgradeSheet">&times;</button>
+        </div>
+        <p style="margin:0 0 12px;font-size:13px;color:#a6b2c2;line-height:1.5;">Unlock AI Video Generation (Text-to-Video, Image-to-Video &amp; Video-to-Video) plus Web Photo Edit Pro watermark-free exports.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+          <div style="padding:12px;border-radius:14px;border:1px solid rgba(255,90,60,0.5);background:rgba(255,90,60,0.12);">
+            <strong style="display:block;font-size:13px;color:#fff;">Welcome Offer</strong>
+            <span style="font-size:12px;color:#ffb4a2;">30 days · &#8377;299</span>
+          </div>
+          <div style="padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);">
+            <strong style="display:block;font-size:13px;color:#fff;">Pro Yearly</strong>
+            <span style="font-size:12px;color:#6ee7b7;">Save 35% · &#8377;2,299</span>
+          </div>
+        </div>
+        <button type="button" class="pill-cta-red" id="mobProReqBtn" style="width:100%;">Request Instant Pro Activation</button>
+        <div id="mobProReqMsg" style="margin-top:8px;font-size:12px;color:#6ee7b7;text-align:center;min-height:16px;"></div>
+      </div>
+    </div>
 
     <div class="flow-sheet-bg" id="lrExportSheet">
       <div class="flow-sheet">
@@ -3212,11 +3390,14 @@
         $('stagePill').style.display = isCreate ? 'inline-flex' : 'none';
         $('peekHint').style.display = isImg ? '' : 'none';
         $('stageFabs').style.display = (isCreate && state.lastDownloadUrl) ? 'flex' : 'none';
-        $('altStage').classList.toggle('show', isVid || isGif);
+        if ($('mobProVidView')) $('mobProVidView').classList.toggle('show', isVid);
+        if (isVid && window.syncMobProVideoGate) window.syncMobProVideoGate();
+        $('altStage').classList.toggle('show', isGif);
 
-        $('filmstrip').style.display = hideDeck ? 'none' : 'flex';
-        $('stripHead').style.display = hideDeck ? 'none' : 'flex';
-        $('ctaRow').style.display = hideDeck ? 'none' : 'grid';
+        const hideCreateControls = hideDeck || isVid;
+        $('filmstrip').style.display = hideCreateControls ? 'none' : 'flex';
+        $('stripHead').style.display = hideCreateControls ? 'none' : 'flex';
+        $('ctaRow').style.display = hideCreateControls ? 'none' : 'grid';
         if ($('camCaptureLabel')) $('camCaptureLabel').style.display = isImg ? 'inline-flex' : 'none';
         if ($('celoraMiniBar')) $('celoraMiniBar').classList.toggle('hidden', isEdit);
 
@@ -4729,6 +4910,13 @@
                 im.src = dataUrl;
               });
             }
+            if (state.authToken) {
+              fetch(state.serverUrl + '/api/creations/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.authToken },
+                body: JSON.stringify({ image_data: dataUrl, title: 'Mobile Pro Edit (' + aspectMode + ')' })
+              }).catch(() => {});
+            }
             const tag = aspectMode.replace(':', 'x');
             const fname = `celora_${tag}_${Date.now()}.jpg`;
             const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
@@ -5444,6 +5632,178 @@
         }
       })();
 
+    })();
+  </script>
+  <script>
+    (function () {
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      let mvMode = 'text_to_video';
+      let mobProState = { signedIn: false, isPro: false };
+
+      async function refreshMobProStatus() {
+        const tok = localStorage.getItem('celora_token') || '';
+        if (!tok) {
+          mobProState = { signedIn: false, isPro: false };
+          applyMobVidGate();
+          return;
+        }
+        mobProState.signedIn = true;
+        try {
+          const srv = (localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/$/, '');
+          const r = await fetch(srv + '/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tok } });
+          const d = await r.json();
+          if (r.ok && d.ok && d.user) {
+            mobProState.isPro = Boolean(d.user.is_pro || d.user.is_admin);
+            localStorage.setItem('celora_user', JSON.stringify(d.user));
+          }
+        } catch (_) {}
+        applyMobVidGate();
+      }
+
+      function applyMobVidGate() {
+        const gate = $('mobProVidGate');
+        if (!gate) return;
+        gate.classList.toggle('unlocked', mobProState.isPro);
+        if (!mobProState.signedIn) {
+          if ($('mpvGateTitle')) $('mpvGateTitle').textContent = 'Sign In for AI Video Studio';
+          if ($('mpvGateBtn')) $('mpvGateBtn').textContent = 'Sign In / Create Account →';
+        } else if (!mobProState.isPro) {
+          if ($('mpvGateTitle')) $('mpvGateTitle').textContent = 'AI Video Studio is Pro-Only';
+          if ($('mpvGateBtn')) $('mpvGateBtn').textContent = 'Upgrade to Celora Pro →';
+        }
+      }
+      window.syncMobProVideoGate = refreshMobProStatus;
+
+      if ($('mpvGateBtn')) {
+        $('mpvGateBtn').addEventListener('click', () => {
+          if (!mobProState.signedIn) {
+            if ($('authSheet')) $('authSheet').classList.add('open');
+          } else if (!mobProState.isPro) {
+            if ($('mobProUpgradeSheet')) $('mobProUpgradeSheet').classList.add('open');
+          }
+        });
+      }
+
+      if ($('mobProReqBtn')) {
+        $('mobProReqBtn').addEventListener('click', async () => {
+          const msg = $('mobProReqMsg');
+          let email = '';
+          try { email = (JSON.parse(localStorage.getItem('celora_user') || '{}')).email || ''; } catch (_) {}
+          if (!email) { if (msg) msg.textContent = 'Please sign in first.'; return; }
+          if (msg) msg.textContent = 'Submitting Pro request...';
+          try {
+            const srv = (localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/$/, '');
+            const r = await fetch(srv + '/api/waitlist', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, plan: 'monthly', source: 'mobile_pro_video' })
+            });
+            const d = await r.json();
+            if (msg) msg.textContent = d.message || 'Pro activation request received! Check your email.';
+          } catch (_) {
+            if (msg) msg.textContent = 'Could not reach server. Please try again.';
+          }
+        });
+      }
+
+      if ($('mpvModeBar')) {
+        $('mpvModeBar').addEventListener('click', (e) => {
+          const b = e.target.closest('.mpv-mode-btn');
+          if (!b) return;
+          mvMode = b.dataset.mvmode;
+          $('mpvModeBar').querySelectorAll('.mpv-mode-btn').forEach((x) => x.classList.toggle('active', x === b));
+          if (mvMode === 'text_to_video') {
+            $('mpvSrcWrap').style.display = 'none';
+          } else if (mvMode === 'image_to_video') {
+            $('mpvSrcWrap').style.display = 'block';
+            $('mpvSrcLabel').textContent = 'Pick Source Photo to Animate';
+            $('mpvSrcInput').accept = 'image/*';
+          } else {
+            $('mpvSrcWrap').style.display = 'block';
+            $('mpvSrcLabel').textContent = 'Pick Source Video Clip (max 12s)';
+            $('mpvSrcInput').accept = 'video/*';
+          }
+        });
+      }
+
+      if ($('mpvGenBtn')) {
+        $('mpvGenBtn').addEventListener('click', async () => {
+          await refreshMobProStatus();
+          if (!mobProState.signedIn) { if ($('authSheet')) $('authSheet').classList.add('open'); return; }
+          if (!mobProState.isPro) { if ($('mobProUpgradeSheet')) $('mobProUpgradeSheet').classList.add('open'); return; }
+
+          const prompt = ($('mpvPrompt').value || '').trim();
+          const fd = new FormData();
+          fd.append('mode', mvMode);
+          fd.append('prompt', prompt);
+          fd.append('aspect_ratio', $('mpvAspect').value || '9:16');
+          fd.append('duration', $('mpvDur').value || '4');
+          fd.append('sync_audio', $('mpvAudio').checked ? '1' : '0');
+
+          const srcIn = $('mpvSrcInput');
+          if (mvMode === 'image_to_video') {
+            if (!srcIn.files || !srcIn.files[0]) { $('mpvStatus').textContent = 'Please pick a photo first.'; return; }
+            fd.append('image', srcIn.files[0]);
+          } else if (mvMode === 'video_to_video') {
+            if (!srcIn.files || !srcIn.files[0]) { $('mpvStatus').textContent = 'Please pick a video clip first.'; return; }
+            fd.append('video', srcIn.files[0]);
+          } else if (!prompt) {
+            $('mpvStatus').textContent = 'Please describe your video scene first.';
+            return;
+          }
+
+          $('mpvGenBtn').disabled = true;
+          $('mpvStatus').textContent = 'Starting Celora Pro Video Studio...';
+          const tok = localStorage.getItem('celora_token') || '';
+          const srv = (localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/$/, '');
+          try {
+            const resp = await fetch(srv + '/api/video/generate', {
+              method: 'POST',
+              headers: { 'Authorization': 'Bearer ' + tok },
+              body: fd
+            });
+            const data = await resp.json();
+            if (resp.status === 403 && data.error === 'pro_required') {
+              $('mpvStatus').textContent = 'Celora Pro required.';
+              if ($('mobProUpgradeSheet')) $('mobProUpgradeSheet').classList.add('open');
+              $('mpvGenBtn').disabled = false;
+              return;
+            }
+            if (!resp.ok || !data.ok || !data.job_id) {
+              $('mpvStatus').textContent = data.error || 'Could not start video generation.';
+              $('mpvGenBtn').disabled = false;
+              return;
+            }
+            const poll = setInterval(async () => {
+              try {
+                const jr = await fetch(srv + '/api/job/' + encodeURIComponent(data.job_id), {
+                  headers: { 'Authorization': 'Bearer ' + tok }
+                });
+                const jd = await jr.json();
+                $('mpvStatus').textContent = (jd.stage || 'Rendering...') + ' (' + (jd.percent || 0) + '%)';
+                if (jd.status === 'done' && jd.result) {
+                  clearInterval(poll);
+                  $('mpvPlayer').src = jd.result.output_url;
+                  $('mpvPlayer').style.display = 'block';
+                  $('mpvPlayer').play().catch(() => {});
+                  $('mpvStatus').textContent = 'HD Video ready & saved to Gallery (7 days)!';
+                  $('mpvGenBtn').disabled = false;
+                } else if (jd.status === 'error' || jd.status === 'cancelled') {
+                  clearInterval(poll);
+                  $('mpvStatus').textContent = jd.error || 'Video generation did not complete.';
+                  $('mpvGenBtn').disabled = false;
+                }
+              } catch (_) {}
+            }, 2500);
+          } catch (_) {
+            $('mpvStatus').textContent = 'Network error. Please try again.';
+            $('mpvGenBtn').disabled = false;
+          }
+        });
+      }
+
+      setTimeout(refreshMobProStatus, 500);
     })();
   </script>
 </body>
