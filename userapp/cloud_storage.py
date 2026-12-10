@@ -1,8 +1,9 @@
 """Supabase Storage helper for persistent 7-day Celora Creations.
 
 Uses Supabase's native Storage REST API via `requests` (zero extra dependencies,
-Python 3.9 compatible). Falls back cleanly to local ephemeral storage when
-`SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` are not configured.
+Python 3.9 compatible). Supports both the new `sb_secret_...` Secret API keys
+and legacy JWT `service_role` keys. Falls back cleanly to local ephemeral
+storage when `SUPABASE_URL` or the secret key are not configured.
 """
 
 from __future__ import annotations
@@ -27,7 +28,8 @@ DEFAULT_BUCKET = os.environ.get("SUPABASE_STORAGE_BUCKET", "celora-creations").s
 def _get_config():
     url = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
     key = (
-        os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        os.environ.get("SUPABASE_SECRET_KEY")
+        or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
         or os.environ.get("SUPABASE_SERVICE_KEY")
         or ""
     ).strip()
@@ -45,10 +47,11 @@ def retention_expiry():
 
 
 def _headers(key: str, content_type: Optional[str] = None) -> dict:
-    h = {
-        "Authorization": f"Bearer {key}",
-        "apikey": key,
-    }
+    # New Supabase `sb_secret_...` keys are non-JWT API keys and should be sent
+    # on `apikey` only; legacy JWT `service_role` keys use both headers.
+    h = {"apikey": key}
+    if not key.startswith("sb_secret_"):
+        h["Authorization"] = f"Bearer {key}"
     if content_type:
         h["Content-Type"] = content_type
     return h
