@@ -3811,7 +3811,10 @@
         const proView = document.getElementById('proPhotoEditView');
         if (mainGrid) mainGrid.style.display = isProEdit ? 'none' : '';
         if (proView) proView.classList.toggle('active', isProEdit);
-        if (isProEdit) return;
+        if (isProEdit) {
+          if (typeof window.celoraOnPhotoEditTabOpen === 'function') window.celoraOnPhotoEditTabOpen();
+          return;
+        }
 
         cloudPanel.style.display = isImage ? '' : 'none';
         rowUpscale.hidden = !isImage;
@@ -5343,24 +5346,33 @@
         const studio = ensureWebPhotoStudio();
         const tok = localStorage.getItem('celora_token') || '';
         if (!tok) {
-          if (studio) studio.setProStatus(false, null);
+          if (studio) studio.setAuthState(false, false, null);
           return;
         }
         try {
           const r = await fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tok } });
           const d = await r.json();
-          if (!r.ok || !d.ok || !d.user) return;
+          if (!r.ok || !d.ok || !d.user) {
+            if (studio) studio.setAuthState(false, false, null);
+            return;
+          }
           localStorage.setItem('celora_user', JSON.stringify(d.user));
           if (d.user.is_owner && d.user.owner_dashboard_url) {
             injectHiddenOwnerShortcut(d.user.owner_dashboard_url);
           }
           if (studio) {
-            studio.setProStatus(Boolean(d.user.is_pro), d.user.pro_expires_at || null);
+            studio.setAuthState(true, Boolean(d.user.is_pro), d.user.pro_expires_at || null);
           }
-        } catch (_) {}
+        } catch (_) {
+          if (studio) studio.setAuthState(false, false, null);
+        }
       }
 
       window.initOwnerAndProWebUnlock = syncPrivileges;
+      window.celoraOnPhotoEditTabOpen = () => {
+        const studio = ensureWebPhotoStudio();
+        if (studio && typeof studio.onTabActivated === 'function') studio.onTabActivated();
+      };
       ensureWebPhotoStudio();
       syncPrivileges();
       window.addEventListener('storage', syncPrivileges);

@@ -33,6 +33,7 @@
     style.id = 'celora-pro-studio-css';
     style.textContent = `
       .cps-root {
+        position: relative;
         background: #050608;
         border: 1px solid rgba(255,255,255,0.09);
         border-radius: 22px;
@@ -537,6 +538,47 @@
         font-family: 'JetBrains Mono', monospace;
       }
 
+      /* Strict Auth & Pro Subscription Lock Overlay */
+      .cps-gate-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 35;
+        background: rgba(5, 7, 11, 0.64);
+        backdrop-filter: blur(9px);
+        -webkit-backdrop-filter: blur(9px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .cps-gate-overlay.unlocked { display: none; }
+      .cps-gate-card {
+        width: min(400px, 100%);
+        background: rgba(13, 16, 23, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 22px;
+        padding: 28px 26px;
+        text-align: center;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      .cps-gate-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, rgba(244,63,94,0.22), rgba(224,35,28,0.18));
+        border: 1px solid rgba(244,63,94,0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+      }
+      .cps-gate-card h4 { margin: 0; font-size: 20px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; }
+      .cps-gate-card p { margin: 0; font-size: 13px; line-height: 1.5; color: #94a3b8; }
+
       /* Pro Plans / Remove Watermark Modal (Editorial Split-Hero Sheet) */
       .cps-pro-modal-bg {
         position: fixed;
@@ -811,6 +853,7 @@
     injectStudioStyles();
 
     const state = {
+      isAuthenticated: false,
       isPro: Boolean(initialPro),
       proExpires: null,
       activeTab: 'light',
@@ -968,7 +1011,7 @@
     emptyBtn.type = 'button';
     emptyBtn.className = 'cps-btn-primary';
     emptyBtn.textContent = 'Upload Photo';
-    emptyBtn.addEventListener('click', () => photoInput.click());
+    emptyBtn.addEventListener('click', () => { if (requireProAccess()) photoInput.click(); });
     emptyBox.append(emptyText, emptyBtn);
 
     const compareFrame = document.createElement('div');
@@ -1056,7 +1099,7 @@
     newUploadBtn.style.height = '32px';
     newUploadBtn.style.padding = '0 14px';
     newUploadBtn.textContent = 'New upload';
-    newUploadBtn.addEventListener('click', () => photoInput.click());
+    newUploadBtn.addEventListener('click', () => { if (requireProAccess()) photoInput.click(); });
 
     bottomBar.append(dimsBox, zoomBox, newUploadBtn);
     centerPanel.append(stage, bottomBar);
@@ -1071,7 +1114,7 @@
     const queueCount = document.createElement('span');
     queueCount.textContent = '0 / 15';
     queueMeta.appendChild(queueCount);
-    const addPhotosBtn = mkTopBtn('Add photos', () => photoInput.click());
+    const addPhotosBtn = mkTopBtn('Add photos', () => { if (requireProAccess()) photoInput.click(); });
     addPhotosBtn.style.justifyContent = 'center';
     addPhotosBtn.style.width = '100%';
     addPhotosBtn.style.borderRadius = '999px';
@@ -1080,6 +1123,51 @@
     workspace.append(leftPanel, centerPanel, rightPanel);
     root.append(topbar, workspace, photoInput, xmpInput);
     container.appendChild(root);
+
+    // --- STRICT AUTH & PRO ACCESS GUARD ---
+    function openLoginModal() {
+      const m = document.getElementById('webAuthModal');
+      if (m) {
+        m.classList.add('open');
+      } else {
+        const trig = document.getElementById('webAuthTrigger');
+        if (trig) trig.click();
+      }
+    }
+
+    function requireProAccess() {
+      if (!state.isAuthenticated) {
+        openLoginModal();
+        return false;
+      }
+      if (!state.isPro) {
+        openProModal();
+        return false;
+      }
+      return true;
+    }
+
+    const gateOverlay = document.createElement('div');
+    gateOverlay.className = 'cps-gate-overlay';
+    const gateCard = document.createElement('div');
+    gateCard.className = 'cps-gate-card';
+    const gateIcon = document.createElement('div');
+    gateIcon.className = 'cps-gate-icon';
+    gateIcon.textContent = '🔒';
+    const gateTitle = document.createElement('h4');
+    const gateDesc = document.createElement('p');
+    const gateBtn = document.createElement('button');
+    gateBtn.type = 'button';
+    gateBtn.className = 'cps-btn-primary';
+    gateBtn.style.cssText = 'width:100%;height:44px;justify-content:center;font-size:14px;margin-top:4px;';
+    gateBtn.addEventListener('click', () => {
+      if (!state.isAuthenticated) openLoginModal();
+      else openProModal();
+    });
+    gateCard.append(gateIcon, gateTitle, gateDesc, gateBtn);
+    gateOverlay.appendChild(gateCard);
+    root.appendChild(gateOverlay);
+
 
     // --- CELORA PRO PLANS / REMOVE WATERMARK MODAL (EDITORIAL HERO SHEET) ---
     const proModalBg = document.createElement('div');
@@ -1334,18 +1422,35 @@
     }
 
     function syncProUI() {
-      if (state.isPro) {
+      if (state.isAuthenticated && state.isPro) {
         statusBadge.className = 'cps-badge pro';
         statusBadge.textContent = state.proExpires ? ('PRO · Until ' + state.proExpires) : 'PRO · WATERMARK-FREE';
         removeWmBtn.style.display = 'none';
         downloadBtn.textContent = 'Download Full-Res';
         wmBadge.style.display = 'none';
+        gateOverlay.classList.add('unlocked');
+      } else if (state.isAuthenticated) {
+        statusBadge.className = 'cps-badge free';
+        statusBadge.textContent = 'PRO LOCKED';
+        removeWmBtn.style.display = 'inline-flex';
+        downloadBtn.textContent = 'Unlock Pro';
+        wmBadge.style.display = 'inline-flex';
+        gateOverlay.classList.remove('unlocked');
+        gateIcon.textContent = '✦';
+        gateTitle.textContent = 'Celora Pro Required';
+        gateDesc.textContent = 'Upgrade to Celora Pro to unlock the full 10-panel GPU Photo Edit Studio with watermark-free full-resolution exports.';
+        gateBtn.textContent = 'View Pro Plans';
       } else {
         statusBadge.className = 'cps-badge free';
-        statusBadge.textContent = 'FREE · WATERMARKED';
+        statusBadge.textContent = 'SIGN IN REQUIRED';
         removeWmBtn.style.display = 'inline-flex';
-        downloadBtn.textContent = 'Download';
+        downloadBtn.textContent = 'Sign In';
         wmBadge.style.display = 'inline-flex';
+        gateOverlay.classList.remove('unlocked');
+        gateIcon.textContent = '🔒';
+        gateTitle.textContent = 'Sign in to access Photo Edit Pro';
+        gateDesc.textContent = 'Sign in with your Celora account to verify your Pro access and start editing in full HD.';
+        gateBtn.textContent = 'Sign In / Create Account';
       }
     }
 
@@ -1558,7 +1663,7 @@
           });
           grid.appendChild(card);
         });
-        const xmpBtn = mkTopBtn('Import Lightroom .XMP Preset', () => xmpInput.click());
+        const xmpBtn = mkTopBtn('Import Lightroom .XMP Preset', () => { if (requireProAccess()) xmpInput.click(); });
         xmpBtn.style.width = '100%';
         xmpBtn.style.justifyContent = 'center';
         panelBody.append(grid, xmpBtn);
@@ -1889,6 +1994,7 @@
     }
 
     photoInput.addEventListener('change', (e) => {
+      if (!requireProAccess()) { e.target.value = ''; return; }
       const files = Array.from(e.target.files || []);
       files.slice(0, MAX_QUEUE).forEach((f) => {
         const reader = new FileReader();
@@ -1918,7 +2024,7 @@
 
     // --- DOWNLOAD (WATERMARKED FOR FREE, CLEAN FULL-RES FOR PRO) ---
     function handleDownload() {
-      if (!engine.image) return;
+      if (!requireProAccess() || !engine.image) return;
       const expCanvas = document.createElement('canvas');
       const expEngine = new LR.LightroomEngine(expCanvas);
       expEngine.adj = LR.cloneAdjustments(engine.adj);
@@ -1945,10 +2051,27 @@
     loadImageUrlIntoQueue('/static/celora_samples/sample_orig.jpg', 'Sample Portrait', 'portra');
 
     return {
-      setProStatus(isPro, expiresAt) {
-        state.isPro = Boolean(isPro);
+      setAuthState(isAuthenticated, isPro, expiresAt) {
+        state.isAuthenticated = Boolean(isAuthenticated);
+        state.isPro = Boolean(isAuthenticated && isPro);
         state.proExpires = expiresAt || null;
         syncProUI();
+      },
+      setProStatus(isPro, expiresAt) {
+        state.isPro = Boolean(state.isAuthenticated && isPro);
+        state.proExpires = expiresAt || null;
+        syncProUI();
+      },
+      onTabActivated() {
+        if (!state.isAuthenticated) {
+          openLoginModal();
+          return false;
+        }
+        if (!state.isPro) {
+          openProModal();
+          return false;
+        }
+        return true;
       },
       openProModal,
     };
