@@ -22,13 +22,15 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost,celora-studio.onrender.com").split(",")
+    for h in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost,celora-studio.onrender.com,celorastudio.qd.je,www.celorastudio.qd.je").split(",")
     if h.strip()
 ]
 
 # Strict CORS allowlist (website + Capacitor Android/iOS WebView + local dev)
 _DEFAULT_CORS_ORIGINS = [
     "https://celora-studio.onrender.com",
+    "https://celorastudio.qd.je",
+    "https://www.celorastudio.qd.je",
     "https://localhost",
     "http://localhost",
     "capacitor://localhost",
@@ -50,7 +52,7 @@ CSRF_TRUSTED_ORIGINS = [
     o.strip().rstrip("/")
     for o in os.getenv(
         "CSRF_TRUSTED_ORIGINS",
-        "https://celora-studio.onrender.com,http://127.0.0.1:8000,http://localhost:8000",
+        "https://celora-studio.onrender.com,https://celorastudio.qd.je,https://www.celorastudio.qd.je,http://127.0.0.1:8000,http://localhost:8000",
     ).split(",")
     if o.strip()
 ]
