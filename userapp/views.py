@@ -1610,6 +1610,13 @@ def api_pro_waitlist(request):
     if not email or "@" not in email or "." not in email.split("@")[-1] or len(email) > 250:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
 
+    if not MyUser.objects.filter(email__iexact=email).exists():
+        return _cors(JsonResponse({
+            "ok": False,
+            "code": "account_required",
+            "error": "No Celora account found for this email. Please create a Celora account first, then request Pro.",
+        }, status=404))
+
     obj, created = ProWaitlist.objects.get_or_create(
         email=email,
         defaults={"plan": plan, "source": "web_photo_edit"},

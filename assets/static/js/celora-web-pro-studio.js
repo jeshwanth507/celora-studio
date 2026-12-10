@@ -1416,7 +1416,34 @@
           body: JSON.stringify({ email: em, feature: `Celora Pro — ${selectedPlan.title} (${selectedPlan.duration} ${selectedPlan.priceLabel})` }),
         });
         const d = await r.json();
-        if (!r.ok || !d.ok) throw new Error(d.error || 'Could not submit request.');
+        if (!r.ok || !d.ok) {
+          if (d && d.code === 'account_required') {
+            reqMsg.style.display = 'block';
+            reqMsg.style.background = '#fef2f2';
+            reqMsg.style.color = '#b91c1c';
+            reqMsg.innerHTML = '';
+            const span = document.createElement('span');
+            span.textContent = (d.error || 'No Celora account found for this email.') + ' ';
+            const link = document.createElement('button');
+            link.type = 'button';
+            link.textContent = 'Create Account →';
+            link.style.cssText = 'border:0;background:transparent;color:#991b1b;font-weight:700;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit;';
+            link.addEventListener('click', () => {
+              proModalBg.classList.remove('open');
+              const authTrigger = document.getElementById('webAuthTrigger');
+              if (authTrigger) authTrigger.click();
+              setTimeout(() => {
+                const regTab = document.querySelector('#webAuthModal [data-auth-tab="register"], #wmTabReg');
+                if (regTab) regTab.click();
+                const emIn = document.getElementById('wmEmail');
+                if (emIn) emIn.value = em;
+              }, 80);
+            });
+            reqMsg.append(span, link);
+            return;
+          }
+          throw new Error(d.error || 'Could not submit request.');
+        }
         reqMsg.style.display = 'block';
         reqMsg.style.background = '#ecfdf5';
         reqMsg.style.color = '#047857';

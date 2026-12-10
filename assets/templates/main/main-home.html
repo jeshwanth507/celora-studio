@@ -5023,15 +5023,32 @@
             </div>
           </div>
 
-          <!-- Strict Pro-Only Gate Overlay (Guests -> Sign In, Free -> Pro Paywall) -->
+          <!-- Branded Animated Pro-Only Gate Card (matches Celora Studio showcase cards) -->
           <div class="pvs-gate-overlay" id="proVideoGateOverlay">
-            <div class="pvs-gate-card">
-              <span class="pro-lock-pill" id="pvsGatePill"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:5px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>CELORA PRO EXCLUSIVE</span>
-              <h4 id="pvsGateTitle">AI Video Studio is for Celora Pro</h4>
-              <p id="pvsGateSub">Create Text-to-Video with synced audio, Image-to-Video animations, and Video-to-Video restyles—saved to My Creations for 7 days.</p>
-              <button type="button" class="btn btn-vermilion" id="pvsGateCta" style="width:100%;justify-content:center;min-height:44px;">Unlock Celora Pro &rarr;</button>
+            <div class="pvs-gate-card" style="padding:0;overflow:hidden;max-width:440px;width:92%;border-radius:22px;border:1px solid rgba(255,255,255,0.14);background:linear-gradient(160deg,rgba(19,22,34,0.96),rgba(11,13,21,0.98));box-shadow:0 28px 70px rgba(0,0,0,0.65);">
+              <div style="position:relative;height:156px;overflow:hidden;background:#0b0d14;">
+                <img src="/static/celora_samples/sample_orig.jpg" alt="Original frame" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.55;">
+                <img src="/static/celora_samples/sample_painted_anime.jpg" alt="Stylized AI motion frame" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 50%);animation:pvsGateSweep 4.2s ease-in-out infinite alternate;">
+                <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,13,21,0.15) 0%,rgba(11,13,21,0.92) 100%);"></div>
+                <div style="position:absolute;top:12px;left:14px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(11,13,21,0.72);backdrop-filter:blur(10px);border:1px solid rgba(245,208,97,0.45);font-size:10.5px;font-weight:700;letter-spacing:0.08em;color:#fde68a;">
+                  <span style="width:6px;height:6px;border-radius:50%;background:#f5d061;box-shadow:0 0 8px #f5d061;"></span>CELORA PRO VIDEO
+                </div>
+                <div id="pvsGateBotHost" style="position:absolute;right:14px;bottom:10px;width:54px;height:54px;"></div>
+              </div>
+              <div style="padding:20px 22px 22px;text-align:left;">
+                <span class="pro-lock-pill" id="pvsGatePill" style="margin-bottom:10px;display:inline-flex;align-items:center;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:5px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>CELORA PRO EXCLUSIVE</span>
+                <h4 id="pvsGateTitle" style="margin:0 0 8px;font-size:21px;line-height:1.2;color:#f8fafc;">AI Video Studio is for Celora Pro</h4>
+                <p id="pvsGateSub" style="margin:0 0 14px;font-size:13px;line-height:1.55;color:#94a3b8;">Generate Text-to-Video with synced audio, animate photos in HD, and restyle clips—saved to My Creations for 7 days.</p>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
+                  <span style="padding:4px 9px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);font-size:11px;color:#cbd5e1;">Text to Video</span>
+                  <span style="padding:4px 9px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);font-size:11px;color:#cbd5e1;">Image to Video</span>
+                  <span style="padding:4px 9px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);font-size:11px;color:#cbd5e1;">HD · Zero Watermark</span>
+                </div>
+                <button type="button" class="btn btn-vermilion" id="pvsGateCta" style="width:100%;justify-content:center;min-height:44px;border-radius:12px;">Unlock Celora Pro &rarr;</button>
+              </div>
             </div>
           </div>
+          <style>@keyframes pvsGateSweep{0%{clip-path:inset(0 0 0 68%);}100%{clip-path:inset(0 0 0 28%);}}</style>
         </div>
 
         <!-- Locked Photo Edit PRO Showcase (Web Paywall + Free Android App CTA) -->
@@ -6155,9 +6172,9 @@
         };
         document.head.appendChild(gsiScript);
       } else if (wmGoogleBtn) {
-        wmGoogleBtn.addEventListener('click', () => {
-          showWmErr('Google Sign-In is not enabled yet. Please sign in with your email and password below.');
-        });
+        wmGoogleBtn.style.display = 'none';
+        const gsiDiv = wmGoogleBtn.nextElementSibling;
+        if (gsiDiv && /continue with email/i.test(gsiDiv.textContent || '')) gsiDiv.style.display = 'none';
       }
 
       document.getElementById('wmSendOtp').addEventListener('click', async () => {
@@ -7390,6 +7407,12 @@
         }
       }
       window.syncCeloraProVideoGate = syncVideoGate;
+      (function () {
+        var host = document.getElementById('pvsGateBotHost');
+        if (host && window.CeloraUI && window.CeloraUI.mountBot) {
+          window.CeloraUI.mountBot(host, { type: window.CeloraUI.getSavedBotType(), state: 'working', size: 54 });
+        }
+      })();
 
       if (gateCta) {
         gateCta.addEventListener('click', function () {

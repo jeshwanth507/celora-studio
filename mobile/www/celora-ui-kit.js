@@ -1670,11 +1670,29 @@
      ========================================================================= */
 
   /* =========================================================================
-     PRO SQUISH SWITCH (Spring stretch-with-speed & squash-at-end physics)
+     PRO SQUISH SWITCH (Spring stretch/squash + animated 24k golden shimmer)
      ========================================================================= */
+  function ensureGoldSquishStyles() {
+    if (document.getElementById('celora-gold-squish-css')) return;
+    var st = document.createElement('style');
+    st.id = 'celora-gold-squish-css';
+    st.textContent = [
+      '@keyframes celoraGoldShimmer { 0%{background-position:200% 50%;} 100%{background-position:-200% 50%;} }',
+      '@keyframes celoraGoldHalo { 0%,100%{box-shadow:0 0 14px rgba(245,208,97,0.42),0 10px 26px rgba(0,0,0,0.48),inset 0 1px 0 rgba(255,248,200,0.45);} 50%{box-shadow:0 0 24px rgba(250,214,105,0.72),0 10px 28px rgba(0,0,0,0.52),inset 0 1px 0 rgba(255,252,225,0.75);} }',
+      '@keyframes celoraGoldSpark { 0%{transform:scale(0.6) rotate(0deg);opacity:0.55;} 50%{transform:scale(1.22) rotate(18deg);opacity:1;} 100%{transform:scale(0.95) rotate(0deg);opacity:0.9;} }',
+      '.celora-squish-pill.is-gold-pro { border-color:rgba(245,208,97,0.78) !important; background:linear-gradient(125deg,rgba(46,34,10,0.92),rgba(24,18,8,0.96),rgba(52,38,12,0.92)) !important; animation:celoraGoldHalo 2.6s ease-in-out infinite; }',
+      '.celora-squish-pill.is-gold-pro .celora-squish-track { background:linear-gradient(110deg,#a16207 0%,#f5d061 24%,#fff7cc 48%,#eab308 72%,#a16207 100%) !important; background-size:240% 100% !important; animation:celoraGoldShimmer 2.4s linear infinite; box-shadow:0 0 16px rgba(245,208,97,0.65),inset 0 1px 1px rgba(255,255,255,0.55) !important; }',
+      '.celora-squish-pill.is-gold-pro .celora-squish-thumb { background:radial-gradient(circle at 32% 28%,#ffffff 0%,#fef3c7 65%,#f59e0b 100%) !important; box-shadow:0 2px 10px rgba(180,115,0,0.65),inset 0 1px 2px #ffffff !important; }',
+      '.celora-squish-pill.is-gold-pro .celora-squish-label { background:linear-gradient(90deg,#fde68a 0%,#fffbeb 40%,#f59e0b 75%,#fde68a 100%); background-size:200% auto; -webkit-background-clip:text; background-clip:text; color:transparent !important; animation:celoraGoldShimmer 2.6s linear infinite; }',
+      '.celora-squish-pill.is-gold-pro .celora-squish-spark { display:inline-flex !important; color:#fde68a; text-shadow:0 0 8px rgba(245,208,97,0.9); animation:celoraGoldSpark 1.8s ease-in-out infinite; }'
+    ].join(' ');
+    document.head.appendChild(st);
+  }
+
   function mountSquishSwitch(host, opts) {
     if (!host) return null;
     opts = opts || {};
+    ensureGoldSquishStyles();
 
     var checked = Boolean(opts.checked);
     var locked = Boolean(opts.locked);
@@ -1688,18 +1706,19 @@
     wrap.setAttribute('aria-checked', (checked && !locked) ? 'true' : 'false');
     wrap.style.cssText = [
       'display:inline-flex', 'align-items:center', 'gap:8px',
-      'padding:7px 12px 7px 9px', 'border-radius:999px',
+      'padding:7px 13px 7px 9px', 'border-radius:999px',
       'border:1px solid rgba(255,255,255,0.14)',
       'background:linear-gradient(135deg, rgba(24,20,24,0.86), rgba(14,16,24,0.94))',
       'backdrop-filter:blur(18px)', '-webkit-backdrop-filter:blur(18px)',
       'box-shadow:0 10px 28px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.12)',
-      'color:#f4f4f6', 'font-size:12.5px', 'font-weight:700',
-      'letter-spacing:0.02em', 'cursor:pointer', 'user-select:none',
-      'transition:border-color .18s ease, box-shadow .18s ease, background .18s ease',
+      'color:#f4f4f6', 'font-size:12.5px', 'font-weight:800',
+      'letter-spacing:0.04em', 'cursor:pointer', 'user-select:none',
+      'transition:border-color .22s ease, box-shadow .22s ease, background .22s ease',
       'flex-shrink:0', 'white-space:nowrap'
     ].join(';');
 
     var track = document.createElement('span');
+    track.className = 'celora-squish-track';
     track.style.cssText = [
       'position:relative', 'display:inline-block',
       'width:42px', 'height:24px', 'border-radius:999px',
@@ -1710,6 +1729,7 @@
     ].join(';');
 
     var thumb = document.createElement('span');
+    thumb.className = 'celora-squish-thumb';
     thumb.style.cssText = [
       'position:absolute', 'top:3px', 'left:3px',
       'width:18px', 'height:18px', 'border-radius:999px',
@@ -1719,8 +1739,14 @@
     track.appendChild(thumb);
 
     var lbl = document.createElement('span');
+    lbl.className = 'celora-squish-label';
     lbl.textContent = label;
-    lbl.style.cssText = 'display:inline-flex;align-items:center;gap:5px;';
+    lbl.style.cssText = 'display:inline-flex;align-items:center;gap:4px;';
+
+    var sparkEl = document.createElement('span');
+    sparkEl.className = 'celora-squish-spark';
+    sparkEl.textContent = '✦';
+    sparkEl.style.cssText = 'display:none;align-items:center;font-size:11px;line-height:1;';
 
     var lockEl = document.createElement('span');
     lockEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
@@ -1728,6 +1754,7 @@
 
     wrap.appendChild(track);
     wrap.appendChild(lbl);
+    wrap.appendChild(sparkEl);
     wrap.appendChild(lockEl);
     host.appendChild(wrap);
 
@@ -1739,11 +1766,9 @@
     function applyVisualState() {
       var active = checked && !locked;
       wrap.setAttribute('aria-checked', active ? 'true' : 'false');
+      wrap.classList.toggle('is-gold-pro', active);
       lockEl.style.display = locked ? 'inline-flex' : 'none';
       if (active) {
-        track.style.background = 'linear-gradient(135deg, #f16748, #df4c2d)';
-        track.style.boxShadow = '0 0 14px rgba(239,90,60,0.45), inset 0 1px 1px rgba(255,255,255,0.22)';
-        wrap.style.borderColor = 'rgba(239,90,60,0.55)';
         wrap.title = 'Pro Engine ON (Dedicated Pro GPU pool). Click to switch to Standard.';
       } else if (locked) {
         track.style.background = 'rgba(255,255,255,0.10)';

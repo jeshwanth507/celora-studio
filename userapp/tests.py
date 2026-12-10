@@ -322,10 +322,19 @@ class CeloraApiSecurityTests(TestCase):
         self.assertEqual(r_bad.status_code, 400)
         self.assertFalse(r_bad.json().get("ok"))
 
-        # Valid join succeeds
+        # Unregistered email rejected with 404
+        r_unreg = self.client.post(
+            "/api/waitlist",
+            data=json.dumps({"email": "ghost_no_account@example.com", "plan": "yearly"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_unreg.status_code, 404)
+        self.assertEqual(r_unreg.json().get("code"), "account_required")
+
+        # Registered user join succeeds
         r_ok = self.client.post(
             "/api/waitlist",
-            data=json.dumps({"email": "creator@example.com", "plan": "yearly"}),
+            data=json.dumps({"email": self.user.email, "plan": "yearly"}),
             content_type="application/json",
         )
         self.assertEqual(r_ok.status_code, 200)
@@ -337,7 +346,7 @@ class CeloraApiSecurityTests(TestCase):
         # Duplicate join updates plan cleanly
         r_dup = self.client.post(
             "/api/waitlist",
-            data=json.dumps({"email": "creator@example.com", "plan": "monthly"}),
+            data=json.dumps({"email": self.user.email, "plan": "monthly"}),
             content_type="application/json",
         )
         self.assertEqual(r_dup.status_code, 200)
@@ -671,7 +680,10 @@ class CeloraApiSecurityTests(TestCase):
 
 class ProTokenRoutingTests(TestCase):
     def test_pro_token_strictly_isolated_to_pro_users(self):
+        import os
+        from django.contrib.auth.hashers import make_password
         from django.test import RequestFactory
+        from userapp.models import MyUser as User
         from userapp.views import _resolve_hf_token
 
         rf = RequestFactory()
