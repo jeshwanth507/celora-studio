@@ -570,40 +570,14 @@
       font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
 
-    /* Landscape Phones, Android Tablets & iPad Adaptive Two-Column Studio */
+    /* Portrait-locked layout safeguard even if tablet OS forces landscape/split-screen */
     @media (min-width: 720px) and (orientation: landscape) {
       .phone-frame {
-        max-width: min(96vw, 1080px);
-        height: min(92dvh, 720px);
-        flex-direction: row;
-      }
-      .stage-area { flex: 1 1 62%; height: 100%; }
-      .control-deck {
-        flex: 0 0 360px;
-        height: 100%;
-        border-top: 0;
-        border-left: 1px solid var(--line);
-        display: flex;
+        max-width: 100%;
+        height: 100dvh;
         flex-direction: column;
-        justify-content: space-between;
-        padding-top: 16px;
       }
-      .filmstrip {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        overflow-y: auto;
-        overflow-x: hidden;
-        flex: 1 1 auto;
-        align-content: start;
-      }
-      .style-thumb-card { flex: unset; }
-      .onboard-layer { flex-direction: row; }
-      .rem-hero { flex: 1 1 56%; height: 100%; }
-      .rem-footer {
-        flex: 0 0 44%;
-        justify-content: center;
-        padding: 32px;
-      }
+      .onboard-layer { flex-direction: column; }
     }
 
 
@@ -1614,10 +1588,8 @@
     .home-quick-pill {
       padding: 11px 6px;
       border-radius: 18px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: linear-gradient(160deg, rgba(30, 34, 46, 0.92), rgba(18, 20, 28, 0.92));
       color: #f4f6f9;
       font-size: 11px;
       font-weight: 700;
@@ -2116,6 +2088,325 @@
       color: #dbe3ee;
     }
 
+  
+    /* ================================================================
+       CELORA MOBILE v2.1 — FIXED LIQUID GLASS DOCK, TABLET PORTRAIT,
+       WEBSITE-MATCHED AUTH CARD, ACCOUNT PROFILE & CLOUD GALLERY
+       ================================================================ */
+    .phone-frame {
+      flex-direction: column !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100dvh !important;
+    }
+    .dock {
+      position: fixed !important;
+      left: 50% !important;
+      right: auto !important;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+      transform: translateX(-50%) !important;
+      width: min(calc(100% - 24px), 440px) !important;
+      margin: 0 !important;
+      z-index: 45 !important;
+      transition: transform 0.22s ease, opacity 0.2s ease;
+    }
+    #celoraMiniBar {
+      position: fixed !important;
+      left: 50% !important;
+      right: auto !important;
+      bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+      transform: translateX(-50%) !important;
+      width: min(calc(100% - 24px), 440px) !important;
+      margin: 0 !important;
+      z-index: 44 !important;
+      transition: transform 0.22s ease, opacity 0.2s ease;
+    }
+    #celoraMiniBar.hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translate(-50%, 16px) !important;
+    }
+    body.kb-open .dock,
+    body.kb-open #celoraMiniBar {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translate(-50%, 140%) !important;
+    }
+
+    /* Centered vertical containers on tablets & wide portrait devices */
+    @media (min-width: 700px) {
+      .home-view {
+        padding-left: max(20px, calc((100% - 680px) / 2)) !important;
+        padding-right: max(20px, calc((100% - 680px) / 2)) !important;
+      }
+      .mob-pro-vid-view {
+        padding-left: max(20px, calc((100% - 620px) / 2)) !important;
+        padding-right: max(20px, calc((100% - 620px) / 2)) !important;
+      }
+      .gallery-view {
+        padding-left: max(20px, calc((100% - 760px) / 2)) !important;
+        padding-right: max(20px, calc((100% - 760px) / 2)) !important;
+      }
+      .gallery-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 14px !important;
+      }
+    }
+
+    /* Website-matched Modern Sign-In / Sign-Up Sheet */
+    #authSheet .flow-sheet {
+      background: #ffffff;
+      color: #0e131b;
+      padding: 0;
+      overflow: hidden;
+      max-width: 440px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+    }
+    .auth-v2-hero {
+      position: relative;
+      height: 158px;
+      background: #0d1118;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+      padding: 16px 18px;
+    }
+    .auth-v2-hero img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 28%;
+      opacity: 0.92;
+    }
+    .auth-v2-hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(10,13,20,0.18) 0%, rgba(10,13,20,0.88) 100%);
+    }
+    .auth-v2-hero-copy {
+      position: relative;
+      z-index: 2;
+      color: #ffffff;
+    }
+    .auth-v2-hero-copy strong {
+      display: block;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .auth-v2-hero-copy span {
+      display: block;
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.78);
+      margin-top: 2px;
+    }
+    .auth-v2-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 3;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(12, 16, 24, 0.65);
+      color: #ffffff;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .auth-v2-body {
+      padding: 18px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: calc(88dvh - 158px);
+      overflow-y: auto;
+    }
+    #authSheet #authTitle {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      color: #0e131b;
+      letter-spacing: -0.02em;
+    }
+    .auth-v2-sub {
+      margin: -6px 0 2px;
+      font-size: 12.5px;
+      color: #5b6574;
+    }
+    #authSheet .auth-seg {
+      background: #f1f4f8;
+      border: 1px solid #e2e8f0;
+      padding: 4px;
+      border-radius: 12px;
+    }
+    #authSheet .auth-seg button {
+      color: #526071;
+      font-weight: 700;
+      border-radius: 9px;
+    }
+    #authSheet .auth-seg button.active {
+      background: #ffffff;
+      color: #0e131b;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    #authSheet .inp-label { color: #334155; font-weight: 600; }
+    #authSheet .inp-box {
+      background: #f3f6fb;
+      border: 1px solid #d7e0ec;
+      color: #0f172a;
+      border-radius: 12px;
+    }
+    #authSheet .inp-box:focus {
+      border-color: #0f172a;
+      background: #ffffff;
+    }
+    #authSheet .eye-btn { color: #475569; }
+    #authSheet .pill-cta-red {
+      background: #101622;
+      color: #ffffff;
+      border: none;
+      box-shadow: 0 10px 24px rgba(16, 22, 34, 0.25);
+    }
+    #authSheet #appForgotBtn {
+      color: #475569 !important;
+      font-weight: 600;
+    }
+    .auth-v2-foot {
+      text-align: center;
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.45;
+      margin-top: 2px;
+    }
+
+    /* Account Sheet Profile Card */
+    .acc-profile-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 14px;
+      border-radius: 16px;
+      background: linear-gradient(155deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .acc-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ff5a3c, #c8321b);
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 44px;
+    }
+    .acc-meta { flex: 1 1 auto; min-width: 0; }
+    .acc-meta-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .acc-name { font-size: 15px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acc-tier-pill {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.1);
+      color: #cbd5e1;
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .acc-tier-pill.pro {
+      background: linear-gradient(135deg, rgba(255,90,60,0.28), rgba(245,158,11,0.28));
+      border-color: rgba(255,130,90,0.65);
+      color: #ffd6b8;
+    }
+    .acc-email { font-size: 12px; color: #94a3b8; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acc-cloud-note { font-size: 11px; color: #34d399; margin-top: 4px; font-weight: 600; }
+
+    /* Mobile Gallery 7-Day Cloud Filters, Badges & Delete */
+    .gal-filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      padding: 2px 0 12px;
+      scrollbar-width: none;
+    }
+    .gal-filter-bar::-webkit-scrollbar { display: none; }
+    .gal-filter-pill {
+      flex: 0 0 auto;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #b4c0cf;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .gal-filter-pill.active {
+      background: linear-gradient(135deg, #ff5a3c, #e04124);
+      border-color: rgba(255, 160, 140, 0.55);
+      color: #ffffff;
+    }
+    .gal-item {
+      content-visibility: auto;
+      contain-intrinsic-size: 220px;
+    }
+    .gal-top-badges {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .gal-exp-badge {
+      padding: 3px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(10, 14, 22, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #e2e8f0;
+    }
+    .gal-del-btn {
+      pointer-events: auto;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 120, 120, 0.4);
+      background: rgba(15, 18, 26, 0.82);
+      color: #fca5a5;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .proc-cancel-btn {
+      margin-top: 12px;
+      width: 100%;
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 120, 120, 0.35);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2316,7 +2607,7 @@
         <div class="terms-doc" id="fullTermsDoc">
           <b>1. Private Access:</b> Celora is a private creative application shared with invited family and friends.<br><br>
           <b>2. Security &amp; Data:</b> Passwords are protected using PBKDF2 hashing and session tokens are stored as SHA-256 hashes in Supabase Postgres. All transfers use TLS 1.3 HTTPS.<br><br>
-          <b>3. Media Processing:</b> Uploaded photos for Cloud HD and offloaded ONNX styles are temporarily processed via Hugging Face Spaces, while OpenCV styles, video/GIF processing, and fallback inference run on our server. Files auto-delete after 24 hours.<br><br>
+          <b>3. Media Processing:</b> Uploaded photos for Cloud HD and offloaded ONNX styles are temporarily processed via Hugging Face Spaces, while OpenCV styles, video/GIF processing, and fallback inference run on our server. Saved creations stay in your cloud gallery for 7 days and auto-delete afterward.<br><br>
           <b>4. Acceptable Use:</b> You agree not to upload unlawful, harmful, or unauthorized content. Violations may result in immediate account revocation.
         </div>
 
@@ -2330,51 +2621,59 @@
          STEP 3: SLEEK REMINI-STYLE AUTH SHEET (SIGN IN / CREATE ACCOUNT)
          ================================================================ -->
     <div class="flow-sheet-bg" id="authSheet">
-      <div class="flow-sheet">
-        <div class="sheet-drag"></div>
-        <div class="sheet-head-row">
-          <h2 id="authTitle">Welcome back</h2>
-          <button type="button" class="sheet-x" data-close="authSheet">&times;</button>
+      <div class="flow-sheet auth-v2-sheet">
+        <div class="auth-v2-hero">
+          <img src="samples/auth-showcase.jpg" alt="Celora Studio showcase">
+          <button type="button" class="auth-v2-close" data-close="authSheet" aria-label="Close">&times;</button>
+          <div class="auth-v2-hero-copy">
+            <strong>Get the most of Celora Studio</strong>
+            <span>Full HD creations, Pro Darkroom &amp; 7-day cloud history.</span>
+          </div>
         </div>
+        <div class="auth-v2-body">
+          <h2 id="authTitle">Log In / Sign Up</h2>
+          <p class="auth-v2-sub">Sign in or create your account to unlock full HD creations &amp; cloud history.</p>
 
-        <div class="auth-seg">
-          <button type="button" class="active" data-auth-mode="login">Sign In</button>
-          <button type="button" data-auth-mode="register">Create Account</button>
-        </div>
-
-        <div class="auth-err" id="authErr"></div>
-
-        <form id="authForm" style="display:flex;flex-direction:column;gap:11px;">
-          <div class="inp-wrap" id="nameGroup" style="display:none;">
-            <label class="inp-label" for="authName">Full Name</label>
-            <input class="inp-box" type="text" id="authName" placeholder="e.g. Jeshwanth">
+          <div class="auth-seg">
+            <button type="button" class="active" data-auth-mode="login">Sign In</button>
+            <button type="button" data-auth-mode="register">Create Account</button>
           </div>
 
-          <div class="inp-wrap">
-            <label class="inp-label" for="authEmail">Email Address</label>
-            <input class="inp-box" type="email" id="authEmail" placeholder="you@example.com" required>
-          </div>
+          <div class="auth-err" id="authErr"></div>
 
-          <div class="inp-wrap">
-            <label class="inp-label" for="authPassword">Password</label>
-            <input class="inp-box" type="password" id="authPassword" placeholder="Min 8 chars, A-Z, a-z &amp; 0-9" required style="padding-right:58px;">
-            <button type="button" class="eye-btn" id="togglePw">Show</button>
-          </div>
-          <div id="pwMeterWrap" style="display:none;margin-top:-6px;">
-            <div class="pw-bar"><i id="pwMeterBar"></i></div>
-            <div class="pw-note" id="pwHint">Strength: enter 8+ chars with A-Z, a-z, 0-9</div>
-          </div>
-
-                    <div class="otp-group" id="otpGroup">
-            <div class="inp-wrap">
-              <label class="inp-label" for="authOtp">6-Digit Email Code</label>
-              <input class="inp-box" type="text" id="authOtp" maxlength="6" inputmode="numeric" placeholder="123456">
+          <form id="authForm" style="display:flex;flex-direction:column;gap:11px;">
+            <div class="inp-wrap" id="nameGroup" style="display:none;">
+              <label class="inp-label" for="authName">Full Name</label>
+              <input class="inp-box" type="text" id="authName" placeholder="e.g. Jeshwanth">
             </div>
-            <button type="button" class="otp-send-btn" id="sendOtpBtn">Send Code</button>
-          </div>
-          <button type="submit" class="pill-cta-red" id="authSubmitBtn">Sign In</button>
-          <button type="button" id="appForgotBtn" style="background:none;border:0;color:#9eb0c4;font-size:13px;cursor:pointer;text-align:center;margin-top:2px;text-decoration:underline;">Forgot password?</button>
-        </form>
+
+            <div class="inp-wrap">
+              <label class="inp-label" for="authEmail">Email Address</label>
+              <input class="inp-box" type="email" id="authEmail" placeholder="you@example.com" required>
+            </div>
+
+            <div class="inp-wrap">
+              <label class="inp-label" for="authPassword">Password</label>
+              <input class="inp-box" type="password" id="authPassword" placeholder="Min 8 chars, A-Z, a-z &amp; 0-9" required style="padding-right:58px;">
+              <button type="button" class="eye-btn" id="togglePw">Show</button>
+            </div>
+            <div id="pwMeterWrap" style="display:none;margin-top:-6px;">
+              <div class="pw-bar"><i id="pwMeterBar"></i></div>
+              <div class="pw-note" id="pwHint">Strength: enter 8+ chars with A-Z, a-z, 0-9</div>
+            </div>
+
+            <div class="otp-group" id="otpGroup">
+              <div class="inp-wrap">
+                <label class="inp-label" for="authOtp">6-Digit Email Code</label>
+                <input class="inp-box" type="text" id="authOtp" maxlength="6" inputmode="numeric" placeholder="123456">
+              </div>
+              <button type="button" class="otp-send-btn" id="sendOtpBtn">Send Code</button>
+            </div>
+            <button type="submit" class="pill-cta-red" id="authSubmitBtn">Sign In</button>
+            <button type="button" id="appForgotBtn" style="background:none;border:0;color:#475569;font-size:13px;cursor:pointer;text-align:center;margin-top:2px;text-decoration:underline;">Forgot password?</button>
+          </form>
+          <div class="auth-v2-foot">By continuing, you accept our Terms of Service and Privacy Policy.</div>
+        </div>
       </div>
     </div>
 
@@ -2606,13 +2905,20 @@
             <div class="p-step" id="st3"><span>03 · AI Style Inference</span><span id="st3v">—</span></div>
             <div class="p-step" id="st4"><span>04 · Finalize &amp; Export</span><span id="st4v">—</span></div>
           </div>
+          <button type="button" class="proc-cancel-btn" id="cancelJobBtn">Cancel</button>
         </div>
       </div>
 
       <section class="gallery-view" id="galleryView">
         <div class="gallery-head">
           <h2>My Creations</h2>
-          <span id="galleryCount">4 ITEMS</span>
+          <span id="galleryCount">0 ITEMS · 7D CLOUD</span>
+        </div>
+        <div class="gal-filter-bar" id="galFilterBar">
+          <button type="button" class="gal-filter-pill active" data-gfilter="all">All</button>
+          <button type="button" class="gal-filter-pill" data-gfilter="photo">Photos</button>
+          <button type="button" class="gal-filter-pill" data-gfilter="pro_edit">Pro Edits</button>
+          <button type="button" class="gal-filter-pill" data-gfilter="video">Videos &amp; GIFs</button>
         </div>
         <div class="gallery-grid" id="galleryGrid"></div>
       </section>
@@ -2819,6 +3125,18 @@
           <h2 id="profileHeading">Account &amp; Settings</h2>
           <button type="button" class="sheet-x" data-close="settingsSheet">&times;</button>
         </div>
+        <div class="acc-profile-card" id="accProfileCard">
+          <div class="acc-avatar" id="accAvatar">C</div>
+          <div class="acc-meta">
+            <div class="acc-meta-top">
+              <span class="acc-name" id="accName">Guest</span>
+              <span class="acc-tier-pill" id="accTierPill">FREE</span>
+            </div>
+            <div class="acc-email" id="accEmail">Not signed in</div>
+            <div class="acc-cloud-note" id="accCloudNote">7-day Cloud My Creations</div>
+          </div>
+        </div>
+        <button type="button" class="signout-btn" id="accOwnerBtn" style="display:none;background:rgba(255,90,60,0.16);color:#ffb4a2;border:1px solid rgba(255,90,60,0.45);">Open Owner Dashboard &rarr;</button>
         <div id="devServerRow" style="display:none;flex-direction:column;gap:11px;">
           <div>
             <label class="inp-label" for="serverInput">Custom Server URL (Developer)</label>
@@ -3073,13 +3391,43 @@
         $('pwHint').textContent = labels[score];
       });
 
+      function updateAccountProfileCard(user) {
+        const u = user || state.user || {};
+        const name = u.fullname || (u.email ? u.email.split('@')[0] : 'Guest');
+        const email = u.email || 'Not signed in';
+        const isPro = Boolean(u.is_pro || u.is_admin || u.is_owner);
+        if ($('profileHeading')) $('profileHeading').textContent = name;
+        if ($('accName')) $('accName').textContent = name;
+        if ($('accEmail')) $('accEmail').textContent = email;
+        if ($('accAvatar')) {
+          const parts = name.trim().split(/\s+/);
+          $('accAvatar').textContent = ((parts[0] ? parts[0][0] : 'C') + (parts[1] ? parts[1][0] : '')).toUpperCase();
+        }
+        if ($('accTierPill')) {
+          $('accTierPill').textContent = isPro ? 'CELORA PRO' : 'FREE TIER';
+          $('accTierPill').classList.toggle('pro', isPro);
+        }
+        if ($('accCloudNote')) {
+          $('accCloudNote').textContent = isPro ? 'Pro AI Video + 7-day Cloud Gallery active' : '7-day Cloud My Creations active';
+        }
+        if ($('accOwnerBtn')) {
+          const dashUrl = u.owner_dashboard_url || '';
+          $('accOwnerBtn').style.display = (u.is_owner && dashUrl) ? 'block' : 'none';
+          $('accOwnerBtn').onclick = () => {
+            if (dashUrl) window.open((state.serverUrl || DEFAULT_SERVER_URL) + dashUrl, '_blank');
+          };
+        }
+      }
+      window.updateCeloraAccountCard = updateAccountProfileCard;
+
       function enterStudio(user) {
         state.user = user;
-        $('profileHeading').textContent = user.fullname || user.email;
+        updateAccountProfileCard(user);
         $('authSheet').classList.remove('open');
         $('termsSheet').classList.remove('open');
         $('onboardLayer').classList.add('hidden');
         if (typeof loadRealHistory === 'function') loadRealHistory();
+        if (window.syncMobProVideoGate) window.syncMobProVideoGate();
       }
 
       $('sendOtpBtn').addEventListener('click', async () => {
@@ -3157,6 +3505,10 @@
         $('afterImg').src = (state.selected && state.selected.preview) || 'samples/sample_painted_anime.jpg';
         if ($('vidPlayer')) { $('vidPlayer').pause(); $('vidPlayer').removeAttribute('src'); $('vidPlayer').style.display = 'none'; }
         if ($('gifPlayer')) { $('gifPlayer').removeAttribute('src'); $('gifPlayer').style.display = 'none'; }
+        localStorage.removeItem('celora_token');
+        localStorage.removeItem('celora_user');
+        updateAccountProfileCard(null);
+        if (window.syncMobProVideoGate) window.syncMobProVideoGate();
         $('settingsSheet').classList.remove('open');
         $('onboardLayer').classList.remove('hidden');
       }
@@ -3289,15 +3641,34 @@
         });
       }
 
+      let activeGalFilter = 'all';
+      if ($('galFilterBar')) {
+        $('galFilterBar').addEventListener('click', (e) => {
+          const btn = e.target.closest('.gal-filter-pill');
+          if (!btn) return;
+          activeGalFilter = btn.dataset.gfilter || 'all';
+          $('galFilterBar').querySelectorAll('.gal-filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+          renderGallery();
+        });
+      }
+
       function renderGallery() {
         const grid = $('galleryGrid');
         grid.innerHTML = '';
-        $('galleryCount').textContent = state.creations.length + ' ITEMS';
-        if (!state.creations.length) {
-          grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:42px 16px;color:#b0bcc9;font-size:14px;line-height:1.5;">No creations yet.<br>Stylize a photo, video, or GIF and it will appear here.</div>';
+        const filtered = state.creations.filter((item) => {
+          const isVid = item.mediaType === 'video' || /\.(mp4|mov|webm)$/i.test(item.filename || '');
+          const isGif = item.mediaType === 'gif' || /\.gif$/i.test(item.filename || '');
+          if (activeGalFilter === 'photo') return !isVid && !isGif && !item.isProEdit;
+          if (activeGalFilter === 'pro_edit') return Boolean(item.isProEdit);
+          if (activeGalFilter === 'video') return isVid || isGif;
+          return true;
+        });
+        $('galleryCount').textContent = filtered.length + ' ITEMS · 7D CLOUD';
+        if (!filtered.length) {
+          grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:42px 16px;color:#b0bcc9;font-size:14px;line-height:1.5;">No creations in this view yet.<br>Stylize a photo, edit in Pro Darkroom, or generate a Pro video.</div>';
           return;
         }
-        state.creations.forEach((item) => {
+        filtered.forEach((item) => {
           const card = document.createElement('div');
           card.className = 'gal-item';
           const isVid = item.mediaType === 'video' || /\.(mp4|mov|webm)$/i.test(item.filename || '');
@@ -3312,13 +3683,45 @@
             const im = document.createElement('img');
             im.src = item.img || '';
             im.alt = item.title || 'Creation';
+            im.loading = 'lazy';
+            im.decoding = 'async';
             card.appendChild(im);
           }
+          const topBadges = document.createElement('div');
+          topBadges.className = 'gal-top-badges';
+          const exp = document.createElement('span');
+          exp.className = 'gal-exp-badge';
+          exp.textContent = (typeof item.expiresInDays === 'number' ? item.expiresInDays + 'd left' : '7d cloud');
+          topBadges.appendChild(exp);
+          if (item.jobId) {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'gal-del-btn';
+            del.title = 'Delete creation';
+            del.innerHTML = '&times;';
+            del.addEventListener('click', async (ev) => {
+              ev.stopPropagation();
+              if (!confirm('Delete this creation permanently?')) return;
+              try {
+                const r = await fetch((state.serverUrl || DEFAULT_SERVER_URL) + '/api/creations/' + encodeURIComponent(item.jobId), {
+                  method: 'DELETE',
+                  headers: { 'Authorization': 'Bearer ' + state.authToken }
+                });
+                if (r.ok) {
+                  state.creations = state.creations.filter((c) => c.jobId !== item.jobId);
+                  renderGallery();
+                  showSaveToast('Creation deleted.');
+                }
+              } catch (_) { showSaveToast('Could not delete creation.'); }
+            });
+            topBadges.appendChild(del);
+          }
+          card.appendChild(topBadges);
           const cap = document.createElement('div');
           cap.className = 'gal-cap';
           cap.textContent = item.title || '';
           const sm = document.createElement('small');
-          sm.textContent = isVid ? ('VIDEO · ' + (item.meta || '')) : (item.meta || '');
+          sm.textContent = isVid ? ('VIDEO · ' + (item.meta || '')) : (item.isProEdit ? ('PRO EDIT · ' + (item.meta || '')) : (item.meta || ''));
           cap.appendChild(sm);
           card.appendChild(cap);
           card.addEventListener('click', () => {
@@ -3387,7 +3790,7 @@
         const topBarEl = document.querySelector('.top-bar');
         if (topBarEl) topBarEl.style.display = (isEdit || isHome) ? 'none' : '';
         $('canvasView').style.display = isImg ? '' : 'none';
-        $('stagePill').style.display = isCreate ? 'inline-flex' : 'none';
+        $('stagePill').style.display = (isImg || isGif) ? 'inline-flex' : 'none';
         $('peekHint').style.display = isImg ? '' : 'none';
         $('stageFabs').style.display = (isCreate && state.lastDownloadUrl) ? 'flex' : 'none';
         if ($('mobProVidView')) $('mobProVidView').classList.toggle('show', isVid);
@@ -3399,7 +3802,7 @@
         $('stripHead').style.display = hideCreateControls ? 'none' : 'flex';
         $('ctaRow').style.display = hideCreateControls ? 'none' : 'grid';
         if ($('camCaptureLabel')) $('camCaptureLabel').style.display = isImg ? 'inline-flex' : 'none';
-        if ($('celoraMiniBar')) $('celoraMiniBar').classList.toggle('hidden', isEdit);
+        if ($('celoraMiniBar')) $('celoraMiniBar').classList.toggle('hidden', isEdit || isVid);
 
         $('engineFilter').style.display = isImg ? 'flex' : 'none';
         $('rowUpscale').style.display = isImg ? 'flex' : 'none';
@@ -3545,7 +3948,7 @@
       // Start on Editorial Home tab cleanly
       setTimeout(() => {
         try {
-          const u = JSON.parse(localStorage.getItem('celora_user') || 'null');
+          const u = JSON.parse(localStorage.getItem('cs_user') || localStorage.getItem('celora_user') || 'null');
           if (u && u.name && $('homeAvatarBtn')) {
             const parts = String(u.name).trim().split(/\s+/);
             $('homeAvatarBtn').textContent = (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
@@ -3852,11 +4255,12 @@
           const r = await fetch(state.serverUrl + '/api/history', { headers: { 'Authorization': 'Bearer ' + state.authToken } });
           const d = await r.json();
           if (r.ok && d.ok && Array.isArray(d.items)) {
-            state.creations = d.items.map((it) => ({ title: it.style, meta: it.created_at, img: it.output_url, downloadUrl: it.download_url || it.output_url, filename: it.filename || '', mediaType: it.media_type || 'image' }));
+            state.creations = d.items.map((it) => ({ jobId: it.job_id || '', title: it.style, meta: it.created_at, img: it.output_url, downloadUrl: it.download_url || it.output_url, filename: it.filename || '', mediaType: it.media_type || 'image', isProEdit: Boolean(it.is_pro_edit), expiresInDays: typeof it.expires_in_days === 'number' ? it.expires_in_days : 7 }));
             renderGallery();
           }
         } catch (_) {}
       }
+      window.reloadMobileGallery = loadRealHistory;
       loadRealHistory();
 
       // v1.2 Dynamic /api/styles loader (adds Shinkai, Cel Shader & all backend styles automatically)
@@ -5641,21 +6045,46 @@
       let mvMode = 'text_to_video';
       let mobProState = { signedIn: false, isPro: false };
 
+      function getMobToken() {
+        return localStorage.getItem('cs_auth_token') || localStorage.getItem('celora_token') || '';
+      }
+      function getMobServer() {
+        return (localStorage.getItem('cs_server_url') || localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/+$/, '');
+      }
+      function getMobCachedUser() {
+        try {
+          return JSON.parse(localStorage.getItem('cs_user') || localStorage.getItem('celora_user') || 'null');
+        } catch (_) { return null; }
+      }
+
       async function refreshMobProStatus() {
-        const tok = localStorage.getItem('celora_token') || '';
+        const tok = getMobToken();
         if (!tok) {
           mobProState = { signedIn: false, isPro: false };
           applyMobVidGate();
           return;
         }
+        const cached = getMobCachedUser();
         mobProState.signedIn = true;
+        if (cached) {
+          mobProState.isPro = Boolean(cached.is_pro || cached.is_admin || cached.is_owner);
+          if (window.updateCeloraAccountCard) window.updateCeloraAccountCard(cached);
+          applyMobVidGate();
+        }
         try {
-          const srv = (localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/$/, '');
+          const srv = getMobServer();
           const r = await fetch(srv + '/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tok } });
+          if (r.status === 401) {
+            mobProState = { signedIn: false, isPro: false };
+            applyMobVidGate();
+            return;
+          }
           const d = await r.json();
           if (r.ok && d.ok && d.user) {
-            mobProState.isPro = Boolean(d.user.is_pro || d.user.is_admin);
-            localStorage.setItem('celora_user', JSON.stringify(d.user));
+            mobProState.signedIn = true;
+            mobProState.isPro = Boolean(d.user.is_pro || d.user.is_admin || d.user.is_owner);
+            localStorage.setItem('cs_user', JSON.stringify(d.user));
+            if (window.updateCeloraAccountCard) window.updateCeloraAccountCard(d.user);
           }
         } catch (_) {}
         applyMobVidGate();
@@ -5664,7 +6093,7 @@
       function applyMobVidGate() {
         const gate = $('mobProVidGate');
         if (!gate) return;
-        gate.classList.toggle('unlocked', mobProState.isPro);
+        gate.classList.toggle('unlocked', Boolean(mobProState.signedIn && mobProState.isPro));
         if (!mobProState.signedIn) {
           if ($('mpvGateTitle')) $('mpvGateTitle').textContent = 'Sign In for AI Video Studio';
           if ($('mpvGateBtn')) $('mpvGateBtn').textContent = 'Sign In / Create Account →';
@@ -5674,6 +6103,21 @@
         }
       }
       window.syncMobProVideoGate = refreshMobProStatus;
+
+      // Auto-hide fixed Liquid Glass dock & mini-bar while typing so Android keyboard never overlaps
+      document.addEventListener('focusin', (e) => {
+        if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' && e.target.type !== 'file') {
+          document.body.classList.add('kb-open');
+        }
+      });
+      document.addEventListener('focusout', () => {
+        setTimeout(() => {
+          const ae = document.activeElement;
+          if (!ae || !/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.type === 'range' || ae.type === 'checkbox' || ae.type === 'file') {
+            document.body.classList.remove('kb-open');
+          }
+        }, 120);
+      });
 
       if ($('mpvGateBtn')) {
         $('mpvGateBtn').addEventListener('click', () => {
@@ -5688,13 +6132,12 @@
       if ($('mobProReqBtn')) {
         $('mobProReqBtn').addEventListener('click', async () => {
           const msg = $('mobProReqMsg');
-          let email = '';
-          try { email = (JSON.parse(localStorage.getItem('celora_user') || '{}')).email || ''; } catch (_) {}
+          const u = getMobCachedUser() || {};
+          const email = u.email || '';
           if (!email) { if (msg) msg.textContent = 'Please sign in first.'; return; }
           if (msg) msg.textContent = 'Submitting Pro request...';
           try {
-            const srv = (localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/$/, '');
-            const r = await fetch(srv + '/api/waitlist', {
+            const r = await fetch(getMobServer() + '/api/waitlist', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ email, plan: 'monthly', source: 'mobile_pro_video' })
@@ -5755,8 +6198,8 @@
 
           $('mpvGenBtn').disabled = true;
           $('mpvStatus').textContent = 'Starting Celora Pro Video Studio...';
-          const tok = localStorage.getItem('celora_token') || '';
-          const srv = (localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/$/, '');
+          const tok = getMobToken();
+          const srv = getMobServer();
           try {
             const resp = await fetch(srv + '/api/video/generate', {
               method: 'POST',
@@ -5789,6 +6232,7 @@
                   $('mpvPlayer').play().catch(() => {});
                   $('mpvStatus').textContent = 'HD Video ready & saved to Gallery (7 days)!';
                   $('mpvGenBtn').disabled = false;
+                  if (window.reloadMobileGallery) window.reloadMobileGallery();
                 } else if (jd.status === 'error' || jd.status === 'cancelled') {
                   clearInterval(poll);
                   $('mpvStatus').textContent = jd.error || 'Video generation did not complete.';
@@ -5803,7 +6247,7 @@
         });
       }
 
-      setTimeout(refreshMobProStatus, 500);
+      setTimeout(refreshMobProStatus, 250);
     })();
   </script>
 </body>
