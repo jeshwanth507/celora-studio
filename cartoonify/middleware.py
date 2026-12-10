@@ -57,19 +57,19 @@ class CeloraSecurityMiddleware:
             "Permissions-Policy",
             "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
         )
-        response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
 
         # Content-Security-Policy (skip Django admin which uses its own inline assets)
         admin_prefix = "/" + getattr(settings, "ADMIN_URL_PATH", "admin/").lstrip("/")
         if not request.path.startswith(admin_prefix):
             csp = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline'; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "script-src 'self' 'unsafe-inline' https://accounts.google.com; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
                 "font-src 'self' https://fonts.gstatic.com data:; "
                 "img-src 'self' data: blob: https://celora-studio.onrender.com; "
                 "media-src 'self' data: blob: https://celora-studio.onrender.com; "
-                "connect-src 'self' https://celora-studio.onrender.com; "
+                "connect-src 'self' https://celora-studio.onrender.com https://accounts.google.com https://oauth2.googleapis.com; frame-src 'self' https://accounts.google.com; "
                 "object-src 'none'; "
                 "base-uri 'self'; "
                 "form-action 'self'; "

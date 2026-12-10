@@ -63,6 +63,9 @@ ADMIN_URL_PATH = f"{_raw_admin_path}/" if _raw_admin_path else "admin/"
 _raw_owner_path = os.getenv("OWNER_DASHBOARD_PATH", "celora-command/").strip().strip("/")
 OWNER_DASHBOARD_PATH = f"{_raw_owner_path}/" if _raw_owner_path else "celora-command/"
 
+# Optional Google Sign-In OAuth 2.0 Web Client ID
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

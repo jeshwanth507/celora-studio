@@ -474,3 +474,40 @@ class CeloraApiSecurityTests(TestCase):
         self.assertEqual(csv_resp.status_code, 200)
         self.assertIn("text/csv", csv_resp["Content-Type"])
         self.assertIn("owner@celora.studio", csv_resp.content.decode("utf-8"))
+
+    def test_google_signin_verifies_token_and_creates_user(self):
+        from unittest.mock import MagicMock, patch
+        from django.test import override_settings
+
+        # When GOOGLE_CLIENT_ID is empty -> 503
+        with override_settings(GOOGLE_CLIENT_ID=""):
+            r503 = self.client.post(
+                "/api/auth/google",
+                data=json.dumps({"credential": "x" * 40}),
+                content_type="application/json",
+            )
+            self.assertEqual(r503.status_code, 503)
+
+        # When GOOGLE_CLIENT_ID is set and Google tokeninfo returns valid verified email -> 200
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "aud": "test-google-client-id.apps.googleusercontent.com",
+            "iss": "https://accounts.google.com",
+            "email": "googleuser@example.com",
+            "email_verified": "true",
+            "name": "Google Creator",
+        }
+        with override_settings(GOOGLE_CLIENT_ID="test-google-client-id.apps.googleusercontent.com"):
+            with patch("userapp.views.requests.get", return_value=mock_resp):
+                r200 = self.client.post(
+                    "/api/auth/google",
+                    data=json.dumps({"credential": "valid.google.jwt.token.placeholder.12345"}),
+                    content_type="application/json",
+                )
+        self.assertEqual(r200.status_code, 200)
+        data = r200.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["user"]["email"], "googleuser@example.com")
+        self.assertEqual(data["user"]["fullname"], "Google Creator")
+        self.assertTrue(MyUser.objects.filter(email="googleuser@example.com").exists())

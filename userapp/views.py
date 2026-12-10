@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import hashlib
 import json
+import requests
 import logging
 import re
 
@@ -588,6 +589,96 @@ def api_auth_login(request):
     user.save(update_fields=["last_login"])
     token = _issue_token(user, device)
     _audit("login_success", request, user=user, device_name=device, detail="Signed in")
+    return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
+
+
+@csrf_exempt
+def api_auth_google(request):
+    """POST /api/auth/google -> verify Google ID token and issue Celora Bearer token."""
+    if request.method == "OPTIONS":
+        return _cors(HttpResponse(status=204))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    client_id = getattr(settings, "GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        return _cors(
+            JsonResponse(
+                {"ok": False, "error": "Google Sign-In is not configured on this server yet. Please use Email & Password."},
+                status=503,
+            )
+        )
+
+    ip = _client_ip(request)
+    if _is_rate_limited(f"google_auth:{ip}", max_attempts=20, window_seconds=300):
+        return _cors(JsonResponse({"ok": False, "error": "Too many sign-in attempts. Please wait a few minutes."}, status=429))
+
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        body = {}
+
+    id_token = (body.get("credential") or body.get("id_token") or "").strip()
+    device = (body.get("device_name") or "Celora Web (Google)").strip()[:120]
+    if not id_token or len(id_token) < 20:
+        return _cors(JsonResponse({"ok": False, "error": "Missing Google credential token."}, status=400))
+
+    try:
+        verify_resp = requests.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": id_token},
+            timeout=8,
+        )
+    except Exception:
+        return _cors(JsonResponse({"ok": False, "error": "Could not reach Google authentication service. Try again."}, status=502))
+
+    if verify_resp.status_code != 200:
+        _audit("login_failed", request, device_name=device, detail="Invalid Google ID token")
+        return _cors(JsonResponse({"ok": False, "error": "Google sign-in token is invalid or expired."}, status=401))
+
+    try:
+        info = verify_resp.json()
+    except Exception:
+        return _cors(JsonResponse({"ok": False, "error": "Malformed Google token response."}, status=401))
+
+    aud = (info.get("aud") or "").strip()
+    iss = (info.get("iss") or "").strip()
+    email = (info.get("email") or "").strip().lower()
+    email_verified = str(info.get("email_verified", "")).lower() == "true"
+    fullname = (info.get("name") or "").strip()[:100]
+
+    if aud != client_id or iss not in ("accounts.google.com", "https://accounts.google.com", ""):
+        _audit("login_failed", request, email=email, device_name=device, detail="Google token audience mismatch")
+        return _cors(JsonResponse({"ok": False, "error": "Google sign-in client verification failed."}, status=401))
+
+    if not email or "@" not in email or not email_verified:
+        return _cors(JsonResponse({"ok": False, "error": "Your Google account must have a verified email address."}, status=401))
+
+    user = MyUser.objects.filter(email__iexact=email).first()
+    created = False
+    if user is None:
+        user = MyUser(email=email, fullname=fullname or email.split("@")[0])
+        user.set_unusable_password()
+        user.save()
+        created = True
+    else:
+        if not user.is_active:
+            _audit("login_failed", request, user=user, email=email, device_name=device, detail="Suspended account attempted Google sign-in")
+            return _cors(JsonResponse({"ok": False, "error": "This account has been suspended."}, status=403))
+        if not user.fullname and fullname:
+            user.fullname = fullname
+            user.save(update_fields=["fullname"])
+
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login"])
+    token = _issue_token(user, device)
+    _audit(
+        "register" if created else "login_success",
+        request,
+        user=user,
+        device_name=device,
+        detail="Signed up with Google" if created else "Signed in with Google",
+    )
     return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
 
 

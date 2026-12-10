@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import render
 from userapp.cartoon_engine import get_available_styles
@@ -14,6 +15,7 @@ def home(request):
             "styles": all_styles,
             "cloud_styles": cloud_styles,
             "local_styles": local_styles,
+            "google_client_id": getattr(settings, "GOOGLE_CLIENT_ID", ""),
         },
     )
 

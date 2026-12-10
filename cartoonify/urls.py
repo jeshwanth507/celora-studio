@@ -33,6 +33,7 @@ urlpatterns = [
     path("api/auth/send-otp", user_views.api_auth_send_otp, name="api_auth_send_otp"),
     path("api/auth/register", user_views.api_auth_register, name="api_auth_register"),
     path("api/auth/login", user_views.api_auth_login, name="api_auth_login"),
+    path("api/auth/google", user_views.api_auth_google, name="api_auth_google"),
     path("api/auth/me", user_views.api_auth_me, name="api_auth_me"),
     path("api/auth/logout", user_views.api_auth_logout, name="api_auth_logout"),
     path("api/auth/forgot-password", user_views.api_auth_forgot_password, name="api_auth_forgot_password"),
