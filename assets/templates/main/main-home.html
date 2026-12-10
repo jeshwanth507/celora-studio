@@ -5311,191 +5311,19 @@
 
 
   <script src="/static/js/celora-lightroom.js"></script>
+  <script src="/static/js/celora-web-pro-studio.js"></script>
   <script>
-    (function initOwnerAndProWebUnlock() {
+    (function () {
       'use strict';
-      let webLrMounted = false;
+      let webStudioInstance = null;
 
-      function mountLiveWebPhotoEditor(proExpires) {
-        if (webLrMounted) return;
+      function ensureWebPhotoStudio() {
+        if (webStudioInstance) return webStudioInstance;
         const container = document.getElementById('proPhotoEditView');
-        const LR = window.CeloraLightroom;
-        if (!container || !LR) return;
-        webLrMounted = true;
-
-        container.style.gridTemplateColumns = '1fr';
-        container.textContent = '';
-
-        const wrap = document.createElement('div');
-        wrap.style.cssText = 'background:#090b10;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:14px;';
-
-        const top = document.createElement('div');
-        top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;';
-        const titleBox = document.createElement('div');
-        titleBox.style.cssText = 'display:flex;align-items:center;gap:10px;';
-        const badge = document.createElement('span');
-        badge.style.cssText = 'padding:3px 10px;border-radius:999px;background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.45);color:#6ee7b7;font-size:11px;font-weight:800;';
-        badge.textContent = proExpires ? ('PRO UNLOCKED · Until ' + proExpires) : 'PRO UNLOCKED';
-        const heading = document.createElement('strong');
-        heading.style.cssText = 'font-size:15px;color:#fff;';
-        heading.textContent = 'Celora Web Photo Edit Studio';
-        titleBox.append(heading, badge);
-
-        const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
-        const fileInp = document.createElement('input');
-        fileInp.type = 'file'; fileInp.accept = 'image/*'; fileInp.style.display = 'none';
-
-        function mkBtn(txt, primary) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = txt;
-          b.style.cssText = primary
-            ? 'padding:8px 14px;border-radius:10px;border:none;background:linear-gradient(135deg,#ff5a3c,#f97316);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;'
-            : 'padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#f3f6f4;font-size:12.5px;font-weight:600;cursor:pointer;';
-          return b;
+        if (container && window.CeloraWebProStudio && window.CeloraLightroom) {
+          webStudioInstance = window.CeloraWebProStudio.create(container, false);
         }
-        const pickBtn = mkBtn('Open Photo', true);
-        const autoBtn = mkBtn('Auto Tone', false);
-        const wbBtn = mkBtn('Auto WB', false);
-        const resetBtn = mkBtn('Reset', false);
-        const saveBtn = mkBtn('Download Full-Res', true);
-        saveBtn.disabled = true;
-        acts.append(pickBtn, autoBtn, wbBtn, resetBtn, saveBtn, fileInp);
-        top.append(titleBox, acts);
-
-        const body = document.createElement('div');
-        body.style.cssText = 'display:grid;grid-template-columns:minmax(0,1.45fr) minmax(260px,0.85fr);gap:16px;align-items:start;';
-        if (window.innerWidth < 860) body.style.gridTemplateColumns = '1fr';
-
-        const stage = document.createElement('div');
-        stage.style.cssText = 'position:relative;min-height:360px;max-height:560px;background:#04060a;border:1px solid rgba(255,255,255,0.08);border-radius:14px;display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;';
-        const canvas = document.createElement('canvas');
-        canvas.style.cssText = 'max-width:100%;max-height:520px;width:auto;height:auto;object-fit:contain;border-radius:10px;display:none;cursor:pointer;';
-        const emptyHint = document.createElement('div');
-        emptyHint.style.cssText = 'text-align:center;color:#94a3b8;font-size:13px;padding:30px;';
-        emptyHint.textContent = 'Click "Open Photo" to start GPU-accelerated RAW-grade photo editing right in your browser.';
-        stage.append(canvas, emptyHint);
-
-        const controls = document.createElement('div');
-        controls.style.cssText = 'background:#0d1016;border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;max-height:560px;overflow-y:auto;';
-
-        const presetRow = document.createElement('div');
-        presetRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;';
-        controls.appendChild(presetRow);
-
-        const engine = new LR.LightroomEngine(canvas);
-        const sliderInputs = {};
-        const defs = [
-          ['Exposure', 'exposure', -4, 4, 0.05, 0],
-          ['Contrast', 'contrast', -100, 100, 1, 0],
-          ['Highlights', 'highlights', -100, 100, 1, 0],
-          ['Shadows', 'shadows', -100, 100, 1, 0],
-          ['Whites', 'whites', -100, 100, 1, 0],
-          ['Blacks', 'blacks', -100, 100, 1, 0],
-          ['Temperature', 'temperature', -100, 100, 1, 0],
-          ['Tint', 'tint', -100, 100, 1, 0],
-          ['Vibrance', 'vibrance', -100, 100, 1, 0],
-          ['Saturation', 'saturation', -100, 100, 1, 0],
-          ['Clarity', 'clarity', -100, 100, 1, 0],
-          ['Dehaze', 'dehaze', -100, 100, 1, 0],
-          ['Vignette', 'vignette', -100, 100, 1, 0],
-          ['Film Grain', 'grain', 0, 100, 1, 0],
-        ];
-
-        function syncSliders() {
-          defs.forEach(([, key]) => {
-            const pair = sliderInputs[key];
-            if (!pair) return;
-            const v = engine.adj[key] || 0;
-            pair.inp.value = String(v);
-            pair.val.textContent = key === 'exposure' ? ((v >= 0 ? '+' : '') + Number(v).toFixed(2)) : String(Math.round(v));
-          });
-        }
-
-        LR.PRESETS.forEach((p) => {
-          const b = mkBtn(p.name, false);
-          b.style.padding = '5px 9px';
-          b.style.fontSize = '11px';
-          b.onclick = () => {
-            const fresh = LR.createDefaultAdjustments();
-            Object.assign(fresh, JSON.parse(JSON.stringify(p.values || {})));
-            engine.adj = fresh;
-            syncSliders();
-            engine.render();
-          };
-          presetRow.appendChild(b);
-        });
-
-        defs.forEach(([label, key, mn, mx, st, df]) => {
-          const row = document.createElement('div');
-          const head = document.createElement('div');
-          head.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;color:#cbd5e1;margin-bottom:2px;';
-          const lbl = document.createElement('span'); lbl.textContent = label;
-          const val = document.createElement('span'); val.style.fontVariantNumeric = 'tabular-nums'; val.textContent = String(df);
-          head.append(lbl, val);
-          const inp = document.createElement('input');
-          inp.type = 'range'; inp.min = mn; inp.max = mx; inp.step = st; inp.value = df;
-          inp.style.cssText = 'width:100%;accent-color:#ff5a3c;cursor:pointer;';
-          inp.addEventListener('input', () => {
-            const v = parseFloat(inp.value);
-            engine.adj[key] = v;
-            val.textContent = key === 'exposure' ? ((v >= 0 ? '+' : '') + v.toFixed(2)) : String(Math.round(v));
-            engine.render();
-          });
-          sliderInputs[key] = { inp, val };
-          row.append(head, inp);
-          controls.appendChild(row);
-        });
-
-        pickBtn.onclick = () => fileInp.click();
-        fileInp.onchange = (e) => {
-          const f = e.target.files && e.target.files[0];
-          if (!f) return;
-          const u = URL.createObjectURL(f);
-          const im = new Image();
-          im.onload = () => {
-            emptyHint.style.display = 'none';
-            canvas.style.display = 'block';
-            engine.adj = LR.createDefaultAdjustments();
-            engine.setImage(im);
-            syncSliders();
-            saveBtn.disabled = false;
-            URL.revokeObjectURL(u);
-          };
-          im.src = u;
-          e.target.value = '';
-        };
-        autoBtn.onclick = () => {
-          if (!engine.image) return;
-          Object.assign(engine.adj, LR.computeAutoTone(engine.image));
-          syncSliders(); engine.render();
-        };
-        wbBtn.onclick = () => {
-          if (!engine.image) return;
-          const wb = LR.computeAutoWhiteBalance(engine.image);
-          engine.adj.temperature = wb.temperature; engine.adj.tint = wb.tint;
-          syncSliders(); engine.render();
-        };
-        resetBtn.onclick = () => {
-          if (!engine.image) return;
-          engine.adj = LR.createDefaultAdjustments();
-          syncSliders(); engine.render();
-        };
-        saveBtn.onclick = () => {
-          if (!engine.image) return;
-          const url = engine.exportFullRes('image/jpeg', 0.94);
-          if (!url) return;
-          const a = document.createElement('a');
-          a.href = url; a.download = 'celora_web_edit_' + Date.now() + '.jpg';
-          document.body.appendChild(a); a.click(); a.remove();
-        };
-        canvas.addEventListener('pointerdown', () => { if (!engine.image) return; engine.showOriginal = true; engine.render(); });
-        window.addEventListener('pointerup', () => { if (!engine.showOriginal) return; engine.showOriginal = false; engine.render(); });
-
-        body.append(stage, controls);
-        wrap.append(top, body);
-        container.appendChild(wrap);
+        return webStudioInstance;
       }
 
       function injectHiddenOwnerShortcut(url) {
@@ -5512,8 +5340,12 @@
       }
 
       async function syncPrivileges() {
+        const studio = ensureWebPhotoStudio();
         const tok = localStorage.getItem('celora_token') || '';
-        if (!tok) return;
+        if (!tok) {
+          if (studio) studio.setProStatus(false, null);
+          return;
+        }
         try {
           const r = await fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tok } });
           const d = await r.json();
@@ -5522,12 +5354,14 @@
           if (d.user.is_owner && d.user.owner_dashboard_url) {
             injectHiddenOwnerShortcut(d.user.owner_dashboard_url);
           }
-          if (d.user.is_pro) {
-            mountLiveWebPhotoEditor(d.user.pro_expires_at || null);
+          if (studio) {
+            studio.setProStatus(Boolean(d.user.is_pro), d.user.pro_expires_at || null);
           }
         } catch (_) {}
       }
 
+      window.initOwnerAndProWebUnlock = syncPrivileges;
+      ensureWebPhotoStudio();
       syncPrivileges();
       window.addEventListener('storage', syncPrivileges);
     })();
