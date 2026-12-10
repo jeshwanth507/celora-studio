@@ -248,7 +248,10 @@ def _call_space_video(
 
     token = (hf_token or os.environ.get("HF_TOKEN") or "").strip() or None
     try:
-        client = Client(space_id, token=token)
+        try:
+            client = Client(space_id, token=token)
+        except TypeError:
+            client = Client(space_id, hf_token=token)
     except Exception as exc:
         logger.warning("Could not connect to video tier %s: %s", space_id, exc)
         return None
