@@ -486,6 +486,197 @@
         filter: blur(4px);
       }
       .celora-cap-item svg { color: rgba(255, 255, 255, 0.52); flex: 0 0 auto; }
+
+      /* --- 5. Feedback Popover & Category Pills --- */
+      .cfp-cat-row {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .cfp-cat-btn {
+        flex: 1;
+        padding: 5px 6px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
+        color: #94a3b8;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .cfp-cat-btn.active {
+        border-color: #ff5a3c;
+        background: rgba(255, 90, 60, 0.16);
+        color: #ffffff;
+      }
+      .cfp-msg {
+        font-size: 11.5px;
+        color: #34d399;
+        margin-top: 6px;
+        min-height: 15px;
+      }
+
+      /* --- 6. 3-Step Interactive Studio Onboarding --- */
+      .cob-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 10030;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(5, 7, 11, 0.8);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.24s ease;
+      }
+      .cob-overlay.open { opacity: 1; pointer-events: auto; }
+      .cob-shell {
+        width: min(760px, 100%);
+        max-height: min(90dvh, 660px);
+        overflow-y: auto;
+        border-radius: 22px;
+        padding: 26px 26px 22px;
+        background: linear-gradient(155deg, #121620 0%, #0b0e15 100%);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 32px 90px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        color: #f8fafc;
+        position: relative;
+        transform: scale(0.95) translateY(14px);
+        transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .cob-overlay.open .cob-shell { transform: scale(1) translateY(0); }
+      .cob-close {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        color: #cbd5e1;
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .cob-head { text-align: center; margin-bottom: 18px; }
+      .cob-head h2 {
+        margin: 0 0 6px;
+        font-size: clamp(21px, 3vw, 28px);
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #ffffff;
+      }
+      .cob-head p { margin: 0; font-size: 13.5px; color: #94a3b8; }
+      .cob-dots {
+        display: inline-flex;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .cob-dot {
+        height: 5px;
+        width: 18px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        transition: width 0.24s ease, background 0.24s ease;
+      }
+      .cob-dot.active { width: 34px; background: #ff5a3c; }
+      .cob-dot.done { background: rgba(255, 90, 60, 0.5); }
+      .cob-split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        align-items: center;
+      }
+      @media (max-width: 660px) {
+        .cob-split { grid-template-columns: 1fr; }
+        .cob-shell { padding: 20px 18px 18px; }
+      }
+      .cob-feat-list { display: flex; flex-direction: column; gap: 8px; }
+      .cob-feat-btn {
+        text-align: left;
+        padding: 12px 13px;
+        border-radius: 13px;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.03);
+        color: #e2e8f0;
+        cursor: pointer;
+        transition: background 0.16s ease, border-color 0.16s ease;
+      }
+      .cob-feat-btn:hover { background: rgba(255, 255, 255, 0.06); }
+      .cob-feat-btn.active {
+        border-color: rgba(255, 90, 60, 0.45);
+        background: rgba(255, 90, 60, 0.1);
+      }
+      .cob-feat-btn strong { display: block; font-size: 13.5px; color: #fff; }
+      .cob-feat-btn span { display: block; font-size: 12px; color: #94a3b8; margin-top: 3px; line-height: 1.45; }
+      .cob-preview {
+        aspect-ratio: 4 / 3;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: #090b10;
+      }
+      .cob-preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .cob-choice-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 9px;
+      }
+      @media (max-width: 560px) {
+        .cob-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      .cob-choice {
+        padding: 12px 11px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
+        color: #e2e8f0;
+        font-size: 13px;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+      }
+      .cob-choice:hover { background: rgba(255, 255, 255, 0.08); transform: translateY(-1px); }
+      .cob-choice.active {
+        border-color: #ff5a3c;
+        background: rgba(255, 90, 60, 0.16);
+        color: #ffffff;
+      }
+      .cob-tips { display: flex; flex-direction: column; gap: 12px; }
+      .cob-tip { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
+      .cob-tip-num {
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: rgba(255, 90, 60, 0.16);
+        border: 1px solid rgba(255, 90, 60, 0.35);
+        color: #ffb4a2;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 24px;
+      }
+      .cob-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 20px;
+        padding-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .cfp-panel, .ces-sheet, .celora-cap-item { transition: none !important; filter: none !important; }
       }
@@ -685,7 +876,7 @@
         ctx.scale(scaleX, scaleY);
 
         // 3D Lit Body
-        const baseColor = cfg.color || BOT_COLORS[cfg.type] || '#ff5a3c';
+        const baseColor = cfg.color || localStorage.getItem('celora_bot_avatar_color') || BOT_COLORS[cfg.type] || '#ff5a3c';
         traceShape(ctx, cfg.type);
         const grad = ctx.createRadialGradient(-13, -15, 4, 0, 0, 42);
         grad.addColorStop(0, shadeHex(baseColor, 1.38));
@@ -1187,6 +1378,293 @@
     }, 3200);
   }
 
+
+  /* =========================================================================
+     5. POPOVER: SEND FEEDBACK & MASCOT COLOR PICKER
+     ========================================================================= */
+  function openFeedbackPopover(triggerEl, opts) {
+    injectKitStyles();
+    closeFloatingPanel();
+    const cfg = opts || {};
+    const serverBase = (cfg.serverUrl || '').replace(/\/+$/, '');
+    const source = cfg.source || 'web';
+    const token = cfg.token || '';
+
+    if (!backdropEl) {
+      backdropEl = document.createElement('div');
+      backdropEl.className = 'cfp-backdrop';
+      backdropEl.addEventListener('click', closeFloatingPanel);
+      document.body.appendChild(backdropEl);
+    }
+
+    const panel = document.createElement('div');
+    panel.className = 'cfp-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Send Feedback');
+
+    let category = 'idea';
+    panel.innerHTML = `
+      <div class="cfp-head"><span>Send Feedback</span><button type="button" class="cfp-close">&times;</button></div>
+      <div class="cfp-body">
+        <div class="cfp-cat-row">
+          <button type="button" class="cfp-cat-btn active" data-cat="idea">Idea</button>
+          <button type="button" class="cfp-cat-btn" data-cat="bug">Bug</button>
+          <button type="button" class="cfp-cat-btn" data-cat="praise">Praise</button>
+        </div>
+        <textarea class="cfp-note-area" placeholder="Tell us what to improve or report an issue..."></textarea>
+        <div class="cfp-msg"></div>
+      </div>
+      <div class="cfp-foot">
+        <button type="button" class="cfp-btn-sec">Close</button>
+        <button type="button" class="cfp-btn-pri">Submit</button>
+      </div>
+    `;
+
+    const closeBtn = panel.querySelector('.cfp-close');
+    const secBtn = panel.querySelector('.cfp-btn-sec');
+    const subBtn = panel.querySelector('.cfp-btn-pri');
+    const ta = panel.querySelector('.cfp-note-area');
+    const msg = panel.querySelector('.cfp-msg');
+
+    closeBtn.addEventListener('click', closeFloatingPanel);
+    secBtn.addEventListener('click', closeFloatingPanel);
+    panel.querySelectorAll('.cfp-cat-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        category = b.dataset.cat;
+        panel.querySelectorAll('.cfp-cat-btn').forEach((x) => x.classList.toggle('active', x === b));
+      });
+    });
+
+    subBtn.addEventListener('click', async () => {
+      const text = ta.value.trim();
+      if (text.length < 3) { msg.style.color = '#fca5a5'; msg.textContent = 'Enter a short message first.'; return; }
+      subBtn.disabled = true;
+      msg.style.color = '#94a3b8';
+      msg.textContent = 'Sending...';
+      try {
+        const hdrs = { 'Content-Type': 'application/json' };
+        if (token) hdrs['Authorization'] = 'Bearer ' + token;
+        const r = await fetch(serverBase + '/api/feedback', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({ message: text, category, source }),
+        });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          msg.style.color = '#34d399';
+          msg.textContent = d.message || 'Feedback sent!';
+          ta.value = '';
+          setTimeout(closeFloatingPanel, 1200);
+        } else {
+          msg.style.color = '#fca5a5';
+          msg.textContent = d.error || 'Could not send feedback.';
+        }
+      } catch (_) {
+        msg.style.color = '#fca5a5';
+        msg.textContent = 'Network error. Please try again.';
+      } finally {
+        subBtn.disabled = false;
+      }
+    });
+
+    document.body.appendChild(panel);
+    activePanel = panel;
+    const rect = triggerEl ? triggerEl.getBoundingClientRect() : { left: 20, top: 80, bottom: 110 };
+    const pw = panel.offsetWidth || 280;
+    const ph = panel.offsetHeight || 230;
+    panel.style.left = Math.min(window.innerWidth - pw - 12, Math.max(12, rect.left)) + 'px';
+    let top = rect.bottom + 8;
+    if (top + ph > window.innerHeight - 16) {
+      top = Math.max(12, rect.top - ph - 8);
+      panel.style.transformOrigin = 'bottom left';
+    }
+    panel.style.top = top + 'px';
+    requestAnimationFrame(() => { backdropEl.classList.add('open'); panel.classList.add('open'); ta.focus(); });
+  }
+
+  function openBotColorPopover(triggerEl, onPick) {
+    const swatches = [
+      { label: 'Vermilion', color: '#ff5a3c' },
+      { label: 'Amber', color: '#f59e0b' },
+      { label: 'Emerald', color: '#10b981' },
+      { label: 'Sky', color: '#38bdf8' },
+      { label: 'Rose', color: '#f43f5e' },
+      { label: 'Default', color: '' },
+    ].map((sw) => ({
+      label: sw.label,
+      color: sw.color || '#334155',
+      onSelect() {
+        try {
+          if (sw.color) localStorage.setItem('celora_bot_avatar_color', sw.color);
+          else localStorage.removeItem('celora_bot_avatar_color');
+        } catch (_) {}
+        if (typeof onPick === 'function') onPick(sw.color || null);
+      },
+    }));
+    openFloatingPanel(triggerEl, { title: 'Mascot Color', mode: 'swatches', swatches });
+  }
+
+  /* =========================================================================
+     6. 3-STEP INTERACTIVE STUDIO ONBOARDING (FeatureCarousel + Personalizer + Tips)
+     ========================================================================= */
+  let onboardOverlay = null;
+
+  function openStudioOnboarding(opts) {
+    injectKitStyles();
+    const cfg = opts || {};
+    const imgBase = cfg.imageBase || '/static/';
+    const features = [
+      { title: 'Studio HD & Instant Styles', desc: 'Transform portraits and scenes in seconds with side-by-side drag compare.', img: cfg.featImages ? cfg.featImages[0] : (imgBase + 'celora-app-showcase.jpg') },
+      { title: '10-Panel Pro Darkroom', desc: 'Fine-tune exposure, tone curves, color grading, and cinematic film looks.', img: cfg.featImages ? cfg.featImages[1] : (imgBase + 'celora-faq-darkroom.jpg') },
+      { title: 'Pro AI Video & 7-Day Cloud', desc: 'Generate Text, Image & Video clips with synced audio — auto-saved 7 days.', img: cfg.featImages ? cfg.featImages[2] : (imgBase + 'celora-pricing-showcase.jpg') },
+    ];
+    const roles = ['Photographer', 'Content Creator', 'Designer', 'Filmmaker', 'Personal / Fun', 'Studio / Team'];
+    const goals = [
+      { id: 'photo', label: 'Stylize Portraits & Photos' },
+      { id: 'edit', label: 'Color Grade in Darkroom' },
+      { id: 'video', label: 'Generate Pro AI Videos' },
+      { id: 'gif', label: 'Create Animated GIF Loops' },
+    ];
+    const tips = [
+      'Drag across any stylized photo to compare Original vs. Studio HD in real time.',
+      'Your finished photos, darkroom edits, and AI videos stay synced for 7 days in My Creations.',
+      'Use + Quick Create or Film Tint popovers to switch tools and color looks in one tap.',
+    ];
+
+    if (onboardOverlay && onboardOverlay.parentNode) onboardOverlay.parentNode.removeChild(onboardOverlay);
+    onboardOverlay = document.createElement('div');
+    onboardOverlay.className = 'cob-overlay';
+    onboardOverlay.id = 'celoraStudioOnboarding';
+
+    let step = 1;
+    let featIdx = 0;
+    let qIdx = 1;
+    let role = localStorage.getItem('celora_pref_role') || '';
+    let goal = localStorage.getItem('celora_pref_goal') || '';
+
+    function close(markDone) {
+      if (markDone) {
+        try { localStorage.setItem('celora_tour_v1', '1'); } catch (_) {}
+      }
+      onboardOverlay.classList.remove('open');
+      setTimeout(() => { if (onboardOverlay && onboardOverlay.parentNode) onboardOverlay.parentNode.removeChild(onboardOverlay); }, 250);
+    }
+
+    function render() {
+      const titles = [
+        ['Welcome to Celora Studio', 'Everything you need to stylize, grade, and animate.'],
+        ['Personalize your workspace', 'Pick your creative focus so we open the right studio first.'],
+        ['You are ready to create', 'Three quick tips to get the most out of Celora.'],
+      ];
+      const [h, sub] = titles[step - 1];
+      let bodyHtml = '';
+
+      if (step === 1) {
+        const f = features[featIdx];
+        bodyHtml = `
+          <div class="cob-split">
+            <div class="cob-feat-list">
+              ${features.map((it, i) => `
+                <button type="button" class="cob-feat-btn${i === featIdx ? ' active' : ''}" data-fidx="${i}">
+                  <strong>${it.title}</strong>
+                  ${i === featIdx ? `<span>${it.desc}</span>` : ''}
+                </button>
+              `).join('')}
+            </div>
+            <div class="cob-preview"><img src="${f.img}" alt="${f.title}"></div>
+          </div>
+        `;
+      } else if (step === 2) {
+        if (qIdx === 1) {
+          bodyHtml = `
+            <div style="margin-bottom:10px;font-size:13.5px;font-weight:600;color:#e2e8f0;">1. What best describes you?</div>
+            <div class="cob-choice-grid">
+              ${roles.map((r) => `<button type="button" class="cob-choice${role === r ? ' active' : ''}" data-role="${r}">${r}</button>`).join('')}
+            </div>
+            <div style="margin-top:10px;font-size:11.5px;color:#94a3b8;">Question 1 of 2</div>
+          `;
+        } else {
+          bodyHtml = `
+            <div style="margin-bottom:10px;font-size:13.5px;font-weight:600;color:#e2e8f0;">2. What do you want to create first?</div>
+            <div class="cob-choice-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+              ${goals.map((g) => `<button type="button" class="cob-choice${goal === g.id ? ' active' : ''}" data-goal="${g.id}">${g.label}</button>`).join('')}
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+              <button type="button" class="cfp-btn-sec" id="cobBackQ1">&larr; Back to question 1</button>
+              <span style="font-size:11.5px;color:#94a3b8;">Question 2 of 2</span>
+            </div>
+          `;
+        }
+      } else {
+        bodyHtml = `
+          <div class="cob-split">
+            <div class="cob-tips">
+              ${tips.map((t, i) => `<div class="cob-tip"><span class="cob-tip-num">${i + 1}</span><span>${t}</span></div>`).join('')}
+            </div>
+            <div class="cob-preview"><img src="${features[0].img}" alt="Celora Studio preview"></div>
+          </div>
+        `;
+      }
+
+      onboardOverlay.innerHTML = `
+        <div class="cob-shell" role="dialog" aria-modal="true" aria-label="Celora Studio Onboarding">
+          <button type="button" class="cob-close" id="cobCloseBtn" aria-label="Close">&times;</button>
+          <div class="cob-head">
+            <h2>${h}</h2>
+            <p>${sub}</p>
+            <div class="cob-dots">
+              <span class="cob-dot${step === 1 ? ' active' : ' done'}"></span>
+              <span class="cob-dot${step === 2 ? ' active' : (step > 2 ? ' done' : '')}"></span>
+              <span class="cob-dot${step === 3 ? ' active' : ''}"></span>
+            </div>
+          </div>
+          <div>${bodyHtml}</div>
+          <div class="cob-nav">
+            <button type="button" class="cfp-btn-sec" id="cobPrevBtn">${step === 1 ? 'Skip' : 'Back'}</button>
+            <button type="button" class="cfp-btn-pri" id="cobNextBtn">${step === 3 ? 'Start Creating' : 'Continue'}</button>
+          </div>
+        </div>
+      `;
+
+      onboardOverlay.querySelector('#cobCloseBtn').addEventListener('click', () => close(true));
+      onboardOverlay.querySelector('#cobPrevBtn').addEventListener('click', () => {
+        if (step === 1) { close(true); return; }
+        step -= 1;
+        render();
+      });
+      onboardOverlay.querySelector('#cobNextBtn').addEventListener('click', () => {
+        if (step < 3) {
+          step += 1;
+          render();
+        } else {
+          try {
+            if (role) localStorage.setItem('celora_pref_role', role);
+            if (goal) localStorage.setItem('celora_pref_goal', goal);
+          } catch (_) {}
+          close(true);
+          if (typeof cfg.onComplete === 'function') cfg.onComplete({ role, goal });
+        }
+      });
+
+      onboardOverlay.querySelectorAll('[data-fidx]').forEach((b) => {
+        b.addEventListener('click', () => { featIdx = Number(b.dataset.fidx); render(); });
+      });
+      onboardOverlay.querySelectorAll('[data-role]').forEach((b) => {
+        b.addEventListener('click', () => { role = b.dataset.role; qIdx = 2; render(); });
+      });
+      onboardOverlay.querySelectorAll('[data-goal]').forEach((b) => {
+        b.addEventListener('click', () => { goal = b.dataset.goal; step = 3; render(); });
+      });
+      const backQ1 = onboardOverlay.querySelector('#cobBackQ1');
+      if (backQ1) backQ1.addEventListener('click', () => { qIdx = 1; render(); });
+    }
+
+    render();
+    document.body.appendChild(onboardOverlay);
+    onboardOverlay.addEventListener('click', (e) => { if (e.target === onboardOverlay) close(true); });
+    requestAnimationFrame(() => onboardOverlay.classList.add('open'));
+  }
+
   /* =========================================================================
      PUBLIC API
      ========================================================================= */
@@ -1196,6 +1674,9 @@
     closeFloatingPanel,
     openProExpandableScreen,
     mountCapabilitiesCarousel,
+    openFeedbackPopover,
+    openBotColorPopover,
+    openStudioOnboarding,
     BOT_TYPES: ['star', 'clover', 'cat', 'cloud', 'droid', 'ghost'],
     getSavedBotType() {
       return localStorage.getItem('celora_bot_avatar_type') || 'star';

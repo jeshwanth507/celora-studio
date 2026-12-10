@@ -1892,3 +1892,37 @@ def api_video_generate(request):
 
     threading.Thread(target=_worker, daemon=True).start()
     return _cors(JsonResponse({"ok": True, "job_id": job_id, "status": "running"}))
+
+
+@csrf_exempt
+def api_submit_feedback(request):
+    """Collect user feedback / bug reports from Web & Mobile Popover into Owner Activity."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user = _get_bearer_user(request)
+    rl_key = f"feedback:{user.id}" if user else f"feedback_ip:{_client_ip(request)}"
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        rl_key,
+        max_hits=6,
+        window_sec=600,
+        msg="Too many feedback submissions. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        body = {}
+
+    message = _sanitize_text(body.get("message") or body.get("note") or "", max_len=1000)
+    category = _sanitize_text(body.get("category") or "general", max_len=30).lower() or "general"
+    source = _sanitize_text(body.get("source") or "web", max_len=30).lower() or "web"
+    if len(message) < 3:
+        return _cors(JsonResponse({"ok": False, "error": "Please enter a brief feedback message."}, status=400))
+
+    _audit("user_feedback", request, user=user, detail=f"[{source}/{category}] {message}")
+    return _cors(JsonResponse({"ok": True, "message": "Thanks! Your feedback was sent to the Celora team."}))

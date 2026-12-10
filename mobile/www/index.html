@@ -3142,7 +3142,7 @@
             <div class="acc-cloud-note" id="accCloudNote">7-day Cloud My Creations</div>
           </div>
         </div>
-        <div style="padding:2px 2px 4px;"><div style="font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;margin-bottom:4px;">Studio Mascot</div><div class="celora-avatar-picker" id="mobBotPicker"></div></div>
+        <div style="padding:2px 2px 4px;"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;"><span style="font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;">Studio Mascot</span><button type="button" id="mobBotColorBtn" style="padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#cbd5e1;font-size:10.5px;font-weight:600;cursor:pointer;">Tint Color</button></div><div class="celora-avatar-picker" id="mobBotPicker"></div></div>
         <button type="button" class="signout-btn" id="accOwnerBtn" style="display:none;background:rgba(255,90,60,0.16);color:#ffb4a2;border:1px solid rgba(255,90,60,0.45);">Open Owner Dashboard &rarr;</button>
         <div id="devServerRow" style="display:none;flex-direction:column;gap:11px;">
           <div>
@@ -3155,6 +3155,7 @@
           </div>
           <button type="button" class="pill-cta-red" id="saveSettingsBtn">Save Developer Settings</button>
         </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button type="button" class="signout-btn" id="mobStudioTourBtn" style="margin:0;background:rgba(255,255,255,0.06);color:#e2e8f0;border:1px solid rgba(255,255,255,0.14);">Studio Tour</button><button type="button" class="signout-btn" id="mobFeedbackBtn" style="margin:0;background:rgba(255,255,255,0.06);color:#e2e8f0;border:1px solid rgba(255,255,255,0.14);">Send Feedback</button></div>
         <button type="button" class="signout-btn" id="checkUpdateBtn" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.35);">Check for Updates</button>
         <button type="button" class="signout-btn" id="signOutBtn">Sign Out</button>
         <button type="button" class="signout-btn" id="deleteAccBtn" style="opacity:0.75;margin-top:-4px;">Delete Account</button>
@@ -6419,6 +6420,51 @@
             CeloraUI.openProExpandableScreen({ serverUrl: getMobSrv(), user: u });
           }
         }, true);
+      }
+
+      // 8. Popover: Mascot Color + Send Feedback + 9. 3-Step Studio Onboarding
+      var mColBtn = document.getElementById('mobBotColorBtn');
+      if (mColBtn) {
+        mColBtn.addEventListener('click', function () {
+          CeloraUI.openBotColorPopover(mColBtn, function () {
+            mountMobAvatar(CeloraUI.getSavedBotType());
+            if (procBotEl) CeloraUI.mountBot(procBotEl, { type: CeloraUI.getSavedBotType(), state: 'working', size: 58 });
+          });
+        });
+      }
+      var mFbBtn = document.getElementById('mobFeedbackBtn');
+      if (mFbBtn) {
+        mFbBtn.addEventListener('click', function () {
+          CeloraUI.openFeedbackPopover(mFbBtn, {
+            serverUrl: getMobSrv(),
+            source: 'mobile',
+            token: localStorage.getItem('cs_auth_token') || ''
+          });
+        });
+      }
+      function routeMobGoal(goal) {
+        if (goal === 'edit') {
+          var t = document.querySelector('[data-tab="edit"]'); if (t) t.click();
+        } else if (goal === 'video') {
+          var t = document.querySelector('[data-tab="create"]'); if (t) t.click();
+          setTimeout(function () { var v = document.querySelector('[data-cmode="video"]'); if (v) v.click(); }, 60);
+        } else if (goal === 'gif') {
+          var t = document.querySelector('[data-tab="create"]'); if (t) t.click();
+          setTimeout(function () { var g = document.querySelector('[data-cmode="gif"]'); if (g) g.click(); }, 60);
+        } else {
+          var t = document.querySelector('[data-tab="create"]'); if (t) t.click();
+        }
+      }
+      var mTourBtn = document.getElementById('mobStudioTourBtn');
+      if (mTourBtn) {
+        mTourBtn.addEventListener('click', function () {
+          var ss = document.getElementById('settingsSheet');
+          if (ss) ss.classList.remove('open');
+          CeloraUI.openStudioOnboarding({
+            featImages: ['samples/home-hero.jpg', 'samples/sample_painted_anime.jpg', 'samples/auth-showcase.jpg'],
+            onComplete: function (res) { if (res && res.goal) routeMobGoal(res.goal); }
+          });
+        });
       }
     })();
   </script>

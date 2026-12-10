@@ -640,3 +640,31 @@ class CeloraApiSecurityTests(TestCase):
                 **self.auth_headers,
             )
             self.assertEqual(blocked.status_code, 429)
+
+    def test_feedback_endpoint_validation_and_rate_limit(self):
+        views._SLIDING_RATE_HITS.clear()
+        r_bad = self.client.post(
+            "/api/feedback",
+            data=json.dumps({"message": ""}),
+            content_type="application/json",
+            **self.auth_headers,
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+        for i in range(6):
+            r_ok = self.client.post(
+                "/api/feedback",
+                data=json.dumps({"message": f"Love the new studio update #{i}", "category": "idea", "source": "mobile"}),
+                content_type="application/json",
+                **self.auth_headers,
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            self.assertTrue(r_ok.json().get("ok"))
+
+        r_429 = self.client.post(
+            "/api/feedback",
+            data=json.dumps({"message": "One too many feedback notes"}),
+            content_type="application/json",
+            **self.auth_headers,
+        )
+        self.assertEqual(r_429.status_code, 429)
