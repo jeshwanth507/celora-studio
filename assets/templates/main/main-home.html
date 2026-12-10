@@ -79,13 +79,17 @@
       font-family: var(--font-sans);
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      overflow-x: clip;
+      max-width: 100%;
     }
 
     body {
       background-color: var(--bg-page);
       color: var(--ink-primary);
       line-height: 1.5;
-      overflow-x: hidden;
+      overflow-x: clip;
+      max-width: 100%;
+      -webkit-tap-highlight-color: transparent;
     }
 
     img {
@@ -3512,6 +3516,281 @@
     /* Specular darkroom cards & refined contrast */
     .rail-panel, .pro-demo-card, .pro-paywall-card {
       box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+    }
+
+    /* === Comprehensive Mobile Compatibility & Touch Optimization === */
+    .compare-stage { touch-action: pan-y; }
+    .compare-handle { touch-action: none; }
+
+    /* Unify desktop-to-mobile navbar breakpoint so links & burger never collide */
+    @media (max-width: 900px) {
+      .nav-bar { height: 64px; }
+      .nav-inner { gap: 12px; }
+      .nav-links { display: none !important; }
+      .nav-burger {
+        display: inline-flex !important;
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+      }
+      .mobile-drawer {
+        top: 64px;
+        padding: 14px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+        max-height: calc(100dvh - 64px);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        box-shadow: 0 24px 56px rgba(0, 0, 0, 0.72);
+      }
+      .mobile-drawer a,
+      .mobile-drawer button {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        font-weight: 500;
+      }
+      .mobile-drawer a:last-of-type { border-bottom: none; }
+    }
+
+    @media (max-width: 780px) {
+      /* Split Auth Modal: prevent clipping on short/narrow phone screens */
+      .web-modal-bg {
+        padding: 12px;
+        align-items: center;
+      }
+      .web-modal {
+        grid-template-columns: 1fr;
+        width: min(440px, 100%);
+        max-height: 92dvh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 22px;
+      }
+      .wm-side-visual {
+        min-height: 158px;
+        max-height: 185px;
+      }
+      .wm-side-form {
+        padding: 20px 18px 22px;
+      }
+      .wm-close {
+        top: 10px;
+        right: 10px;
+        z-index: 5;
+      }
+      /* Prevent iOS Safari auto-zoom on input focus */
+      input[type="text"],
+      input[type="email"],
+      input[type="password"],
+      input[type="search"],
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+    }
+
+    @media (max-width: 720px) {
+      /* Keep top bar clean & unclogged on phones */
+      .welcome-pill,
+      #myCreationsBtn {
+        display: none !important;
+      }
+      .nav-right { gap: 8px; }
+      .nav-user-pill {
+        padding: 7px 12px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .brand {
+        font-size: 13px;
+        gap: 8px;
+        white-space: nowrap;
+      }
+
+      /* Tighter, balanced section spacing & container padding */
+      .container,
+      .container-wide {
+        padding-inline: 16px;
+      }
+      .hero {
+        padding-top: 28px;
+        padding-bottom: 44px;
+      }
+      .hero-title {
+        font-size: clamp(36px, 10.5vw, 46px);
+        line-height: 1.06;
+        letter-spacing: -1.3px;
+      }
+      .hero-subtitle {
+        font-size: 15px;
+        line-height: 1.6;
+      }
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .hero-actions .btn-primary,
+      .hero-actions .btn-secondary {
+        flex: 1 1 150px;
+        justify-content: center;
+        min-height: 46px;
+        text-align: center;
+      }
+      .hero-compare {
+        height: 340px;
+        border-radius: 18px;
+      }
+
+      /* Workspace mode pill switcher: smooth touch swipe */
+      .tab-track {
+        width: 100%;
+        justify-content: flex-start !important;
+        padding: 6px 8px !important;
+        gap: 6px !important;
+        margin-bottom: 20px !important;
+        -webkit-overflow-scrolling: touch;
+        scroll-snap-type: x proximity;
+      }
+      .tab-pill {
+        padding: 9px 13px !important;
+        font-size: 12px !important;
+        scroll-snap-align: start;
+      }
+      .workspace {
+        padding-top: 48px;
+        padding-bottom: 56px;
+      }
+      .rail-panel {
+        padding: 16px;
+        border-radius: 18px;
+      }
+      .stage-bar {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 14px;
+      }
+      .stage-actions {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .stage-actions > * {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+      .stage-canvas-wrap {
+        height: 300px;
+      }
+      .pro-hud-bar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .pro-hud-hist {
+        display: none;
+      }
+      .pro-feat-list {
+        grid-template-columns: 1fr;
+      }
+      .pro-waitlist-form {
+        flex-direction: column;
+      }
+      .pro-waitlist-btn {
+        width: 100%;
+        min-height: 44px;
+      }
+
+      /* Pricing & FAQ mobile ergonomics */
+      .celora-pricing-section {
+        padding: 64px 0 56px;
+      }
+      .celora-pricing-head {
+        margin-bottom: 28px;
+        gap: 18px;
+      }
+      .celora-billing-switch {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .celora-bill-btn {
+        flex: 1;
+        justify-content: center;
+        padding: 10px 12px;
+      }
+      .celora-plan-price {
+        font-size: 34px;
+      }
+      .celora-faq-section {
+        padding: 40px 0 68px;
+      }
+      .celora-faq-visual-title {
+        font-size: 23px;
+      }
+
+      /* Download App section mobile polish */
+      .download-section {
+        padding: 40px 0 68px;
+      }
+      .dl-copy-col {
+        padding: 24px 18px 22px;
+      }
+      .dl-title {
+        font-size: 32px;
+        line-height: 1.1;
+      }
+      .dl-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .dl-actions > * {
+        width: 100%;
+        justify-content: center;
+        min-height: 46px;
+      }
+      .dl-visual-col {
+        min-height: 250px;
+      }
+      .dl-qr-dock {
+        right: 12px;
+        bottom: 12px;
+        transform: scale(0.88);
+        transform-origin: bottom right;
+      }
+
+      /* Creations modal & Account Drawer on phones */
+      .creations-card {
+        padding: 16px;
+        max-height: 88dvh;
+      }
+      .creations-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .acc-drawer {
+        width: min(330px, 88vw);
+        padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 0px));
+      }
+
+      /* Footer clean stack */
+      .footer-cols {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .brand span {
+        font-size: 12px;
+        letter-spacing: 0.02em;
+      }
+      .hero-compare {
+        height: 290px;
+      }
+      .creations-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     /* Accessibility: Respect Reduced Motion */
