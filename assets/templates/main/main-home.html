@@ -2905,34 +2905,608 @@
       transform: scale(1.04);
     }
 
-    /* Animated SVG Signal-Pulse Pipeline Diagram */
-    .celora-pulse-diagram {
-      margin: 26px 0 36px;
-      padding: 18px 20px;
-      border-radius: 20px;
-      background: linear-gradient(180deg, rgba(16, 18, 24, 0.88), rgba(9, 11, 15, 0.94));
+    /* Free vs. Celora Pro Pricing Section (Dynamic Editorial Darkroom) */
+    .celora-pricing-section {
+      padding: 108px 0 88px;
+      position: relative;
+    }
+    .celora-pricing-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 42px;
+    }
+    .celora-pricing-sub {
+      color: var(--text-muted, #9aa4b2);
+      font-size: 16px;
+      line-height: 1.65;
+      max-width: 540px;
+      margin: 12px 0 0;
+    }
+    .celora-billing-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 999px;
+      background: rgba(15, 18, 25, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .celora-bill-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 18px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: #9aa4b2;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+    }
+    .celora-bill-btn.is-active {
+      background: linear-gradient(135deg, #ff5636 0%, #e6391e 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(255, 77, 46, 0.38);
+    }
+    .celora-save-chip {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      color: #6ee7b7;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .celora-bill-btn.is-active .celora-save-chip {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+    }
+    .celora-pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px;
+      align-items: stretch;
+    }
+    .celora-plan-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 34px 32px;
+      border-radius: 24px;
+      background: linear-gradient(180deg, rgba(17, 20, 27, 0.92), rgba(10, 12, 17, 0.96));
       border: 1px solid rgba(255, 255, 255, 0.09);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-      overflow-x: auto;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease;
+      overflow: hidden;
     }
-    .pulse-svg {
+    .celora-plan-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255, 255, 255, 0.17);
+    }
+    .celora-plan-card.is-pro {
+      background: radial-gradient(120% 80% at 85% 0%, rgba(255, 77, 46, 0.16), transparent 58%),
+                  linear-gradient(180deg, rgba(20, 22, 30, 0.97), rgba(10, 12, 17, 0.99));
+      border: 1px solid rgba(255, 77, 46, 0.52);
+      box-shadow: 0 28px 70px rgba(255, 77, 46, 0.14), 0 20px 50px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 130, 102, 0.28);
+    }
+    .celora-plan-card.is-pro:hover {
+      border-color: rgba(255, 98, 66, 0.85);
+    }
+    .celora-pro-visual {
+      position: relative;
+      margin: -6px 0 22px;
+      border-radius: 16px;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #07090d;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    }
+    .celora-pro-visual img {
       width: 100%;
-      min-width: 640px;
-      height: auto;
+      height: 100%;
+      object-fit: cover;
       display: block;
+      transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .pulse-beam {
-      stroke-dasharray: 28 240;
-      stroke-dashoffset: 268;
-      animation: celoraSignalFlow 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    .celora-plan-card.is-pro:hover .celora-pro-visual img {
+      transform: scale(1.04);
     }
-    .pulse-d1 { animation-delay: 0.45s; }
-    .pulse-d2 { animation-delay: 0.75s; }
-    .pulse-d3 { animation-delay: 1.05s; }
-    @keyframes celoraSignalFlow {
-      0%   { stroke-dashoffset: 268; opacity: 0.2; }
-      35%  { opacity: 1; }
-      100% { stroke-dashoffset: -40; opacity: 0.15; }
+    .celora-pro-visual::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(108deg, transparent 36%, rgba(255, 140, 105, 0.22) 50%, transparent 64%);
+      transform: translateX(-120%);
+      animation: celoraCardSweep 5.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes celoraCardSweep {
+      0%, 55% { transform: translateX(-120%); }
+      100% { transform: translateX(140%); }
+    }
+    .celora-vis-pill {
+      position: absolute;
+      bottom: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(8, 10, 15, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: #e8edf5;
+      pointer-events: none;
+    }
+    .celora-vis-pill.is-before { left: 10px; }
+    .celora-vis-pill.is-after {
+      right: 10px;
+      border-color: rgba(255, 77, 46, 0.55);
+      color: #ffb2a3;
+    }
+    .celora-plan-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .celora-plan-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #9aa4b2;
+    }
+    .celora-plan-card.is-pro .celora-plan-tag { color: #ff8a73; }
+    .celora-plan-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(255, 77, 46, 0.16);
+      border: 1px solid rgba(255, 77, 46, 0.44);
+      color: #ff9a85;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .celora-pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ff5636;
+      box-shadow: 0 0 10px #ff5636;
+      animation: celoraLivePulse 1.8s ease-in-out infinite;
+    }
+    .celora-pulse-dot.is-emerald {
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+    }
+    @keyframes celoraLivePulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.55; }
+    }
+    .celora-plan-name {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 34px;
+      font-weight: 400;
+      line-height: 1.1;
+      color: #f8f7f4;
+      margin: 0 0 10px;
+    }
+    .celora-plan-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .celora-plan-price {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 40px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+    .celora-plan-period { font-size: 14px; color: #8f9aa8; }
+    .celora-plan-note {
+      font-size: 13px;
+      color: #9aa4b2;
+      margin: 0 0 22px;
+      min-height: 20px;
+    }
+    .celora-plan-card.is-pro .celora-plan-note { color: #ffb2a3; }
+    .celora-plan-list {
+      list-style: none;
+      margin: 0 0 28px;
+      padding: 20px 0 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      flex: 1;
+    }
+    .celora-plan-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: #d7dee8;
+    }
+    .celora-plan-check {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.07);
+      color: #b7c2d0;
+    }
+    .celora-plan-card.is-pro .celora-plan-check {
+      background: rgba(255, 77, 46, 0.18);
+      color: #ff6b4e;
+    }
+    .celora-plan-cta {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 20px;
+      border-radius: 999px;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 14.5px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f5f4f0;
+      transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .celora-plan-cta:hover {
+      background: rgba(255, 255, 255, 0.12);
+      transform: translateY(-1px);
+    }
+    .celora-plan-card.is-pro .celora-plan-cta {
+      background: linear-gradient(135deg, #ff5636 0%, #e6391e 100%);
+      border-color: rgba(255, 130, 102, 0.48);
+      color: #ffffff;
+      box-shadow: 0 10px 28px rgba(255, 77, 46, 0.36);
+    }
+    .celora-plan-card.is-pro .celora-plan-cta::before {
+      content: "";
+      position: absolute;
+      top: 0; left: -120%; width: 70%; height: 100%;
+      background: linear-gradient(105deg, transparent, rgba(255,255,255,0.34), transparent);
+      animation: celoraBtnShimmer 3.4s ease-in-out infinite;
+    }
+    @keyframes celoraBtnShimmer {
+      0%, 58% { left: -120%; }
+      100% { left: 150%; }
+    }
+    .celora-plan-card.is-pro .celora-plan-cta:hover {
+      background: linear-gradient(135deg, #ff6446 0%, #ef4125 100%);
+      box-shadow: 0 14px 34px rgba(255, 77, 46, 0.5);
+    }
+
+    /* Quick Answers 2-Column Editorial FAQ */
+    .celora-faq-section {
+      padding: 56px 0 108px;
+    }
+    .celora-faq-grid {
+      margin-top: 38px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.35fr);
+      gap: 32px;
+      align-items: start;
+    }
+    .celora-faq-visual-card {
+      position: sticky;
+      top: 104px;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #07090d;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 26px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .celora-faq-visual-wrap {
+      position: relative;
+      aspect-ratio: 4 / 4.1;
+      overflow: hidden;
+    }
+    .celora-faq-visual-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      animation: celoraSlowBreathe 14s ease-in-out infinite alternate;
+    }
+    @keyframes celoraSlowBreathe {
+      0% { transform: scale(1); }
+      100% { transform: scale(1.06); }
+    }
+    .celora-faq-visual-wrap::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(6,7,10,0.08) 0%, rgba(6,7,10,0.22) 55%, rgba(6,7,10,0.92) 100%);
+      pointer-events: none;
+    }
+    .celora-faq-overlay {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 20px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .celora-faq-live-pill {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(10, 14, 20, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: #a7f3d0;
+    }
+    .celora-faq-visual-title {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 27px;
+      line-height: 1.15;
+      color: #f8f7f4;
+      margin: 0;
+    }
+    .celora-faq-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .celora-faq-chip {
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #dbe3ee;
+    }
+    .celora-faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .celora-faq-item {
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(16, 19, 26, 0.88), rgba(10, 12, 17, 0.94));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: border-color 0.22s ease, background 0.22s ease, transform 0.22s ease;
+      overflow: hidden;
+    }
+    .celora-faq-item:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+    .celora-faq-item[open] {
+      border-color: rgba(255, 77, 46, 0.4);
+      background: linear-gradient(180deg, rgba(22, 24, 33, 0.95), rgba(11, 13, 18, 0.98));
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+    }
+    .celora-faq-item summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 24px;
+      cursor: pointer;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: #f4f5f7;
+      user-select: none;
+    }
+    .celora-faq-item summary::-webkit-details-marker { display: none; }
+    .celora-faq-chevron {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #9aa4b2;
+      transition: transform 0.26s ease, color 0.24s ease, border-color 0.24s ease;
+    }
+    .celora-faq-item[open] .celora-faq-chevron {
+      transform: rotate(180deg);
+      color: #ff6b4e;
+      border-color: rgba(255, 77, 46, 0.44);
+    }
+    .celora-faq-answer {
+      padding: 0 24px 22px;
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: #a6b0be;
+      margin: 0;
+    }
+
+    /* Dynamic Account Side Menu Upgrade */
+    .acc-drawer {
+      background: radial-gradient(140% 60% at 100% 0%, rgba(255, 77, 46, 0.12), transparent 52%),
+                  linear-gradient(180deg, #0d1018 0%, #07090e 100%) !important;
+      border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
+      box-shadow: -24px 0 64px rgba(0, 0, 0, 0.65) !important;
+    }
+    .acc-avatar {
+      box-shadow: 0 0 0 2px rgba(255, 77, 46, 0.55), 0 0 18px rgba(255, 77, 46, 0.28) !important;
+    }
+    .acc-pro-card {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 77, 46, 0.38);
+      background: #0a0c12;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+    }
+    .acc-pro-card.is-active-pro {
+      border-color: rgba(16, 185, 129, 0.44);
+    }
+    .acc-pro-card-media {
+      position: relative;
+      height: 108px;
+      overflow: hidden;
+    }
+    .acc-pro-card-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.6s ease;
+    }
+    .acc-pro-card:hover .acc-pro-card-media img {
+      transform: scale(1.06);
+    }
+    .acc-pro-card-media::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(10,12,18,0.12) 0%, rgba(10,12,18,0.92) 100%);
+    }
+    .acc-pro-card-body {
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .acc-pro-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ff9a85;
+    }
+    .acc-pro-card.is-active-pro .acc-pro-status-pill {
+      color: #6ee7b7;
+    }
+    .acc-pro-card-copy {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #c2ccd9;
+      margin: 0;
+    }
+    .acc-pro-card-btn {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ff5636 0%, #e6391e 100%);
+      color: #ffffff;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(255, 77, 46, 0.34);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .acc-pro-card-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 24px rgba(255, 77, 46, 0.48);
+    }
+    .acc-drawer .acc-menu-btn {
+      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease !important;
+    }
+    .acc-drawer .acc-menu-btn:hover {
+      transform: translateX(3px);
+      border-color: rgba(255, 77, 46, 0.36) !important;
+      background: rgba(255, 255, 255, 0.06) !important;
+    }
+
+    /* Style Gallery Specular Sweep & Luminous Footer Hairline */
+    .style-card {
+      position: relative;
+      overflow: hidden;
+    }
+    .style-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(112deg, transparent 35%, rgba(255, 255, 255, 0.09) 50%, transparent 65%);
+      transform: translateX(-130%);
+      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .style-card:hover::after {
+      transform: translateX(130%);
+    }
+    .footer {
+      position: relative;
+    }
+    .footer::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 10%; right: 10%; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 77, 46, 0.5), rgba(255, 180, 120, 0.35), transparent);
+      pointer-events: none;
+    }
+
+    @media (max-width: 900px) {
+      .celora-faq-grid {
+        grid-template-columns: 1fr;
+      }
+      .celora-faq-visual-card {
+        position: relative;
+        top: 0;
+      }
+      .celora-faq-visual-wrap {
+        aspect-ratio: 16 / 10;
+      }
+    }
+    @media (max-width: 820px) {
+      .celora-pricing-grid { grid-template-columns: 1fr; }
+      .celora-plan-card { padding: 26px 22px; }
+      .celora-faq-item summary { padding: 18px; font-size: 15px; }
+      .celora-faq-answer { padding: 0 18px 18px; }
     }
 
     /* Specular darkroom cards & refined contrast */
@@ -2981,8 +3555,8 @@
         <a href="#home" class="is-active">Home</a>
         <a href="#workspace">Workspace</a>
         <a href="#styles">Styles</a>
-        <a href="#pipeline">Pipeline</a>
-        <a href="#architecture">Architecture</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
         <a href="#download-app">Get App</a>
       </nav>
 
@@ -2998,7 +3572,8 @@
     <a href="#home">Home</a>
     <a href="#workspace">Workspace</a>
     <a href="#styles">Styles</a>
-    <a href="#pipeline">Pipeline</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#faq">FAQ</a>
     <a href="#download-app">Get App</a>
     <button type="button" id="mobileCreationsBtn" style="display:none;">My Creations</button>
   </div>
@@ -3014,6 +3589,20 @@
         </div>
       </div>
       <button type="button" class="acc-close" id="accCloseBtn" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="acc-pro-card" id="accDrawerProCard">
+      <div class="acc-pro-card-media">
+        <img src="/static/celora-pricing-showcase.jpg" alt="Celora Pro Darkroom Studio" loading="lazy">
+      </div>
+      <div class="acc-pro-card-body">
+        <div class="acc-pro-status-pill" id="accProStatusPill">
+          <span class="celora-pulse-dot" id="accProStatusDot"></span>
+          <span id="accProStatusText">UNLOCK PRO DARKROOM</span>
+        </div>
+        <p class="acc-pro-card-copy" id="accProCardCopy">10 darkroom panels, .XMP presets &amp; watermark-free full-res exports.</p>
+        <button type="button" class="acc-pro-card-btn" id="accDrawerUpgradeBtn">Choose Your Pro Plan &rarr;</button>
+      </div>
     </div>
 
     <button type="button" class="acc-menu-btn" id="drawerCreationsBtn">
@@ -3587,166 +4176,168 @@
       </div>
     </section>
 
-    <!-- Hybrid AI Pipeline -->
-    <section class="reveal pipeline" id="pipeline">
+    <!-- Free vs. Celora Pro Pricing -->
+    <section class="reveal celora-pricing-section" id="pricing">
       <div class="container">
-        <div class="section-eyebrow">STUDIO PIPELINE</div>
-        <h2 class="section-heading">Engineered for Cinematic Fidelity.</h2>
-
-        <!-- Animated Darkroom Signal-Pulse Architecture Diagram -->
-        <div class="celora-pulse-diagram" aria-hidden="true">
-          <svg viewBox="0 0 960 156" fill="none" xmlns="http://www.w3.org/2000/svg" class="pulse-svg">
-            <defs>
-              <linearGradient id="cLineGrad" x1="0" y1="0" x2="960" y2="0" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ff4d2e" stop-opacity="0.25"/>
-                <stop offset="50%" stop-color="#ff6b4a" stop-opacity="0.9"/>
-                <stop offset="100%" stop-color="#10b981" stop-opacity="0.85"/>
-              </linearGradient>
-              <filter id="cGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3" result="blur"/>
-                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-            </defs>
-
-            <!-- Base static tracks -->
-            <path d="M180 78 H365" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-            <path d="M565 78 C625 78, 635 34, 710 34" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-            <path d="M565 78 H710" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-            <path d="M565 78 C625 78, 635 122, 710 122" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-
-            <!-- Animated signal pulses -->
-            <path class="pulse-beam" d="M180 78 H365" stroke="url(#cLineGrad)" stroke-width="2.5" stroke-linecap="round" filter="url(#cGlow)"/>
-            <path class="pulse-beam pulse-d1" d="M565 78 C625 78, 635 34, 710 34" stroke="url(#cLineGrad)" stroke-width="2.5" stroke-linecap="round" filter="url(#cGlow)"/>
-            <path class="pulse-beam pulse-d2" d="M565 78 H710" stroke="url(#cLineGrad)" stroke-width="2.5" stroke-linecap="round" filter="url(#cGlow)"/>
-            <path class="pulse-beam pulse-d3" d="M565 78 C625 78, 635 122, 710 122" stroke="url(#cLineGrad)" stroke-width="2.5" stroke-linecap="round" filter="url(#cGlow)"/>
-
-            <!-- Input Node -->
-            <rect x="16" y="46" width="164" height="64" rx="14" fill="#10131a" stroke="rgba(255,255,255,0.14)"/>
-            <circle cx="38" cy="78" r="5" fill="#ff4d2e"/>
-            <text x="54" y="74" fill="#f5f4f0" font-size="12" font-weight="700" font-family="Inter, sans-serif">Media Ingest</text>
-            <text x="54" y="91" fill="#8b95a5" font-size="10" font-family="ui-monospace, monospace">RAW · JPG · MP4</text>
-
-            <!-- Core Processor Node -->
-            <rect x="365" y="38" width="200" height="80" rx="16" fill="#141822" stroke="rgba(255,77,46,0.55)" stroke-width="1.5"/>
-            <circle cx="389" cy="78" r="6" fill="#ff4d2e" filter="url(#cGlow)"/>
-            <text x="406" y="73" fill="#ffffff" font-size="13" font-weight="800" font-family="Inter, sans-serif">Celora GPU Engine</text>
-            <text x="406" y="92" fill="#ff947a" font-size="10" font-family="ui-monospace, monospace">10 STYLES + 60 FPS GRADE</text>
-
-            <!-- Output Lane 1 -->
-            <rect x="710" y="12" width="234" height="44" rx="12" fill="#10131a" stroke="rgba(255,255,255,0.12)"/>
-            <circle cx="730" cy="34" r="4" fill="#10b981"/>
-            <text x="744" y="38" fill="#f5f4f0" font-size="11.5" font-weight="600" font-family="Inter, sans-serif">4K Graded &amp; Stylized Stills</text>
-
-            <!-- Output Lane 2 -->
-            <rect x="710" y="56" width="234" height="44" rx="12" fill="#10131a" stroke="rgba(255,255,255,0.12)"/>
-            <circle cx="730" cy="78" r="4" fill="#f59e0b"/>
-            <text x="744" y="82" fill="#f5f4f0" font-size="11.5" font-weight="600" font-family="Inter, sans-serif">Audio-Preserved HD Video</text>
-
-            <!-- Output Lane 3 -->
-            <rect x="710" y="100" width="234" height="44" rx="12" fill="#10131a" stroke="rgba(255,255,255,0.12)"/>
-            <circle cx="730" cy="122" r="4" fill="#ff4d2e"/>
-            <text x="744" y="126" fill="#f5f4f0" font-size="11.5" font-weight="600" font-family="Inter, sans-serif">Seamless Animated Loops</text>
-          </svg>
+        <div class="celora-pricing-head">
+          <div>
+            <div class="section-eyebrow">PLANS &amp; PRICING</div>
+            <h2 class="section-heading">Start Free. Upgrade When You&rsquo;re Ready.</h2>
+            <p class="celora-pricing-sub">Transform photos, videos, and GIFs right away&mdash;unlock the complete 10-panel Photo Edit Pro studio and clean, watermark-free exports with Celora Pro.</p>
+          </div>
+          <div class="celora-billing-switch" id="pricingBillingToggle" role="group" aria-label="Billing interval">
+            <button type="button" class="celora-bill-btn is-active" data-bill="monthly">Monthly</button>
+            <button type="button" class="celora-bill-btn" data-bill="yearly">Yearly <span class="celora-save-chip">SAVE 35%</span></button>
+          </div>
         </div>
 
-        <div class="pipeline-grid">
-          <div class="step-col">
-            <div class="step-num">01</div>
-            <h3 class="step-title">Ingest &amp; CIELAB Denoise</h3>
-            <p class="step-copy">Smart color-preserving cleanup stabilizes source photos and video frames before stylization.</p>
-          </div>
-          <div class="step-col">
-            <div class="step-num">02</div>
-            <h3 class="step-title">Dual Engine Routing</h3>
-            <p class="step-copy">Your chosen Celora style renders crisp artwork for high-resolution photos, videos, and GIF loops.</p>
-          </div>
-          <div class="step-col">
-            <div class="step-num">03</div>
-            <h3 class="step-title">Post-Processing &amp; Audio Mux</h3>
-            <p class="step-copy">2x edge-aware upscaling for stills. FFmpeg preserves the original audio track for video outputs.</p>
-          </div>
-          <div class="step-col">
-            <div class="step-num">04</div>
-            <h3 class="step-title">Instant Compare &amp; Export</h3>
-            <p class="step-copy">Draggable split-screen comparison, 1-click restyling, and lossless PNG / MP4 / GIF downloads.</p>
-          </div>
+        <div class="celora-pricing-grid">
+          <!-- Free Plan -->
+          <article class="celora-plan-card">
+            <div class="celora-plan-top">
+              <span class="celora-plan-tag">EVERYDAY CREATOR</span>
+            </div>
+            <h3 class="celora-plan-name">Celora Free</h3>
+            <div class="celora-plan-price-row">
+              <span class="celora-plan-price">&#8377;0</span>
+              <span class="celora-plan-period">forever</span>
+            </div>
+            <p class="celora-plan-note">No card required. Jump straight into the studio.</p>
+            <ul class="celora-plan-list">
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>10 signature art styles (Anime, 3D, Comic, Watercolor &amp; more)</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Photo, Video &amp; animated GIF transformations</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Interactive Before/After split-screen comparison</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Web Studio &amp; mobile app account sync</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Standard exports with subtle Celora badge</span>
+              </li>
+            </ul>
+            <a href="#workspace" class="celora-plan-cta">Start Creating Free</a>
+          </article>
+
+          <!-- Pro Plan -->
+          <article class="celora-plan-card is-pro">
+            <div class="celora-plan-top">
+              <span class="celora-plan-tag">FULL DARKROOM ACCESS</span>
+              <span class="celora-plan-badge"><span class="celora-pulse-dot" aria-hidden="true"></span>Most Popular</span>
+            </div>
+
+            <div class="celora-pro-visual">
+              <img src="/static/celora-pricing-showcase.jpg" alt="Before and After Celora Pro darkroom color grading showcase" loading="lazy">
+              <span class="celora-vis-pill is-before">RAW</span>
+              <span class="celora-vis-pill is-after">CELORA PRO</span>
+            </div>
+
+            <h3 class="celora-plan-name">Celora Pro</h3>
+            <div class="celora-plan-price-row">
+              <span class="celora-plan-price" id="pricingProAmount">&#8377;299</span>
+              <span class="celora-plan-period" id="pricingProPeriod">/ 30 days</span>
+            </div>
+            <p class="celora-plan-note" id="pricingProNote">Or &#8377;2,299/yr (Save 35%) &middot; 7-day free trial available</p>
+            <ul class="celora-plan-list">
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Everything in Celora Free</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Full Web Photo Edit Pro Studio (all 10 darkroom panels)</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>4-Channel Tone Curve, 8-Band HSL, 3-Way Grading &amp; Local Masks</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Custom .XMP preset imports &amp; 15-photo batch queue</span>
+              </li>
+              <li>
+                <span class="celora-plan-check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+                <span>Clean, watermark-free full-resolution exports</span>
+              </li>
+            </ul>
+            <button type="button" class="celora-plan-cta" id="pricingChooseProBtn">Choose Your Pro Plan &rarr;</button>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- Architecture -->
-    <section class="reveal architecture" id="architecture">
+    <!-- Quick Answers 2-Column Editorial FAQ -->
+    <section class="reveal celora-faq-section" id="faq">
       <div class="container">
-        <div class="section-eyebrow">STUDIO ARCHITECTURE</div>
-        <h2 class="arch-heading">Built for Fast, High-Detail Visual Creation.</h2>
+        <div class="section-eyebrow">QUICK ANSWERS</div>
+        <h2 class="section-heading">Everything You Need to Know.</h2>
 
-        <div class="arch-copy-grid">
-          <div>
-            <h3 class="arch-col-title">Signature HD Artwork</h3>
-            <p class="arch-col-text">Transform complex portraits, landscapes, and scenes into rich hand-painted, 3D, or comic artwork while keeping likeness intact.</p>
-            <a href="#workspace" class="arch-link">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
-              <span>Signature Styles</span>
-            </a>
+        <div class="celora-faq-grid">
+          <aside class="celora-faq-visual-card" aria-label="Celora Privacy and Studio Highlights">
+            <div class="celora-faq-visual-wrap">
+              <img src="/static/celora-faq-darkroom.jpg" alt="Celora darkroom cinema lens and warm light prism" loading="lazy">
+              <div class="celora-faq-overlay">
+                <span class="celora-faq-live-pill"><span class="celora-pulse-dot is-emerald" aria-hidden="true"></span>PRIVATE BY DESIGN</span>
+                <h3 class="celora-faq-visual-title">Your media stays yours. Always.</h3>
+                <div class="celora-faq-chips">
+                  <span class="celora-faq-chip">24h Auto-Delete</span>
+                  <span class="celora-faq-chip">Zero Training</span>
+                  <span class="celora-faq-chip">Cross-Device Sync</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <div class="celora-faq-list">
+            <details class="celora-faq-item" open>
+              <summary>
+                <span>Are my uploaded photos and videos kept private?</span>
+                <span class="celora-faq-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+              </summary>
+              <p class="celora-faq-answer">Yes. Uploaded photos, videos, and GIFs are processed securely and automatically deleted from our servers within 24 hours. We never sell your media or use your personal uploads to train public models.</p>
+            </details>
+
+            <details class="celora-faq-item">
+              <summary>
+                <span>What does Celora Pro unlock?</span>
+                <span class="celora-faq-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+              </summary>
+              <p class="celora-faq-answer">Celora Pro unlocks the complete 10-panel Web Photo Edit Studio&mdash;including Tone Curves, 8-Band HSL, 3-Way Color Grading, Local Masks, Lens &amp; Perspective controls, custom .XMP preset imports, 15-photo batch editing, and clean watermark-free full-resolution downloads.</p>
+            </details>
+
+            <details class="celora-faq-item">
+              <summary>
+                <span>How do I activate a Pro plan or free trial?</span>
+                <span class="celora-faq-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+              </summary>
+              <p class="celora-faq-answer">Click <strong>Choose Your Pro Plan</strong> above, pick the option that fits you best (7-day free trial, 30-day welcome offer, yearly, or lifetime), and submit your account email. Once activated, Pro unlocks automatically across your session.</p>
+            </details>
+
+            <details class="celora-faq-item">
+              <summary>
+                <span>Does my account sync between the web studio and mobile app?</span>
+                <span class="celora-faq-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+              </summary>
+              <p class="celora-faq-answer">Yes. Sign in with the same email or Google account on both Celora Web and the mobile app to keep your profile, creations history, and Pro status synced automatically.</p>
+            </details>
+
+            <details class="celora-faq-item">
+              <summary>
+                <span>Can I delete my account and saved data anytime?</span>
+                <span class="celora-faq-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+              </summary>
+              <p class="celora-faq-answer">Absolutely. Open your account menu from the top-right corner, go to Account Settings, and request permanent deletion anytime&mdash;your profile and saved creations are removed completely.</p>
+            </details>
           </div>
-          <div>
-            <h3 class="arch-col-title">Instant Edge Processing</h3>
-            <p class="arch-col-text">Local ONNX Runtime and OpenCV handle frame-by-frame video acceleration, ensuring zero-latency rendering for GIFs and fast previews.</p>
-            <a href="#workspace" class="arch-link">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line></svg>
-              <span>Instant Styles</span>
-            </a>
-          </div>
-        </div>
-
-        <div class="diagram-box" role="img" aria-label="Hybrid Processing Pipeline Diagram showing ONNX Runtime, FLUX.1 ZeroGPU, OpenCV Core, and FFmpeg Audio">
-          <svg class="diagram-svg" viewBox="0 0 1120 368" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <!-- Center Spine -->
-            <line x1="560" y1="24" x2="560" y2="344" stroke="#2b3441" stroke-width="1.5"/>
-            <!-- Dashed Branches -->
-            <path d="M560 112 H376" stroke="#2b3441" stroke-width="1.5" stroke-dasharray="5 5"/>
-            <path d="M560 112 H744" stroke="#2b3441" stroke-width="1.5" stroke-dasharray="5 5"/>
-            <path d="M560 256 H376" stroke="#2b3441" stroke-width="1.5" stroke-dasharray="5 5"/>
-            <path d="M560 256 H744" stroke="#2b3441" stroke-width="1.5" stroke-dasharray="5 5"/>
-
-            <!-- Spine Nodes -->
-            <circle cx="560" cy="40" r="9" fill="#03060b" stroke="#2b3441" stroke-width="1.5"/>
-            <circle cx="560" cy="40" r="3" fill="#dfe7e0"/>
-            <circle cx="560" cy="112" r="9" fill="#03060b" stroke="#ff5a3c" stroke-width="1.5"/>
-            <circle cx="560" cy="112" r="3" fill="#ff5a3c"/>
-            <circle cx="560" cy="256" r="9" fill="#03060b" stroke="#57c99a" stroke-width="1.5"/>
-            <circle cx="560" cy="256" r="3" fill="#57c99a"/>
-            <circle cx="560" cy="328" r="9" fill="#03060b" stroke="#2b3441" stroke-width="1.5"/>
-            <circle cx="560" cy="328" r="3" fill="#dfe7e0"/>
-
-            <!-- Module 1: ONNX Runtime -->
-            <rect x="128" y="44" width="248" height="136" rx="8" fill="#080b11" stroke="#293240"/>
-            <text x="152" y="84" fill="#899593" font-family="Space Mono, monospace" font-size="11" letter-spacing="1.4">INSTANT ENGINE</text>
-            <text x="152" y="114" fill="#dfe7e0" font-family="Inter, sans-serif" font-size="14" font-weight="500">Fast Photo &amp; Video</text>
-            <text x="152" y="138" fill="#687575" font-family="Inter, sans-serif" font-size="12">Local real-time frame inference</text>
-
-            <!-- Module 2: FLUX.1 ZeroGPU -->
-            <rect x="744" y="44" width="248" height="136" rx="8" fill="#080b11" stroke="#293240"/>
-            <text x="768" y="84" fill="#ff5a3c" font-family="Space Mono, monospace" font-size="11" letter-spacing="1.4">SIGNATURE HD</text>
-            <text x="768" y="114" fill="#dfe7e0" font-family="Inter, sans-serif" font-size="14" font-weight="500">High-Detail Art</text>
-            <text x="768" y="138" fill="#687575" font-family="Inter, sans-serif" font-size="12">Painted Anime, Stylized 3D &amp; Comic HD</text>
-
-            <!-- Module 3: OpenCV Core -->
-            <rect x="128" y="188" width="248" height="136" rx="8" fill="#080b11" stroke="#293240"/>
-            <text x="152" y="228" fill="#899593" font-family="Space Mono, monospace" font-size="11" letter-spacing="1.4">COLOR &amp; DETAIL</text>
-            <text x="152" y="258" fill="#dfe7e0" font-family="Inter, sans-serif" font-size="14" font-weight="500">CIELAB &amp; Cel Filters</text>
-            <text x="152" y="282" fill="#687575" font-family="Inter, sans-serif" font-size="12">Denoise, bilateral &amp; edge-aware 2x</text>
-
-            <!-- Module 4: FFmpeg Audio -->
-            <rect x="744" y="188" width="248" height="136" rx="8" fill="#080b11" stroke="#293240"/>
-            <text x="768" y="228" fill="#5ec996" font-family="Space Mono, monospace" font-size="11" letter-spacing="1.4">FFMPEG AUDIO</text>
-            <text x="768" y="258" fill="#dfe7e0" font-family="Inter, sans-serif" font-size="14" font-weight="500">Lossless Mux &amp; GIF</text>
-            <text x="768" y="282" fill="#687575" font-family="Inter, sans-serif" font-size="12">Original track sync &amp; palette export</text>
-
-            <!-- Center Label -->
-            <rect x="456" y="170" width="208" height="28" rx="4" fill="#03060b" stroke="#1b222d"/>
-            <text x="560" y="188" text-anchor="middle" fill="#687575" font-family="Space Mono, monospace" font-size="10" letter-spacing="1.5">HYBRID PROCESSING PIPELINE</text>
-          </svg>
         </div>
       </div>
     </section>
@@ -3915,8 +4506,8 @@
           <h4 class="footer-heading">Sections</h4>
           <ul class="footer-links">
             <li><a href="#styles">Style Gallery</a></li>
-            <li><a href="#pipeline">Hybrid Pipeline</a></li>
-            <li><a href="#architecture">Architecture</a></li>
+            <li><a href="#pricing">Pricing</a></li>
+            <li><a href="#faq">FAQ</a></li>
           </ul>
         </div>
       </div>
@@ -5200,7 +5791,7 @@
         }
       });
       if (navCtrl) {
-        const sectionIds = ['home', 'workspace', 'styles', 'pipeline', 'architecture', 'download-app'];
+        const sectionIds = ['home', 'workspace', 'styles', 'pricing', 'faq', 'download-app'];
         let spyTicking = false;
         function updateNavFromScroll() {
           spyTicking = false;
@@ -5546,6 +6137,78 @@
         return webStudioInstance;
       }
 
+      window.openCeloraProPricingModal = function () {
+        const inst = ensureWebPhotoStudio();
+        if (inst && typeof inst.openProModal === 'function') {
+          inst.openProModal();
+          return;
+        }
+        const modal = document.getElementById('celoraProUpgradeModal');
+        if (modal) modal.classList.add('open');
+      };
+
+      const pricingChooseProBtn = document.getElementById('pricingChooseProBtn');
+      if (pricingChooseProBtn) {
+        pricingChooseProBtn.addEventListener('click', function () {
+          window.openCeloraProPricingModal();
+        });
+      }
+
+      const billingToggle = document.getElementById('pricingBillingToggle');
+      if (billingToggle) {
+        const amtEl = document.getElementById('pricingProAmount');
+        const perEl = document.getElementById('pricingProPeriod');
+        const noteEl = document.getElementById('pricingProNote');
+        billingToggle.addEventListener('click', function (ev) {
+          const btn = ev.target.closest('.celora-bill-btn');
+          if (!btn) return;
+          billingToggle.querySelectorAll('.celora-bill-btn').forEach(b => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          if (btn.dataset.bill === 'yearly') {
+            if (amtEl) amtEl.innerHTML = '&#8377;2,299';
+            if (perEl) perEl.textContent = '/ year';
+            if (noteEl) noteEl.innerHTML = 'Save 35% vs. monthly &middot; Lifetime plan &#8377;4,999 also available';
+          } else {
+            if (amtEl) amtEl.innerHTML = '&#8377;299';
+            if (perEl) perEl.textContent = '/ 30 days';
+            if (noteEl) noteEl.innerHTML = 'Or &#8377;2,299/yr (Save 35%) &middot; 7-day free trial available';
+          }
+        });
+      }
+
+      function syncAccountDrawerProCard(isPro) {
+        const card = document.getElementById('accDrawerProCard');
+        const dot = document.getElementById('accProStatusDot');
+        const txt = document.getElementById('accProStatusText');
+        const copy = document.getElementById('accProCardCopy');
+        const btn = document.getElementById('accDrawerUpgradeBtn');
+        if (!card) return;
+        if (isPro) {
+          card.classList.add('is-active-pro');
+          if (dot) dot.classList.add('is-emerald');
+          if (txt) txt.textContent = 'CELORA PRO ACTIVE';
+          if (copy) copy.textContent = 'Full 10-panel darkroom studio & clean watermark-free exports unlocked.';
+          if (btn) btn.style.display = 'none';
+        } else {
+          card.classList.remove('is-active-pro');
+          if (dot) dot.classList.remove('is-emerald');
+          if (txt) txt.textContent = 'UNLOCK PRO DARKROOM';
+          if (copy) copy.textContent = '10 darkroom panels, .XMP presets & watermark-free full-res exports.';
+          if (btn) btn.style.display = '';
+        }
+      }
+
+      const accDrawerUpgradeBtn = document.getElementById('accDrawerUpgradeBtn');
+      if (accDrawerUpgradeBtn) {
+        accDrawerUpgradeBtn.addEventListener('click', function () {
+          const d = document.getElementById('accDrawer');
+          const b = document.getElementById('accDrawerBackdrop');
+          if (d) d.classList.remove('open');
+          if (b) b.classList.remove('open');
+          window.openCeloraProPricingModal();
+        });
+      }
+
       function injectHiddenOwnerShortcut(url) {
         if (!url || document.getElementById('celoraOwnerCmdBtn')) return;
         const targetBtn = document.getElementById('drawerCreationsBtn');
@@ -5577,10 +6240,12 @@
           if (d.user.is_owner && d.user.owner_dashboard_url) {
             injectHiddenOwnerShortcut(d.user.owner_dashboard_url);
           }
+          syncAccountDrawerProCard(Boolean(d.user.is_pro));
           if (studio) {
             studio.setAuthState(true, Boolean(d.user.is_pro), d.user.pro_expires_at || null);
           }
         } catch (_) {
+          syncAccountDrawerProCard(false);
           if (studio) studio.setAuthState(false, false, null);
         }
       }
