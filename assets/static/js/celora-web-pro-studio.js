@@ -41,7 +41,7 @@
         display: flex;
         flex-direction: column;
         color: #f3f6f9;
-        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        font-family: 'General Sans', system-ui, -apple-system, sans-serif;
         box-shadow: 0 28px 80px rgba(0,0,0,0.65);
       }
       .cps-topbar {
@@ -922,7 +922,7 @@
     const gap = Math.round(10 * scale);
 
     ctx.save();
-    ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `700 ${fontSize}px "General Sans", system-ui, sans-serif`;
     const label = 'Celora Studio';
     const textW = ctx.measureText(label).width;
     const badgeW = padX * 2 + iconSize + gap + textW;
@@ -953,13 +953,13 @@
 
     // "C" inside emblem
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(iconSize * 0.62)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `900 ${Math.round(iconSize * 0.62)}px "General Sans", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('C', ix + iconSize / 2, iy + iconSize / 2 + scale * 0.5);
 
     // "Celora Studio" wordmark
-    ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `700 ${fontSize}px "General Sans", system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';

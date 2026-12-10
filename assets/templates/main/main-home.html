@@ -12,10 +12,9 @@
   <link rel="shortcut icon" href="/static/favicon.ico?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=2">
   <title>Celora Studio — All-in-One AI Photo, Video &amp; GIF Stylization</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
-  <style>
+  <link rel="preload" href="/static/fonts/ClashDisplay-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/GeneralSans-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<style>
     :root {
       /* Grounds */
       --bg-page: #05070a;
@@ -52,8 +51,8 @@
       --line-num: #2c3846;
 
       /* Typography */
-      --font-display: 'Syne', sans-serif;
-      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-display: 'Clash Display', sans-serif;
+      --font-sans: 'General Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
       /* Layout */
@@ -1576,10 +1575,10 @@
     .dl-cta-shine {
       position: relative;
       overflow: hidden;
-      border-radius: 999px !important;
-      padding: 0 22px !important;
-      height: 46px !important;
-      font-weight: 700 !important;
+      border-radius: 999px;
+      padding: 0 22px;
+      height: 46px;
+      font-weight: 700;
       box-shadow: 0 10px 28px rgba(224, 35, 28, 0.36);
     }
     .dl-cta-shine::after {
@@ -1593,9 +1592,9 @@
       animation: none;
     }
     .dl-ios-pill {
-      border-radius: 999px !important;
-      height: 46px !important;
-      padding: 0 20px !important;
+      border-radius: 999px;
+      height: 46px;
+      padding: 0 20px;
     }
     .dl-note {
       margin-top: 16px;
@@ -1754,7 +1753,7 @@
       color: #ffffff;
     }
     .wm-side-copy h2 {
-      font-family: 'Plus Jakarta Sans', var(--font-display), sans-serif;
+      font-family: 'General Sans', var(--font-display), sans-serif;
       font-size: 28px;
       font-weight: 800;
       line-height: 1.14;
@@ -1803,7 +1802,7 @@
       max-height: 92vh;
     }
     .wm-form-head h3 {
-      font-family: 'Plus Jakarta Sans', var(--font-display), sans-serif;
+      font-family: 'General Sans', var(--font-display), sans-serif;
       font-size: 26px;
       font-weight: 800;
       letter-spacing: -0.025em;
@@ -2075,8 +2074,8 @@
     /* v1.3 Premium Luxury Darkroom UI + Mode-Isolated Enhancements */
     [hidden] { display: none !important; }
     :root {
-      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'General Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-display: 'Clash Display', sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
       --ink-label: #c2cedb;
       --ink-muted: #9eb0c4;
@@ -2168,7 +2167,7 @@
       z-index: 2;
       padding: 7px 15px;
       border-radius: 9px;
-      color: #fafafa !important;
+      color: #fafafa;
       font-size: 13.5px;
       font-weight: 500;
       transition: color 0.22s ease;
@@ -2176,7 +2175,7 @@
       text-decoration: none;
     }
     .nav-links.rubber-track a.is-active {
-      color: #18181b !important;
+      color: #18181b;
       font-weight: 600;
     }
     .mode-tabs.rubber-track {
@@ -2189,13 +2188,13 @@
     .mode-tabs.rubber-track .tab-pill {
       position: relative;
       z-index: 2;
-      background: transparent !important;
-      box-shadow: none !important;
+      background: transparent;
+      box-shadow: none;
       color: #fafafa;
       transition: color 0.22s ease;
     }
     .mode-tabs.rubber-track .tab-pill.active {
-      color: #18181b !important;
+      color: #18181b;
     }
     .rubber-thumb {
       position: absolute;
@@ -2703,18 +2702,18 @@
       max-width: 100%;
     }
     .tab-track {
-      display: flex !important;
-      flex-wrap: nowrap !important;
+      display: flex;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: center;
-      gap: 9px !important;
+      gap: 9px;
       width: fit-content;
       max-width: 100%;
-      margin: 0 !important;
-      padding: 8px 12px !important;
-      border-radius: 999px !important;
-      background: linear-gradient(135deg, rgba(34, 24, 22, 0.72) 0%, rgba(16, 18, 28, 0.88) 55%, rgba(12, 14, 22, 0.94) 100%) !important;
-      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(34, 24, 22, 0.72) 0%, rgba(16, 18, 28, 0.88) 55%, rgba(12, 14, 22, 0.94) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
@@ -2747,22 +2746,22 @@
     }
     @media (max-width: 720px) {
       .tab-track-brand { display: none; }
-      .tab-track { justify-content: flex-start; padding: 7px 9px !important; }
+      .tab-track { justify-content: flex-start; padding: 7px 9px; }
     }
 
     .tab-pill {
       position: relative;
-      display: inline-flex !important;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 7px;
-      padding: 10px 18px !important;
-      border-radius: 999px !important;
-      border: 1px solid rgba(255, 255, 255, 0.06) !important;
-      background: rgba(24, 26, 35, 0.88) !important;
-      color: #e2e8f0 !important;
-      font-size: 12.5px !important;
-      font-weight: 600 !important;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(24, 26, 35, 0.88);
+      color: #e2e8f0;
+      font-size: 12.5px;
+      font-weight: 600;
       letter-spacing: 0.02em;
       white-space: nowrap;
       flex-shrink: 0;
@@ -2774,23 +2773,23 @@
         background-color 220ms ease,
         color 220ms ease,
         box-shadow 300ms ease,
-        border-color 220ms ease !important;
+        border-color 220ms ease;
       will-change: transform, padding, margin;
     }
     .tab-pill:hover:not(.active) {
-      background: rgba(40, 44, 58, 0.95) !important;
-      color: #ffffff !important;
-      border-color: rgba(255, 255, 255, 0.15) !important;
+      background: rgba(40, 44, 58, 0.95);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.15);
       transform: translateY(-1px);
     }
     .tab-pill.active {
-      background: #ffffff !important;
-      color: #090c12 !important;
-      font-weight: 700 !important;
-      padding: 11px 26px !important;
-      margin: 0 5px !important;
+      background: #ffffff;
+      color: #090c12;
+      font-weight: 700;
+      padding: 11px 26px;
+      margin: 0 5px;
       transform: scale(1.06);
-      border-color: rgba(255, 255, 255, 0.9) !important;
+      border-color: rgba(255, 255, 255, 0.9);
       box-shadow: 0 0 26px rgba(255, 255, 255, 0.30), 0 6px 18px rgba(0, 0, 0, 0.35);
       z-index: 2;
       animation: jellySwell 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -2814,9 +2813,9 @@
 
     /* Matching subtle glow polish on top navbar capsule */
     header .nav-links {
-      border-radius: 999px !important;
-      border: 1px solid rgba(255, 255, 255, 0.13) !important;
-      background: linear-gradient(135deg, rgba(32, 22, 20, 0.68), rgba(14, 16, 26, 0.88)) !important;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: linear-gradient(135deg, rgba(32, 22, 20, 0.68), rgba(14, 16, 26, 0.88));
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
     header .nav-links a.is-active {
@@ -2836,7 +2835,7 @@
     }
 
     body {
-      background-color: var(--darkroom-obsidian) !important;
+      background-color: var(--darkroom-obsidian);
       font-variant-numeric: tabular-nums;
     }
 
@@ -2867,24 +2866,24 @@
 
     /* Tactile Spring Micro-Interactions (No Tilt, Pure Hardware Transform) */
     .btn, .pro-app-cta, .pro-waitlist-btn, .nav-user-pill {
-      transition: transform 240ms var(--spring-jelly), box-shadow 240ms ease, background-color 180ms ease, border-color 180ms ease !important;
+      transition: transform 240ms var(--spring-jelly), box-shadow 240ms ease, background-color 180ms ease, border-color 180ms ease;
       will-change: transform;
     }
     .btn:hover, .pro-app-cta:hover, .pro-waitlist-btn:hover {
       transform: translateY(-2px);
     }
     .btn:active, .pro-app-cta:active, .pro-waitlist-btn:active, .nav-user-pill:active, .tab-pill:active {
-      transform: scale(0.96) !important;
-      transition-duration: 100ms !important;
+      transform: scale(0.96);
+      transition-duration: 100ms;
     }
 
     /* Cards lift 2px; inner photos zoom 1.03 cleanly */
     .style-option, .rail-panel, .step-col, .pro-demo-card, .pro-paywall-card, .dl-card {
-      transition: transform 260ms var(--spring-snappy), border-color 220ms ease, box-shadow 260ms ease !important;
+      transition: transform 260ms var(--spring-snappy), border-color 220ms ease, box-shadow 260ms ease;
     }
     .style-option:hover, .step-col:hover {
       transform: translateY(-2px);
-      border-color: rgba(255, 77, 46, 0.36) !important;
+      border-color: rgba(255, 77, 46, 0.36);
     }
     .style-option img, .showcase-card img, .compare-stage img {
       transition: transform 420ms var(--spring-snappy);
@@ -2933,7 +2932,7 @@
       border-radius: 999px;
       background: transparent;
       color: #9aa4b2;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'General Sans', sans-serif;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
@@ -3085,7 +3084,7 @@
       box-shadow: 0 0 10px #10b981;
     }
     .celora-plan-name {
-      font-family: 'Instrument Serif', Georgia, serif;
+      font-family: 'Clash Display', sans-serif;
       font-size: 34px;
       font-weight: 400;
       line-height: 1.1;
@@ -3099,7 +3098,7 @@
       margin-bottom: 6px;
     }
     .celora-plan-price {
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'General Sans', sans-serif;
       font-size: 40px;
       font-weight: 800;
       letter-spacing: -0.03em;
@@ -3157,7 +3156,7 @@
       gap: 8px;
       padding: 14px 20px;
       border-radius: 999px;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'General Sans', sans-serif;
       font-size: 14.5px;
       font-weight: 700;
       text-decoration: none;
@@ -3255,7 +3254,7 @@
       color: #a7f3d0;
     }
     .celora-faq-visual-title {
-      font-family: 'Instrument Serif', Georgia, serif;
+      font-family: 'Clash Display', sans-serif;
       font-size: 27px;
       line-height: 1.15;
       color: #f8f7f4;
@@ -3304,7 +3303,7 @@
       gap: 16px;
       padding: 20px 24px;
       cursor: pointer;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'General Sans', sans-serif;
       font-size: 16px;
       font-weight: 600;
       color: #f4f5f7;
@@ -3340,12 +3339,12 @@
     /* Dynamic Account Side Menu Upgrade */
     .acc-drawer {
       background: radial-gradient(140% 60% at 100% 0%, rgba(255, 77, 46, 0.12), transparent 52%),
-                  linear-gradient(180deg, #0d1018 0%, #07090e 100%) !important;
-      border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
-      box-shadow: -24px 0 64px rgba(0, 0, 0, 0.65) !important;
+                  linear-gradient(180deg, #0d1018 0%, #07090e 100%);
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: -24px 0 64px rgba(0, 0, 0, 0.65);
     }
     .acc-avatar {
-      box-shadow: 0 0 0 2px rgba(255, 77, 46, 0.55), 0 0 18px rgba(255, 77, 46, 0.28) !important;
+      box-shadow: 0 0 0 2px rgba(255, 77, 46, 0.55), 0 0 18px rgba(255, 77, 46, 0.28);
     }
     .acc-pro-card {
       position: relative;
@@ -3414,7 +3413,7 @@
       border-radius: 999px;
       background: linear-gradient(135deg, #ff5636 0%, #e6391e 100%);
       color: #ffffff;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'General Sans', sans-serif;
       font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
@@ -3426,12 +3425,12 @@
       box-shadow: 0 10px 24px rgba(255, 77, 46, 0.48);
     }
     .acc-drawer .acc-menu-btn {
-      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease !important;
+      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease;
     }
     .acc-drawer .acc-menu-btn:hover {
       transform: translateX(3px);
-      border-color: rgba(255, 77, 46, 0.36) !important;
-      background: rgba(255, 255, 255, 0.06) !important;
+      border-color: rgba(255, 77, 46, 0.36);
+      background: rgba(255, 255, 255, 0.06);
     }
 
     /* Style Gallery Specular Sweep & Luminous Footer Hairline */
@@ -3483,7 +3482,7 @@
 
     /* Specular darkroom cards & refined contrast */
     .rail-panel, .pro-demo-card, .pro-paywall-card {
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
 
     /* === Comprehensive Mobile Compatibility & Touch Optimization === */
@@ -3496,7 +3495,7 @@
       .nav-inner { gap: 12px; }
       .nav-links { display: none !important; }
       .nav-burger {
-        display: inline-flex !important;
+        display: inline-flex;
         width: 40px;
         height: 40px;
         flex-shrink: 0;
@@ -3553,7 +3552,7 @@
       input[type="search"],
       select,
       textarea {
-        font-size: 16px !important;
+        font-size: 16px;
       }
     }
 
@@ -3613,16 +3612,16 @@
       /* Workspace mode pill switcher: smooth touch swipe */
       .tab-track {
         width: 100%;
-        justify-content: flex-start !important;
-        padding: 6px 8px !important;
-        gap: 6px !important;
-        margin-bottom: 20px !important;
+        justify-content: flex-start;
+        padding: 6px 8px;
+        gap: 6px;
+        margin-bottom: 20px;
         -webkit-overflow-scrolling: touch;
         scroll-snap-type: x proximity;
       }
       .tab-pill {
-        padding: 9px 13px !important;
-        font-size: 12px !important;
+        padding: 9px 13px;
+        font-size: 12px;
         scroll-snap-align: start;
       }
       .workspace {
@@ -3801,13 +3800,13 @@
       position: relative;
       overflow: hidden;
       isolation: isolate;
-      background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.09) 100%) !important;
-      color: #f8fafc !important;
-      border: 1px solid var(--lg-border) !important;
-      backdrop-filter: var(--lg-blur) !important;
-      -webkit-backdrop-filter: var(--lg-blur) !important;
-      box-shadow: var(--lg-rim-shadow) !important;
-      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease, background 220ms ease !important;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.09) 100%);
+      color: #f8fafc;
+      border: 1px solid var(--lg-border);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      box-shadow: var(--lg-rim-shadow);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
     }
 
     /* True SVG optical displacement refraction on supporting Chromium browsers */
@@ -3826,8 +3825,8 @@
     html.celora-svg-glass .pro-reel-btn,
     html.celora-svg-glass .btn-vermilion,
     html.celora-svg-glass .acc-pro-card-btn {
-      backdrop-filter: url(#celora-liquid-glass) blur(10px) saturate(190%) brightness(1.08) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.1) !important;
+      backdrop-filter: url(#celora-liquid-glass) blur(10px) saturate(190%) brightness(1.08);
+      -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.1);
     }
 
     /* Interactive pointer-tracking liquid caustic glare across every glass button */
@@ -3900,9 +3899,9 @@
     .pro-reel-btn:hover,
     .finish-reset-btn:hover,
     .celora-bill-btn:hover {
-      background: linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.14) 100%) !important;
-      border-color: var(--lg-border-hover) !important;
-      box-shadow: var(--lg-rim-shadow-hover) !important;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.14) 100%);
+      border-color: var(--lg-border-hover);
+      box-shadow: var(--lg-rim-shadow-hover);
       transform: translateY(-1.5px);
     }
 
@@ -3914,7 +3913,7 @@
     .celora-plan-cta:active,
     .btn-vermilion:active,
     .acc-pro-card-btn:active {
-      transform: scale(0.98) !important;
+      transform: scale(0.98);
     }
 
     /* Tinted Vermilion Liquid Glass (Primary Hero, Transform, Pro CTA, Download APK, Active Pills) */
@@ -3932,16 +3931,16 @@
       position: relative;
       overflow: hidden;
       isolation: isolate;
-      background: linear-gradient(145deg, rgba(255, 96, 62, 0.78) 0%, rgba(232, 46, 28, 0.62) 60%, rgba(255, 86, 54, 0.72) 100%) !important;
-      color: #ffffff !important;
-      border: 1px solid rgba(255, 190, 175, 0.48) !important;
-      backdrop-filter: var(--lg-blur) !important;
-      -webkit-backdrop-filter: var(--lg-blur) !important;
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.78) 0%, rgba(232, 46, 28, 0.62) 60%, rgba(255, 86, 54, 0.72) 100%);
+      color: #ffffff;
+      border: 1px solid rgba(255, 190, 175, 0.48);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
       box-shadow:
         inset 0 1.5px 0 rgba(255, 232, 224, 0.62),
         inset 0 -1px 0 rgba(160, 20, 10, 0.35),
         inset 0 0 18px rgba(255, 140, 110, 0.24),
-        0 12px 32px rgba(255, 77, 46, 0.36) !important;
+        0 12px 32px rgba(255, 77, 46, 0.36);
     }
 
     .btn-vermilion:hover,
@@ -3949,13 +3948,13 @@
     .acc-pro-card-btn:hover,
     .export-pill.primary:hover,
     .pro-waitlist-btn:hover {
-      background: linear-gradient(145deg, rgba(255, 108, 74, 0.88) 0%, rgba(242, 54, 34, 0.72) 60%, rgba(255, 98, 66, 0.82) 100%) !important;
-      border-color: rgba(255, 215, 205, 0.72) !important;
+      background: linear-gradient(145deg, rgba(255, 108, 74, 0.88) 0%, rgba(242, 54, 34, 0.72) 60%, rgba(255, 98, 66, 0.82) 100%);
+      border-color: rgba(255, 215, 205, 0.72);
       box-shadow:
         inset 0 1.5px 0 rgba(255, 242, 236, 0.78),
         inset 0 -1px 0 rgba(160, 20, 10, 0.4),
         inset 0 0 24px rgba(255, 160, 130, 0.32),
-        0 16px 40px rgba(255, 77, 46, 0.5) !important;
+        0 16px 40px rgba(255, 77, 46, 0.5);
       transform: translateY(-2px);
     }
 
@@ -3963,52 +3962,52 @@
     .pro-app-cta {
       position: relative;
       overflow: hidden;
-      background: linear-gradient(145deg, rgba(16, 185, 129, 0.72) 0%, rgba(5, 150, 105, 0.58) 100%) !important;
-      color: #ffffff !important;
-      border: 1px solid rgba(167, 243, 208, 0.5) !important;
-      backdrop-filter: var(--lg-blur) !important;
-      -webkit-backdrop-filter: var(--lg-blur) !important;
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.72) 0%, rgba(5, 150, 105, 0.58) 100%);
+      color: #ffffff;
+      border: 1px solid rgba(167, 243, 208, 0.5);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
       box-shadow:
         inset 0 1.5px 0 rgba(209, 250, 229, 0.6),
         inset 0 -1px 0 rgba(4, 90, 60, 0.35),
-        0 10px 28px rgba(16, 185, 129, 0.3) !important;
+        0 10px 28px rgba(16, 185, 129, 0.3);
     }
 
     /* Floating Glass Capsule on Top Nav Bar & Mode Track */
     header .nav-links,
     .tab-track,
     .celora-billing-switch {
-      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      border: 1px solid rgba(255, 255, 255, 0.2);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.34),
         inset 0 -1px 0 rgba(255, 255, 255, 0.1),
-        0 14px 36px rgba(0, 0, 0, 0.42) !important;
+        0 14px 36px rgba(0, 0, 0, 0.42);
     }
 
     /* Preserve crisp high contrast on light-surface Auth Modal buttons with Obsidian Liquid Glass */
     .wm-submit-btn {
       position: relative;
       overflow: hidden;
-      background: linear-gradient(155deg, rgba(24, 28, 38, 0.94) 0%, rgba(10, 12, 18, 0.98) 100%) !important;
-      border: 1px solid rgba(255, 255, 255, 0.18) !important;
+      background: linear-gradient(155deg, rgba(24, 28, 38, 0.94) 0%, rgba(10, 12, 18, 0.98) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       box-shadow:
         inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
-        0 10px 24px rgba(10, 12, 18, 0.28) !important;
+        0 10px 24px rgba(10, 12, 18, 0.28);
     }
     .wm-social-btn {
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(244, 246, 250, 0.92)) !important;
-      border: 1px solid rgba(15, 23, 42, 0.14) !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(244, 246, 250, 0.92));
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 14px rgba(15, 23, 42, 0.08);
     }
 
     /* === Upgraded Liquid Glass My Creations Modal === */
     .creations-card {
-      background: linear-gradient(165deg, rgba(16, 20, 29, 0.94), rgba(8, 10, 16, 0.98)) !important;
-      border: 1px solid rgba(255, 255, 255, 0.16) !important;
-      backdrop-filter: blur(26px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 32px 84px rgba(0, 0, 0, 0.72) !important;
-      width: min(860px, 96vw) !important;
+      background: linear-gradient(165deg, rgba(16, 20, 29, 0.94), rgba(8, 10, 16, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 32px 84px rgba(0, 0, 0, 0.72);
+      width: min(860px, 96vw);
     }
     .creations-sub-bar {
       display: flex;
@@ -4259,22 +4258,22 @@
     .pro-lock-pill,
     .celora-faq-live-pill,
     .dl-eyebrow {
-      display: inline-flex !important;
-      align-items: center !important;
-      gap: 9px !important;
-      padding: 0 !important;
-      border: none !important;
-      border-radius: 0 !important;
-      background: transparent !important;
-      box-shadow: none !important;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace) !important;
-      font-size: 11px !important;
-      font-weight: 600 !important;
-      letter-spacing: 0.14em !important;
-      text-transform: uppercase !important;
-      color: rgba(236, 240, 245, 0.62) !important;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(236, 240, 245, 0.62);
     }
     .eyebrow::before,
     .section-eyebrow::before,
@@ -4289,7 +4288,7 @@
       flex: 0 0 18px;
     }
     .pro-lock-pill {
-      color: rgba(255, 196, 178, 0.85) !important;
+      color: rgba(255, 196, 178, 0.85);
     }
     /* Hide decorative pulsing status dots */
     .eyebrow .dot,
@@ -4303,15 +4302,15 @@
 
     /* Clean inline nav greeting (replaces reddish capsule pill) */
     .welcome-pill {
-      background: transparent !important;
-      border: none !important;
-      border-radius: 0 !important;
-      padding: 0 6px 0 0 !important;
-      box-shadow: none !important;
-      color: rgba(236, 240, 245, 0.68) !important;
-      font-size: 12.5px !important;
-      font-weight: 500 !important;
-      letter-spacing: -0.01em !important;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0 6px 0 0;
+      box-shadow: none;
+      color: rgba(236, 240, 245, 0.68);
+      font-size: 12.5px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
     }
 
     /* Architectural hairline tags instead of loud rounded pill bubbles */
@@ -4322,23 +4321,23 @@
     .creations-retention-badge,
     .acc-pro-status-pill,
     .pvs-chip {
-      border-radius: 5px !important;
-      background: rgba(255, 255, 255, 0.045) !important;
-      border: 1px solid rgba(255, 255, 255, 0.13) !important;
-      color: rgba(235, 240, 246, 0.82) !important;
-      font-weight: 600 !important;
-      letter-spacing: 0.04em !important;
-      box-shadow: none !important;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      color: rgba(235, 240, 246, 0.82);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      box-shadow: none;
     }
     .badge-free,
     .acc-pro-status-pill.is-pro {
-      border-color: rgba(255, 255, 255, 0.22) !important;
-      color: #f8fafc !important;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #f8fafc;
     }
     .pvs-chip:hover {
-      background: rgba(255, 255, 255, 0.1) !important;
-      border-color: rgba(255, 255, 255, 0.28) !important;
-      color: #ffffff !important;
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #ffffff;
     }
 
     /* Subtle editorial hover lift on style cards */
@@ -4400,9 +4399,6 @@
     }
 
   </style>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
   <!-- Apple-Style Liquid Glass SVG Optical Displacement Filter -->

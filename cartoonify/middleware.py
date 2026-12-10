@@ -89,8 +89,8 @@ class CeloraSecurityMiddleware:
             csp = (
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' https://accounts.google.com; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
-                "font-src 'self' https://fonts.gstatic.com data:; "
+                "style-src 'self' 'unsafe-inline' https://accounts.google.com; "
+                "font-src 'self' data:; "
                 "img-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co; "
                 "media-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co; "
                 "connect-src 'self' https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co https://accounts.google.com https://oauth2.googleapis.com; "

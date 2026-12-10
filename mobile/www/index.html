@@ -9,10 +9,9 @@
   <title>Celora — Mobile App</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <style>
+  <link rel="preload" href="fonts/ClashDisplay-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/GeneralSans-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<style>
     :root {
       --bg: #05070a;
       --surface: #0d1118;
@@ -26,8 +25,8 @@
       --green: #4ade80;
       --line: rgba(223, 231, 224, 0.11);
       --line-hi: rgba(223, 231, 224, 0.24);
-      --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      --display: 'Syne', sans-serif;
+      --font: 'General Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --display: 'Clash Display', sans-serif;
       --mono: 'JetBrains Mono', ui-monospace, monospace;
     }
 
@@ -616,8 +615,8 @@
   
     /* v1.3 Premium Typography, Welcome Greeting & Clear Media Button */
     :root {
-      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'General Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-display: 'Clash Display', sans-serif;
     }
     body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
     .greet-banner {
@@ -752,7 +751,7 @@
       padding: 18px 28px;
     }
     .splash-wordmark {
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'General Sans', sans-serif;
       font-size: 34px;
       font-weight: 800;
       letter-spacing: -0.03em;
@@ -1459,7 +1458,7 @@
       gap: 12px;
     }
     .home-big-title {
-      font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'General Sans', sans-serif;
       font-size: 34px;
       font-weight: 800;
       letter-spacing: -0.035em;
@@ -2408,9 +2407,6 @@
     }
 
   </style>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
 
