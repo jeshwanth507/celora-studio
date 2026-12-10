@@ -133,6 +133,30 @@ def _sanitize_uploaded_image(path: Path) :
         return "Uploaded file is not a valid image."
 
 
+
+def _resolve_hf_token(request, user):
+    """Resolve the Hugging Face token for Cloud HD & Pro Video requests.
+
+    Strict Pro-only isolation:
+    - Only authenticated users with `user.has_active_pro` can activate `HF_PRO_TOKEN`
+      when the Studio Pro toggle (`use_pro_token=1`) is turned ON.
+    - Free users (or Pro users with the toggle OFF) strictly use the normal `HF_TOKEN`.
+    """
+    explicit = (request.headers.get("X-HF-Token") or request.POST.get("hf_token") or "").strip()
+    if explicit:
+        return explicit
+    use_pro = _is_truthy(
+        request.POST.get("use_pro_token")
+        or request.headers.get("X-Pro-Engine")
+        or "0"
+    )
+    if use_pro and getattr(user, "has_active_pro", False):
+        pro_tok = (os.getenv("HF_PRO_TOKEN") or "").strip()
+        if pro_tok:
+            return pro_tok
+    return None
+
+
 def _check_user_job_limits(user, is_cloud: bool = False):
     """Enforce 1 active conversion job per user and hourly Cloud HD quota protection."""
     cutoff = timezone.now() - timedelta(minutes=10)
@@ -828,7 +852,7 @@ def api_image_convert(request):
     denoise = _is_truthy(request.POST.get("denoise", "0"))
     upscale = _is_truthy(request.POST.get("upscale", "0"))
     use_async = _is_truthy(request.POST.get("async", "0"))
-    hf_override = (request.headers.get("X-HF-Token") or request.POST.get("hf_token") or "").strip() or None
+    hf_override = _resolve_hf_token(request, user)
 
     image_id = request.POST.get("image_id", "").strip()
     uploaded = request.FILES.get("image")
@@ -1797,7 +1821,7 @@ def api_video_generate(request):
     except ValueError:
         duration_sec = 4
     sync_audio = _is_truthy(request.POST.get("sync_audio", "1"))
-    hf_token = (request.headers.get("X-HF-Token") or "").strip() or None
+    hf_token = _resolve_hf_token(request, user)
 
     if mode == "text_to_video" and not prompt:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a prompt to generate a video."}, status=400))

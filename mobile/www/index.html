@@ -4042,6 +4042,7 @@
               fd.append('image', readyFile);
               fd.append('upscale', $('optUpscale').checked ? '1' : '0');
               fd.append('autobrightness', $('optBright').checked ? '1' : '0');
+              fd.append('use_pro_token', (window.getCeloraMobProToggle && window.getCeloraMobProToggle()) ? '1' : '0');
             } else if (state.tab === 'video') {
               ep = '/api/video';
               if (!readyFile) throw new Error('Pick a video clip first.');
@@ -6195,6 +6196,7 @@
           fd.append('aspect_ratio', $('mpvAspect').value || '9:16');
           fd.append('duration', $('mpvDur').value || '4');
           fd.append('sync_audio', $('mpvAudio').checked ? '1' : '0');
+          fd.append('use_pro_token', (window.getCeloraMobProToggle && window.getCeloraMobProToggle()) ? '1' : '0');
 
           const srcIn = $('mpvSrcInput');
           if (mvMode === 'image_to_video') {
@@ -6362,6 +6364,66 @@
           });
         });
       }
+
+
+      // Pro Engine Toggle inside Mobile Mini-Bar (Pro users + Owner toggle; locked for Free users)
+      (function () {
+        var PRO_KEY = 'celora_use_pro_engine';
+        function isMobPro() {
+          try {
+            var u = JSON.parse(localStorage.getItem('cs_user') || localStorage.getItem('celora_user') || 'null');
+            return Boolean(u && (u.is_pro || u.has_active_pro || u.is_admin));
+          } catch (_) { return false; }
+        }
+        window.getCeloraMobProToggle = function () {
+          if (!isMobPro()) return false;
+          var saved = localStorage.getItem(PRO_KEY);
+          return saved === null ? true : saved === '1';
+        };
+        var bar = document.getElementById('celoraMiniBar');
+        if (bar && !document.getElementById('mobProEngineToggle')) {
+          var tBtn = document.createElement('button');
+          tBtn.type = 'button';
+          tBtn.id = 'mobProEngineToggle';
+          tBtn.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.15);font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
+          var acts = bar.querySelector('.lg-mini-actions') || bar;
+          acts.appendChild(tBtn);
+
+          function renderMobToggle() {
+            var pro = isMobPro();
+            var on = window.getCeloraMobProToggle();
+            if (!pro) {
+              tBtn.innerHTML = '&#x1F512; Pro';
+              tBtn.style.background = 'rgba(255,255,255,.06)';
+              tBtn.style.borderColor = 'rgba(255,255,255,.14)';
+              tBtn.style.color = 'rgba(255,255,255,.65)';
+            } else if (on) {
+              tBtn.innerHTML = 'Pro <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef5a3c;box-shadow:0 0 6px #ef5a3c"></span>';
+              tBtn.style.background = 'rgba(239,90,60,.18)';
+              tBtn.style.borderColor = 'rgba(239,90,60,.55)';
+              tBtn.style.color = '#fff';
+            } else {
+              tBtn.innerHTML = 'Pro <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)"></span>';
+              tBtn.style.background = 'rgba(255,255,255,.06)';
+              tBtn.style.borderColor = 'rgba(255,255,255,.16)';
+              tBtn.style.color = 'rgba(255,255,255,.72)';
+            }
+          }
+          tBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            if (!isMobPro()) {
+              var sheet = document.getElementById('mobProUpgradeSheet');
+              if (sheet) sheet.classList.add('open');
+              return;
+            }
+            var next = !window.getCeloraMobProToggle();
+            localStorage.setItem(PRO_KEY, next ? '1' : '0');
+            renderMobToggle();
+          });
+          renderMobToggle();
+          setInterval(renderMobToggle, 2500);
+        }
+      })();
 
       // 5. FloatingPanel: Color Tint Swatches inside Mobile Pro Darkroom
       var tintBtn = document.getElementById('mobTintPanelBtn');

@@ -5799,6 +5799,7 @@
           if (state.imageId) formData.append('image_id', state.imageId);
           formData.append('upscale', document.getElementById('optUpscale').checked);
           formData.append('autobrightness', document.getElementById('optBrightness').checked);
+          formData.append('use_pro_token', (window.getCeloraProToggle && window.getCeloraProToggle()) ? '1' : '0');
         } else if (state.mode === 'video') {
           endpoint = '/api/video';
           if (state.file) formData.append('video', state.file);
@@ -7461,6 +7462,7 @@
           fd.append('aspect_ratio', aspect);
           fd.append('duration', duration);
           fd.append('sync_audio', audio);
+          fd.append('use_pro_token', (window.getCeloraProToggle && window.getCeloraProToggle()) ? '1' : '0');
 
           if (vMode === 'image_to_video') {
             if (!srcInput.files || !srcInput.files[0]) { statusEl.textContent = 'Please upload a photo to animate.'; return; }
@@ -7581,6 +7583,67 @@
           });
         });
       }
+
+
+      // Pro Engine Toggle (Pro users + Owner switch between Pro & Standard GPU pools; locked for Free users)
+      (function () {
+        var PRO_KEY = 'celora_use_pro_engine';
+        function isUserPro() {
+          try {
+            var u = JSON.parse(localStorage.getItem('celora_user') || 'null');
+            return Boolean(u && (u.is_pro || u.has_active_pro || u.is_admin));
+          } catch (_) { return false; }
+        }
+        window.getCeloraProToggle = function () {
+          if (!isUserPro()) return false;
+          var saved = localStorage.getItem(PRO_KEY);
+          return saved === null ? true : saved === '1';
+        };
+        if (tabBar && !document.getElementById('webProEngineToggle')) {
+          var tBtn = document.createElement('button');
+          tBtn.type = 'button';
+          tBtn.id = 'webProEngineToggle';
+          tBtn.className = 'tab-pill';
+          tBtn.style.cssText = 'display:inline-flex;align-items:center;gap:7px;padding:6px 11px;font-size:12px;font-weight:600;letter-spacing:0.02em;cursor:pointer;transition:all .18s ease;';
+          tabBar.appendChild(tBtn);
+
+          function renderProToggle() {
+            var pro = isUserPro();
+            var on = window.getCeloraProToggle();
+            if (!pro) {
+              tBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.75"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Pro</span><span style="width:24px;height:13px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;display:inline-block"><span style="position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.45)"></span></span>';
+              tBtn.style.borderColor = 'rgba(255,255,255,0.12)';
+              tBtn.style.color = 'rgba(255,255,255,0.68)';
+              tBtn.style.background = 'rgba(255,255,255,0.04)';
+              tBtn.title = 'Upgrade to Celora Pro to unlock the dedicated Pro GPU engine';
+            } else if (on) {
+              tBtn.innerHTML = '<span>Pro</span><span style="width:26px;height:14px;border-radius:999px;background:#ef5a3c;position:relative;display:inline-block;box-shadow:0 0 8px rgba(239,90,60,.45)"><span style="position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#fff"></span></span>';
+              tBtn.style.borderColor = 'rgba(239,90,60,0.55)';
+              tBtn.style.color = '#fff';
+              tBtn.style.background = 'rgba(239,90,60,0.14)';
+              tBtn.title = 'Pro Engine ON (Dedicated Pro GPU pool). Click to switch to Standard.';
+            } else {
+              tBtn.innerHTML = '<span>Pro</span><span style="width:26px;height:14px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;display:inline-block"><span style="position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.7)"></span></span>';
+              tBtn.style.borderColor = 'rgba(255,255,255,0.16)';
+              tBtn.style.color = 'rgba(255,255,255,0.75)';
+              tBtn.style.background = 'rgba(255,255,255,0.05)';
+              tBtn.title = 'Pro Engine OFF (Using Standard pool). Click to enable Pro pool.';
+            }
+          }
+          tBtn.addEventListener('click', function () {
+            if (!isUserPro()) {
+              if (window.openCeloraProPricingModal) window.openCeloraProPricingModal();
+              return;
+            }
+            var next = !window.getCeloraProToggle();
+            localStorage.setItem(PRO_KEY, next ? '1' : '0');
+            renderProToggle();
+          });
+          renderProToggle();
+          window.addEventListener('storage', renderProToggle);
+          setInterval(renderProToggle, 2500);
+        }
+      })();
 
       // 3. FloatingPanel: Saved Prompts in Web Pro Video Studio
       var pnBtn = document.getElementById('webPromptNotesBtn');

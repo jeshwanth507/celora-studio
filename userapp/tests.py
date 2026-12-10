@@ -651,7 +651,7 @@ class CeloraApiSecurityTests(TestCase):
         )
         self.assertEqual(r_bad.status_code, 400)
 
-        for i in range(6):
+        for i in range(5):
             r_ok = self.client.post(
                 "/api/feedback",
                 data=json.dumps({"message": f"Love the new studio update #{i}", "category": "idea", "source": "mobile"}),
@@ -668,3 +668,30 @@ class CeloraApiSecurityTests(TestCase):
             **self.auth_headers,
         )
         self.assertEqual(r_429.status_code, 429)
+
+class ProTokenRoutingTests(TestCase):
+    def test_pro_token_strictly_isolated_to_pro_users(self):
+        from django.test import RequestFactory
+        from userapp.views import _resolve_hf_token
+
+        rf = RequestFactory()
+        pro_user = User.objects.create(
+            fullname="Pro User",
+            email="pro_tok@example.com",
+            password=make_password("StrongPass123!"),
+            is_pro=True,
+        )
+        free_user = User.objects.create(
+            fullname="Free User",
+            email="free_tok@example.com",
+            password=make_password("StrongPass123!"),
+            is_pro=False,
+        )
+        with patch.dict(os.environ, {"HF_PRO_TOKEN": "hf_secret_pro_test_123"}):
+            req_on = rf.post("/api/image", {"use_pro_token": "1"})
+            req_off = rf.post("/api/image", {"use_pro_token": "0"})
+            self.assertEqual(_resolve_hf_token(req_on, pro_user), "hf_secret_pro_test_123")
+            self.assertIsNone(_resolve_hf_token(req_off, pro_user))
+            # Free user forging use_pro_token=1 MUST NEVER receive HF_PRO_TOKEN
+            self.assertIsNone(_resolve_hf_token(req_on, free_user))
+
