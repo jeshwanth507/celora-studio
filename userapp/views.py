@@ -24,6 +24,7 @@ import secrets
 import time
 import threading
 import uuid
+from cartoonify.middleware import is_same_origin_request
 
 import requests as _http
 from django.conf import settings
@@ -320,6 +321,12 @@ def _get_bearer_user(request):
 
 
 def _require_auth(request):
+    has_bearer = (request.META.get("HTTP_AUTHORIZATION") or "").strip().lower().startswith("bearer ")
+    if not has_bearer and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        if not is_same_origin_request(request):
+            return None, _cors(
+                JsonResponse({"ok": False, "error": "Cross-site request rejected."}, status=403)
+            )
     user = _get_bearer_user(request)
     if user is None:
         return None, _cors(
@@ -1613,6 +1620,15 @@ def api_creations_save(request):
     if err:
         return err
 
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"creations_save:{user.id}",
+        max_hits=20,
+        window_sec=600,
+        msg="Too many cloud saves in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
     raw_bytes = None
     ext = ".jpg"
     title = "Pro Darkroom Edit"
@@ -1755,6 +1771,15 @@ def api_video_generate(request):
             "message": "AI Video Generation is exclusively available for Celora Pro members.",
         }, status=403))
 
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"pro_video_gen:{user.id}",
+        max_hits=5,
+        window_sec=900,
+        msg="Pro Video rate limit reached (5 per 15 min). Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
     limit_err = _check_user_job_limits(user, is_cloud=True)
     if limit_err:
         return limit_err
@@ -1862,7 +1887,8 @@ def api_video_generate(request):
             _audit("pro_video_generate", request, user=user, detail=f"{mode}: {prompt[:80]}")
             _update_job(job_id, status="done", percent=100, stage="Video ready!", result=payload)
         except Exception as exc:
-            _update_job(job_id, status="error", error=f"Video generation failed: {exc}")
+            logger.exception("Pro video generation worker error (job=%s)", job_id)
+            _update_job(job_id, status="error", error="Video generation could not complete right now. Please try again shortly.")
 
     threading.Thread(target=_worker, daemon=True).start()
     return _cors(JsonResponse({"ok": True, "job_id": job_id, "status": "running"}))

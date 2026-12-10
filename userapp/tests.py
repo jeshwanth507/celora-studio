@@ -594,3 +594,49 @@ class CeloraApiSecurityTests(TestCase):
                 self.assertFalse(ConversionJob.objects.filter(job_id=job_id).exists())
                 r_hist2 = self.client.get("/api/history", **self.auth_headers)
                 self.assertEqual(len(r_hist2.json().get("items", [])), 0)
+
+    def test_security_csp_supabase_and_cors_delete_and_csrf_origin(self):
+        # 1. CSP allows Supabase Storage cloud creations in img-src and media-src
+        home = self.client.get("/")
+        csp = home.get("Content-Security-Policy", "")
+        self.assertIn("https://*.supabase.co", csp)
+
+        # 2. CORS preflight allows DELETE from Capacitor origin
+        pref = self.client.options(
+            "/api/creations/abc123",
+            HTTP_ORIGIN="https://localhost",
+        )
+        self.assertEqual(pref.status_code, 204)
+        self.assertIn("DELETE", pref.get("Access-Control-Allow-Methods", ""))
+
+        # 3. Cookie-authenticated mutating POST with evil cross-site Origin is rejected (403)
+        self.client.force_login(self.user)
+        evil_post = self.client.post(
+            "/api/creations/save",
+            data=json.dumps({"image_data": "data:image/png;base64,AAAA"}),
+            content_type="application/json",
+            HTTP_ORIGIN="https://evil-site.example",
+        )
+        self.assertEqual(evil_post.status_code, 403)
+
+    def test_pro_video_rate_limit_enforced(self):
+        views._SLIDING_RATE_HITS.clear()
+        self.user.is_pro = True
+        self.user.save(update_fields=["is_pro"])
+        with patch("userapp.views.threading.Thread"):
+            for i in range(5):
+                # Cancel previous running job so concurrency limit doesn't fire before rate limit
+                ConversionJob.objects.filter(owner=self.user, status="running").update(status="done")
+                r = self.client.post(
+                    "/api/video/generate",
+                    {"mode": "text_to_video", "prompt": f"Ocean sunset clip {i}"},
+                    **self.auth_headers,
+                )
+                self.assertEqual(r.status_code, 200)
+            ConversionJob.objects.filter(owner=self.user, status="running").update(status="done")
+            blocked = self.client.post(
+                "/api/video/generate",
+                {"mode": "text_to_video", "prompt": "One too many"},
+                **self.auth_headers,
+            )
+            self.assertEqual(blocked.status_code, 429)

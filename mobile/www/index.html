@@ -2868,11 +2868,14 @@
         <button type="button" class="home-lg-cta" id="mpvGenBtn" style="flex:none;width:100%;">Generate Pro Video &rarr;</button>
         <div id="mpvStatus" style="font-size:12px;color:#9eb0c4;min-height:16px;text-align:center;"></div>
         <video id="mpvPlayer" controls playsinline style="display:none;width:100%;border-radius:16px;background:#000;"></video>
+        <div id="mpvActions" style="display:none;gap:8px;margin-top:4px;">
+          <a id="mpvDlBtn" href="#" download style="flex:1;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12.5px;font-weight:700;text-align:center;text-decoration:none;">Save HD Video</a>
+        </div>
 
         <!-- Strict Pro-Only Gate on Mobile AI Video -->
         <div class="mpv-gate" id="mobProVidGate">
           <div class="mpv-gate-card">
-            <span class="home-hero-badge" style="background:rgba(255,90,60,0.2);border-color:rgba(255,90,60,0.48);color:#ffb4a2;">&#128274; CELORA PRO ONLY</span>
+            <span class="home-hero-badge" style="background:rgba(255,90,60,0.2);border-color:rgba(255,90,60,0.48);color:#ffb4a2;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:5px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>CELORA PRO ONLY</span>
             <h3 id="mpvGateTitle">AI Video Studio is Pro-Only</h3>
             <p id="mpvGateSub">Generate Text-to-Video with audio, Image-to-Video, and Video-to-Video clips—saved 7 days in My Creations.</p>
             <button type="button" class="home-lg-cta" id="mpvGateBtn" style="flex:none;width:100%;">Upgrade to Celora Pro &rarr;</button>
@@ -2890,7 +2893,7 @@
       </div>
 
       <!-- Live Detailed Progress Overlay -->
-      <div class="fs-viewer" id="fsViewer"><button type="button" class="fs-close" id="fsClose">&times;</button><img id="fsImg" alt="Full screen result"></div>
+      <div class="fs-viewer" id="fsViewer"><button type="button" class="fs-close" id="fsClose">&times;</button><img id="fsImg" alt="Full screen result"><video id="fsVid" controls playsinline style="display:none;max-width:100%;max-height:86dvh;border-radius:14px;background:#000;"></video></div>
       <div class="proc-veil" id="procVeil">
         <div class="proc-card">
           <div class="proc-top">
@@ -4361,7 +4364,11 @@
         });
       }
       if ($('fsClose') && $('fsViewer')) {
-        $('fsClose').addEventListener('click', () => $('fsViewer').classList.remove('open'));
+        $('fsClose').addEventListener('click', () => {
+          $('fsViewer').classList.remove('open');
+          if ($('fsVid')) { $('fsVid').pause(); $('fsVid').removeAttribute('src'); $('fsVid').style.display = 'none'; }
+          if ($('fsImg')) $('fsImg').style.display = '';
+        });
       }
 
       // Cancel active job button (aborts upload & notifies backend to stop worker)
@@ -6230,6 +6237,8 @@
                   $('mpvPlayer').src = jd.result.output_url;
                   $('mpvPlayer').style.display = 'block';
                   $('mpvPlayer').play().catch(() => {});
+                  if ($('mpvActions')) $('mpvActions').style.display = 'flex';
+                  if ($('mpvDlBtn')) { $('mpvDlBtn').href = jd.result.download_url || jd.result.output_url; $('mpvDlBtn').download = jd.result.filename || 'celora-pro-video.mp4'; }
                   $('mpvStatus').textContent = 'HD Video ready & saved to Gallery (7 days)!';
                   $('mpvGenBtn').disabled = false;
                   if (window.reloadMobileGallery) window.reloadMobileGallery();

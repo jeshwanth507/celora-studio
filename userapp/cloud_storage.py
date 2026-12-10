@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import mimetypes
 import os
+import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Optional
@@ -57,6 +58,12 @@ def _headers(key: str, content_type: Optional[str] = None) -> dict:
     return h
 
 
+def _sanitize_object_path(object_path: str) -> str:
+    parts = [p for p in str(object_path or "").strip("/").split("/") if p and p not in (".", "..")]
+    safe_parts = [re.sub(r"[^a-zA-Z0-9._-]", "_", p)[:120] for p in parts]
+    return "/".join(safe_parts)
+
+
 def upload_bytes(
     data: bytes,
     object_path: str,
@@ -68,7 +75,7 @@ def upload_bytes(
     if not (url and key and data):
         return None
 
-    clean_path = object_path.lstrip("/")
+    clean_path = _sanitize_object_path(object_path)
     encoded_path = quote(clean_path, safe="/")
     endpoint = f"{url}/storage/v1/object/{bucket}/{encoded_path}"
     headers = _headers(key, content_type)
@@ -116,7 +123,7 @@ def delete_object(object_path: str, timeout: int = 15) -> bool:
     if not (url and key and object_path):
         return False
 
-    clean_path = object_path.lstrip("/")
+    clean_path = _sanitize_object_path(object_path)
     encoded_path = quote(clean_path, safe="/")
     endpoint = f"{url}/storage/v1/object/{bucket}/{encoded_path}"
     try:

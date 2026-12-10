@@ -4279,6 +4279,158 @@
       }
     }
 
+  
+    /* ================================================================
+       CELORA SENIOR EDITORIAL DESIGN SYSTEM — ANTI-AI-SLOP OVERHAUL
+       Replaces decorative glowing-dot pill capsules with crisp
+       architectural eyebrows, hairline labels, and studio controls.
+       ================================================================ */
+    .eyebrow,
+    .section-eyebrow,
+    .pro-live-pill,
+    .pro-lock-pill,
+    .celora-faq-live-pill,
+    .dl-eyebrow {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 9px !important;
+      padding: 0 !important;
+      border: none !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace) !important;
+      font-size: 11px !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.14em !important;
+      text-transform: uppercase !important;
+      color: rgba(236, 240, 245, 0.62) !important;
+    }
+    .eyebrow::before,
+    .section-eyebrow::before,
+    .pro-live-pill::before,
+    .celora-faq-live-pill::before,
+    .dl-eyebrow::before {
+      content: "";
+      display: inline-block;
+      width: 18px;
+      height: 1.5px;
+      background: #ff5a3c;
+      flex: 0 0 18px;
+    }
+    .pro-lock-pill {
+      color: rgba(255, 196, 178, 0.85) !important;
+    }
+    /* Hide decorative pulsing status dots */
+    .eyebrow .dot,
+    .section-eyebrow .dot,
+    .pro-live-dot,
+    .celora-pulse-dot,
+    .dl-eyebrow .dot,
+    .dl-dot {
+      display: none !important;
+    }
+
+    /* Clean inline nav greeting (replaces reddish capsule pill) */
+    .welcome-pill {
+      background: transparent !important;
+      border: none !important;
+      border-radius: 0 !important;
+      padding: 0 6px 0 0 !important;
+      box-shadow: none !important;
+      color: rgba(236, 240, 245, 0.68) !important;
+      font-size: 12.5px !important;
+      font-weight: 500 !important;
+      letter-spacing: -0.01em !important;
+    }
+
+    /* Architectural hairline tags instead of loud rounded pill bubbles */
+    .badge,
+    .celora-plan-tag,
+    .celora-faq-chip,
+    .dl-chip,
+    .creations-retention-badge,
+    .acc-pro-status-pill,
+    .pvs-chip {
+      border-radius: 5px !important;
+      background: rgba(255, 255, 255, 0.045) !important;
+      border: 1px solid rgba(255, 255, 255, 0.13) !important;
+      color: rgba(235, 240, 246, 0.82) !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.04em !important;
+      box-shadow: none !important;
+    }
+    .badge-free,
+    .acc-pro-status-pill.is-pro {
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      color: #f8fafc !important;
+    }
+    .pvs-chip:hover {
+      background: rgba(255, 255, 255, 0.1) !important;
+      border-color: rgba(255, 255, 255, 0.28) !important;
+      color: #ffffff !important;
+    }
+
+    /* Subtle editorial hover lift on style cards */
+    .style-card {
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease;
+    }
+    .style-card:hover {
+      transform: translateY(-2px);
+    }
+
+    /* Darkroom segmented controls for Pro Video Studio */
+    .pvs-seg-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .pvs-seg-btn {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .pvs-seg-btn.active {
+      background: rgba(255, 255, 255, 0.13);
+      color: #ffffff;
+    }
+    .pvs-result-actions {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .pvs-result-actions.show { display: flex; }
+    .pvs-act-btn {
+      flex: 1 1 0;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      text-align: center;
+      cursor: pointer;
+    }
+    .pvs-act-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    @media (prefers-reduced-motion: reduce) {
+      .style-card:hover { transform: none; }
+    }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4860,7 +5012,7 @@
           <!-- Strict Pro-Only Gate Overlay (Guests -> Sign In, Free -> Pro Paywall) -->
           <div class="pvs-gate-overlay" id="proVideoGateOverlay">
             <div class="pvs-gate-card">
-              <span class="pro-lock-pill" id="pvsGatePill">&#128274; CELORA PRO EXCLUSIVE</span>
+              <span class="pro-lock-pill" id="pvsGatePill"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:5px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>CELORA PRO EXCLUSIVE</span>
               <h4 id="pvsGateTitle">AI Video Studio is for Celora Pro</h4>
               <p id="pvsGateSub">Create Text-to-Video with synced audio, Image-to-Video animations, and Video-to-Video restyles—saved to My Creations for 7 days.</p>
               <button type="button" class="btn btn-vermilion" id="pvsGateCta" style="width:100%;justify-content:center;min-height:44px;">Unlock Celora Pro &rarr;</button>
@@ -4904,7 +5056,7 @@
           </div>
 
           <div class="pro-paywall-card">
-            <div class="pro-lock-pill">&#128274; CELORA PRO · WEB LOCKED</div>
+            <div class="pro-lock-pill"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:5px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>CELORA PRO · WEB LOCKED</div>
             <h3 class="pro-title">Lightroom-Grade Photo Edit</h3>
             <p class="pro-sub">Web Photo Edit is reserved for upcoming Celora Pro web subscribers. Want every single tool unlocked right now for ₹0?</p>
 
@@ -5129,7 +5281,7 @@
                 <span class="celora-faq-live-pill"><span class="celora-pulse-dot is-emerald" aria-hidden="true"></span>PRIVATE BY DESIGN</span>
                 <h3 class="celora-faq-visual-title">Your media stays yours. Always.</h3>
                 <div class="celora-faq-chips">
-                  <span class="celora-faq-chip">24h Auto-Delete</span>
+                  <span class="celora-faq-chip">7-Day Auto-Delete</span>
                   <span class="celora-faq-chip">Zero Training</span>
                   <span class="celora-faq-chip">Cross-Device Sync</span>
                 </div>
@@ -5143,7 +5295,7 @@
                 <span>Are my uploaded photos and videos kept private?</span>
                 <span class="celora-faq-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
               </summary>
-              <p class="celora-faq-answer">Yes. Uploaded photos, videos, and GIFs are processed securely and automatically deleted from our servers within 24 hours. We never sell your media or use your personal uploads to train public models.</p>
+              <p class="celora-faq-answer">Yes. Uploaded photos, videos, and GIFs are processed securely and stored privately in your 7-day Cloud Gallery and automatically deleted after 7 days (or instantly whenever you click Delete). We never sell your media or use your personal uploads to train public models.</p>
             </details>
 
             <details class="celora-faq-item">
@@ -7046,8 +7198,10 @@
           inst.openProModal();
           return;
         }
-        const modal = document.getElementById('celoraProUpgradeModal');
-        if (modal) modal.classList.add('open');
+        const pricingSec = document.getElementById('pricing');
+        if (pricingSec) {
+          pricingSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       };
 
       const pricingChooseProBtn = document.getElementById('pricingChooseProBtn');

@@ -3,7 +3,10 @@ Celora Security & CORS Middleware.
 - Enforces strict origin-allowlisted CORS on /api/ routes (no wildcard '*').
 - Attaches defense-in-depth HTTP security headers (CSP, Permissions-Policy,
   COOP, Referrer-Policy, X-Content-Type-Options, X-Frame-Options).
+- Provides same-origin verification for cookie-authenticated mutating API calls.
 """
+
+from urllib.parse import urlparse
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -16,13 +19,34 @@ def is_origin_allowed(origin: str) -> bool:
     return origin in allowed
 
 
+def is_same_origin_request(request) -> bool:
+    """Verify Origin/Referer matches the request host or CORS allowlist for cookie-auth CSRF defense."""
+    origin = (request.headers.get("Origin") or request.META.get("HTTP_ORIGIN") or "").strip()
+    if origin:
+        if is_origin_allowed(origin):
+            return True
+        parsed = urlparse(origin)
+        host = (request.get_host() or "").split(":")[0].lower()
+        return bool(parsed.hostname and parsed.hostname.lower() == host)
+    referer = (request.headers.get("Referer") or request.META.get("HTTP_REFERER") or "").strip()
+    if referer:
+        parsed = urlparse(referer)
+        ref_origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
+        if ref_origin and is_origin_allowed(ref_origin):
+            return True
+        host = (request.get_host() or "").split(":")[0].lower()
+        return bool(parsed.hostname and parsed.hostname.lower() == host)
+    # Requests with neither Origin nor Referer (e.g. Django TestClient or server-side calls)
+    return True
+
+
 def apply_cors_headers(response, request=None):
     origin = ""
     if request is not None:
         origin = (request.headers.get("Origin") or request.META.get("HTTP_ORIGIN") or "").strip()
     if origin and is_origin_allowed(origin):
         response["Access-Control-Allow-Origin"] = origin
-        response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
         response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App"
         response["Access-Control-Max-Age"] = "600"
         existing_vary = response.get("Vary", "")
@@ -67,9 +91,10 @@ class CeloraSecurityMiddleware:
                 "script-src 'self' 'unsafe-inline' https://accounts.google.com; "
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
                 "font-src 'self' https://fonts.gstatic.com data:; "
-                "img-src 'self' data: blob: https://celora-studio.onrender.com; "
-                "media-src 'self' data: blob: https://celora-studio.onrender.com; "
-                "connect-src 'self' https://celora-studio.onrender.com https://accounts.google.com https://oauth2.googleapis.com; frame-src 'self' https://accounts.google.com; "
+                "img-src 'self' data: blob: https://celora-studio.onrender.com https://*.supabase.co; "
+                "media-src 'self' data: blob: https://celora-studio.onrender.com https://*.supabase.co; "
+                "connect-src 'self' https://celora-studio.onrender.com https://*.supabase.co https://accounts.google.com https://oauth2.googleapis.com; "
+                "frame-src 'self' https://accounts.google.com; "
                 "object-src 'none'; "
                 "base-uri 'self'; "
                 "form-action 'self'; "
