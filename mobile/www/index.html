@@ -1452,6 +1452,560 @@
       }
     }
 
+  
+    /* ================================================================
+       CELORA MOBILE v2.0 — iOS 26 LIQUID GLASS & EDITORIAL OLED UI
+       ================================================================ */
+    :root {
+      --lg-surface: rgba(28, 30, 38, 0.56);
+      --lg-rim: rgba(255, 255, 255, 0.24);
+      --lg-accent: #ff4d2e;
+      --lg-cyan: #5ce1ff;
+    }
+
+    /* Editorial Home Tab (Apple Music OLED Aesthetic) */
+    .home-view {
+      position: absolute;
+      inset: 0;
+      z-index: 14;
+      background: #000000;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: calc(env(safe-area-inset-top, 12px) + 14px) 18px 168px;
+      display: none;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .home-view.show { display: flex; }
+
+    .home-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .home-big-title {
+      font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: #ffffff;
+      margin: 0;
+      line-height: 1.05;
+    }
+    .home-avatar-pill {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .home-hero-card {
+      position: relative;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #090a0e;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      min-height: 292px;
+      justify-content: flex-end;
+    }
+    .home-hero-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 30%;
+      pointer-events: none;
+    }
+    .home-hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.22) 42%, rgba(0,0,0,0.92) 86%, #000000 100%);
+      pointer-events: none;
+    }
+    .home-hero-body {
+      position: relative;
+      z-index: 2;
+      padding: 20px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .home-hero-badge {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(16, 185, 129, 0.48);
+      color: #a7f3d0;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .home-hero-title {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      margin: 0;
+      line-height: 1.12;
+    }
+    .home-hero-sub {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #b8c2d0;
+      margin: 0 0 6px;
+    }
+    .home-hero-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .home-lg-cta {
+      flex: 1;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 195, 180, 0.52);
+      background: linear-gradient(145deg, rgba(255, 92, 58, 0.85), rgba(224, 35, 28, 0.7));
+      backdrop-filter: blur(18px) saturate(190%);
+      -webkit-backdrop-filter: blur(18px) saturate(190%);
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: inset 0 1.5px 0 rgba(255, 232, 224, 0.62), 0 10px 26px rgba(255, 77, 46, 0.36);
+    }
+    .home-lg-cta.ghost {
+      flex: 0 0 auto;
+      padding: 0 16px;
+      border-color: rgba(255, 255, 255, 0.24);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .home-quick-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .home-quick-pill {
+      padding: 11px 6px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: #f4f6f9;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+    .home-quick-pill:active { transform: scale(0.95); }
+
+    .home-sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: -10px;
+    }
+    .home-sec-head h3 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+    .home-sec-head span {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #8b96a6;
+    }
+    .home-tile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .home-style-tile {
+      position: relative;
+      aspect-ratio: 1.32 / 1;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #10131a;
+      cursor: pointer;
+      padding: 0;
+      text-align: left;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+    .home-style-tile:active { transform: scale(0.97); }
+    .home-style-tile img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.45s ease;
+    }
+    .home-style-tile::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.82) 100%);
+    }
+    .home-tile-label {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .home-tile-label strong {
+      font-size: 14px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+    .home-tile-label span {
+      font-size: 10.5px;
+      color: rgba(255, 255, 255, 0.74);
+      font-weight: 600;
+    }
+
+    /* Create Tab Floating Liquid Glass Media Switcher (Photo | Video | GIF) */
+    .create-mode-bar {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(18, 20, 28, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(22px) saturate(190%);
+      -webkit-backdrop-filter: blur(22px) saturate(190%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 10px 26px rgba(0, 0, 0, 0.45);
+    }
+    .create-mode-bar.show { display: inline-flex; }
+    .create-mode-btn {
+      border: none;
+      background: transparent;
+      color: #b4bfce;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 180ms ease, color 180ms ease;
+    }
+    .create-mode-btn.active {
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.85), rgba(224, 35, 28, 0.72));
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 232, 224, 0.55), 0 4px 12px rgba(255, 77, 46, 0.34);
+    }
+
+    /* Direct Camera Capture Button inside CTA Row */
+    .cta-row {
+      grid-template-columns: auto auto auto 1fr !important;
+      gap: 8px !important;
+    }
+    .cam-btn {
+      height: 46px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+      backdrop-filter: blur(18px) saturate(185%);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 20px rgba(0, 0, 0, 0.32);
+    }
+    .cam-btn:active { transform: scale(0.95); }
+
+    /* ================================================================
+       EXACT iOS 26 APPLE MUSIC FLOATING LIQUID GLASS DOCK + MINI-BAR
+       ================================================================ */
+    .control-deck {
+      background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.72) 45%, rgba(0,0,0,0.94) 100%) !important;
+      border-top: none !important;
+      padding-bottom: calc(env(safe-area-inset-bottom, 10px) + 10px) !important;
+      pointer-events: none;
+    }
+    .control-deck > * {
+      pointer-events: auto;
+    }
+
+    /* Floating Live Studio Mini-Bar (above the Liquid Glass Dock) */
+    .lg-mini-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 4px 4px 10px;
+      padding: 7px 10px 7px 8px;
+      border-radius: 999px;
+      background: linear-gradient(155deg, rgba(38, 42, 54, 0.66) 0%, rgba(18, 20, 28, 0.72) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(26px) saturate(210%) brightness(1.1);
+      -webkit-backdrop-filter: blur(26px) saturate(210%) brightness(1.1);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+        0 14px 34px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .lg-mini-bar.hidden { display: none; }
+    .lg-mini-progress {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, rgba(255, 77, 46, 0.28), rgba(92, 225, 255, 0.24));
+      transition: width 260ms ease;
+      pointer-events: none;
+    }
+    .lg-mini-thumb {
+      position: relative;
+      z-index: 1;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      flex-shrink: 0;
+    }
+    .lg-mini-meta {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .lg-mini-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lg-mini-sub {
+      font-size: 10.5px;
+      color: #a9b5c4;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lg-mini-actions {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lg-mini-icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .lg-mini-icon-btn:active { transform: scale(0.92); }
+
+    /* Floating 4-Tab iOS 26 Liquid Glass Capsule Dock */
+    .tab-dock {
+      position: relative !important;
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      align-items: center !important;
+      padding: 5px 6px !important;
+      margin: 0 2px !important;
+      border-radius: 999px !important;
+      background: linear-gradient(155deg, rgba(36, 40, 52, 0.56) 0%, rgba(16, 18, 25, 0.68) 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.26) !important;
+      backdrop-filter: blur(28px) saturate(220%) brightness(1.12) !important;
+      -webkit-backdrop-filter: blur(28px) saturate(220%) brightness(1.12) !important;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.48),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 0 22px rgba(255, 255, 255, 0.06),
+        0 18px 44px rgba(0, 0, 0, 0.68) !important;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: visible !important;
+    }
+
+    /* Sliding Magnifying Liquid Glass Droplet Lens (exact iOS 26 Apple Music scrub bubble) */
+    .lg-scrub-lens {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 5px;
+      width: calc(25% - 4px);
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        radial-gradient(120% 90% at 30% 15%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08) 55%, rgba(92, 225, 255, 0.12) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.44);
+      box-shadow:
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+        inset 0 -1.5px 2px rgba(92, 225, 255, 0.35),
+        inset 2px 0 6px rgba(255, 110, 80, 0.22),
+        0 6px 20px rgba(0, 0, 0, 0.38);
+      backdrop-filter: blur(10px) saturate(240%) brightness(1.22);
+      -webkit-backdrop-filter: blur(10px) saturate(240%) brightness(1.22);
+      transition: transform 360ms cubic-bezier(0.22, 1.28, 0.36, 1), box-shadow 220ms ease;
+      will-change: transform;
+    }
+    .tab-dock.is-scrubbing .lg-scrub-lens {
+      transition: transform 45ms linear, box-shadow 140ms ease;
+      box-shadow:
+        inset 0 2px 2px rgba(255, 255, 255, 0.88),
+        inset 0 -2px 4px rgba(92, 225, 255, 0.55),
+        inset 3px 0 10px rgba(255, 96, 62, 0.38),
+        0 10px 30px rgba(92, 225, 255, 0.25),
+        0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+
+    .dock-item {
+      position: relative;
+      z-index: 2;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 3px !important;
+      height: 50px !important;
+      padding: 4px 2px !important;
+      border: none !important;
+      background: transparent !important;
+      border-radius: 999px !important;
+      color: rgba(235, 240, 248, 0.72) !important;
+      font-size: 10px !important;
+      font-weight: 700 !important;
+      letter-spacing: 0.01em !important;
+      transition: color 180ms ease, transform 220ms cubic-bezier(0.22, 1.3, 0.36, 1) !important;
+      box-shadow: none !important;
+    }
+    .dock-item svg {
+      width: 21px;
+      height: 21px;
+      transition: transform 220ms cubic-bezier(0.22, 1.3, 0.36, 1), filter 180ms ease;
+    }
+    .dock-item.active {
+      color: #ffffff !important;
+      background: transparent !important;
+    }
+    .dock-item.active svg {
+      color: #ff6b4e;
+      filter: drop-shadow(0 0 10px rgba(255, 92, 58, 0.65));
+      transform: scale(1.08);
+    }
+    .dock-item.is-magnified {
+      color: #ffffff !important;
+      transform: scale(1.16) translateY(-1px) !important;
+    }
+    .dock-item.is-magnified svg {
+      color: #5ce1ff;
+      filter: drop-shadow(0 0 12px rgba(92, 225, 255, 0.75));
+    }
+
+    /* Liquid Glass Buttons across Mobile Studio */
+    .go-btn, .pill-cta-red {
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72)) !important;
+      border: 1px solid rgba(255, 195, 180, 0.5) !important;
+      backdrop-filter: blur(18px) saturate(190%) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+      box-shadow: inset 0 1.5px 0 rgba(255, 232, 224, 0.62), 0 10px 26px rgba(255, 77, 46, 0.38) !important;
+    }
+    .pick-btn, .fab-pill, .circle-btn, .lr-icon-btn {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)) !important;
+      border: 1px solid rgba(255, 255, 255, 0.22) !important;
+      backdrop-filter: blur(18px) saturate(185%) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 18px rgba(0, 0, 0, 0.34) !important;
+    }
+    .lr-icon-btn.primary {
+      background: linear-gradient(145deg, rgba(255, 96, 62, 0.86), rgba(224, 35, 28, 0.72)) !important;
+      border-color: rgba(255, 195, 180, 0.5) !important;
+      color: #ffffff !important;
+    }
+
+    /* Social Aspect Export Sheet Grid */
+    .export-aspect-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .export-aspect-btn {
+      padding: 14px 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+      color: #ffffff;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+    .export-aspect-btn strong { font-size: 13.5px; font-weight: 800; }
+    .export-aspect-btn span { font-size: 11px; color: #9eb0c4; }
+    .export-aspect-btn:active { transform: scale(0.97); }
+    .lr-studio-view { padding-bottom: 132px !important; }
+    .gallery-view { background: #000000 !important; padding-bottom: 158px !important; }
+
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1768,6 +2322,85 @@
     </header>
 
     <main class="stage-area">
+      <!-- Editorial OLED Home Screen (Apple Music Liquid Glass Aesthetic) -->
+      <section class="home-view show" id="homeView" aria-label="Celora Home">
+        <div class="home-top-row">
+          <h1 class="home-big-title">Home</h1>
+          <button type="button" class="home-avatar-pill" id="homeAvatarBtn" aria-label="Account Settings">JP</button>
+        </div>
+
+        <article class="home-hero-card">
+          <img class="home-hero-img" src="samples/home-hero.jpg" alt="Celora Pro Darkroom">
+          <div class="home-hero-scrim"></div>
+          <div class="home-hero-body">
+            <span class="home-hero-badge">&#10024; 100% Free App Perk</span>
+            <h2 class="home-hero-title">Pro Darkroom. Zero Watermark.</h2>
+            <p class="home-hero-sub">Full 10-panel color grading, custom .XMP presets, and full-res social exports—unlocked free on Celora Mobile.</p>
+            <div class="home-hero-actions">
+              <button type="button" class="home-lg-cta" id="homeOpenEditBtn">Open Pro Editor &rarr;</button>
+              <button type="button" class="home-lg-cta ghost" id="homeQuickCamBtn">Camera</button>
+            </div>
+          </div>
+        </article>
+
+        <div class="home-quick-row">
+          <button type="button" class="home-quick-pill" data-home-launch="camera">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#ff6b4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Camera</span>
+          </button>
+          <button type="button" class="home-quick-pill" data-home-launch="video">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#5ce1ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            <span>Video</span>
+          </button>
+          <button type="button" class="home-quick-pill" data-home-launch="gif">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <span>GIF Loop</span>
+          </button>
+          <button type="button" class="home-quick-pill" data-home-launch="edit">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+            <span>Darkroom</span>
+          </button>
+        </div>
+
+        <div class="home-sec-head">
+          <h3>Signature Styles</h3>
+          <span>Tap to try</span>
+        </div>
+
+        <div class="home-tile-grid">
+          <button type="button" class="home-style-tile" data-home-style="cloud_ghibli">
+            <img src="samples/sample_painted_anime.jpg" alt="Ghibli Dreams" loading="lazy">
+            <span class="home-tile-label"><strong>Ghibli Dreams</strong><span>Painterly HD</span></span>
+          </button>
+          <button type="button" class="home-style-tile" data-home-style="cloud_pixar">
+            <img src="samples/sample_stylized_3d.jpg" alt="Pixar 3D" loading="lazy">
+            <span class="home-tile-label"><strong>Pixar 3D</strong><span>Studio Character</span></span>
+          </button>
+          <button type="button" class="home-style-tile" data-home-style="cloud_anime_hd">
+            <img src="samples/sample_anime_cinema.jpg" alt="Anime Cinema" loading="lazy">
+            <span class="home-tile-label"><strong>Anime Cinema</strong><span>High-Detail</span></span>
+          </button>
+          <button type="button" class="home-style-tile" data-home-style="cloud_comic">
+            <img src="samples/sample_comic.jpg" alt="Comic Ink" loading="lazy">
+            <span class="home-tile-label"><strong>Comic Ink</strong><span>Graphic Novel</span></span>
+          </button>
+          <button type="button" class="home-style-tile" data-home-style="AnimeGANv3_Shinkai_37">
+            <img src="samples/sample_shinkai.jpg" alt="Shinkai Sky" loading="lazy">
+            <span class="home-tile-label"><strong>Shinkai Sky</strong><span>Instant Style</span></span>
+          </button>
+          <button type="button" class="home-style-tile" data-home-style="AnimeGANv3_Hayao_36">
+            <img src="samples/sample_cel.jpg" alt="Cel Shaded" loading="lazy">
+            <span class="home-tile-label"><strong>Cel Shaded</strong><span>Instant Style</span></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Floating Liquid Glass Media Switcher inside Create Tab -->
+      <div class="create-mode-bar" id="createModeBar" role="tablist" aria-label="Media Mode">
+        <button type="button" class="create-mode-btn active" data-cmode="image">Photo</button>
+        <button type="button" class="create-mode-btn" data-cmode="video">Video</button>
+        <button type="button" class="create-mode-btn" data-cmode="gif">GIF</button>
+      </div>
       <div id="mobAuraGlow" aria-hidden="true"></div>
       <div id="mobRevealBeam" aria-hidden="true"></div>
       <div id="mobPeekBadge" aria-hidden="true">ORIGINAL</div>
@@ -1838,6 +2471,8 @@
             <button type="button" class="lr-icon-btn" id="lrRedoBtn" disabled title="Redo">&#8631;</button>
           </div>
           <div class="lr-top-group">
+            <button type="button" class="lr-icon-btn" id="lrCopyRecipeBtn" disabled title="Copy color grade">Copy</button>
+            <button type="button" class="lr-icon-btn" id="lrPasteRecipeBtn" disabled title="Paste color grade">Paste</button>
             <button type="button" class="lr-icon-btn" id="lrAutoBtn" disabled>&#10024; Auto</button>
             <button type="button" class="lr-icon-btn" id="lrHistToggleBtn" title="Toggle Histogram">Hist</button>
             <button type="button" class="lr-icon-btn" id="lrResetBtn" disabled>Reset</button>
@@ -1898,24 +2533,88 @@
           <input type="file" id="fileInput" accept="image/*">
           <span>Pick</span>
         </label>
+        <label class="cam-btn" id="camCaptureLabel" title="Take Photo with Camera" aria-label="Take Photo">
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </label>
         <button type="button" class="clear-file-btn" id="clearAppFileBtn" title="Remove file" aria-label="Remove file">&times;</button>
         <button type="button" class="go-btn" id="goBtn">
           <span id="goLabel">Stylize Photo</span>
         </button>
       </div>
 
-      <nav class="tab-dock">
-        <button type="button" class="dock-item active" data-tab="image">Photo</button>
-        <button type="button" class="dock-item" data-tab="edit">Edit</button>
-        <button type="button" class="dock-item" data-tab="video">Video</button>
-        <button type="button" class="dock-item" data-tab="gif">GIF</button>
-        <button type="button" class="dock-item" data-tab="gallery">Gallery</button>
+      <!-- Floating Liquid Glass Live Studio Mini-Bar (Apple Music Now Playing style) -->
+      <div class="lg-mini-bar" id="celoraMiniBar" role="region" aria-label="Active Studio">
+        <div class="lg-mini-progress" id="lgMiniProgress"></div>
+        <img class="lg-mini-thumb" id="lgMiniThumb" src="samples/home-hero.jpg" alt="Active studio">
+        <div class="lg-mini-meta">
+          <span class="lg-mini-title" id="lgMiniTitle">Ready to Create</span>
+          <span class="lg-mini-sub" id="lgMiniSub">Tap to open Pro Darkroom</span>
+        </div>
+        <div class="lg-mini-actions">
+          <button type="button" class="lg-mini-icon-btn" id="lgMiniCamBtn" aria-label="Quick Camera">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </button>
+          <button type="button" class="lg-mini-icon-btn" id="lgMiniResumeBtn" aria-label="Resume Edit">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4-Tab iOS 26 Floating Liquid Glass Dock with Interactive Scrub Magnifier -->
+      <nav class="tab-dock" id="celoraLiquidDock" aria-label="Main Navigation">
+        <div class="lg-scrub-lens" id="lgScrubLens" aria-hidden="true"></div>
+        <button type="button" class="dock-item active" data-tab="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1V9.5z"/></svg>
+          <span>Home</span>
+        </button>
+        <button type="button" class="dock-item" data-tab="create">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+          <span>Create</span>
+        </button>
+        <button type="button" class="dock-item" data-tab="edit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span>Edit</span>
+        </button>
+        <button type="button" class="dock-item" data-tab="gallery">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Gallery</span>
+        </button>
       </nav>
     </section>
 
     <!-- Bottom Sheet: Enhancements -->
     <div class="greet-banner" id="greetBanner"></div>
     <div class="save-toast" id="saveToast">Saved to Celora/Images ✓</div>
+
+    <div class="flow-sheet-bg" id="lrExportSheet">
+      <div class="flow-sheet">
+        <div class="sheet-drag"></div>
+        <div class="sheet-head-row">
+          <h2>Export Full-Res (Zero Watermark)</h2>
+          <button type="button" class="sheet-x" data-close="lrExportSheet">&times;</button>
+        </div>
+        <p style="margin:0 0 10px;font-size:12.5px;color:#9eb0c4;">Choose an aspect ratio for instant social-ready saving:</p>
+        <div class="export-aspect-grid">
+          <button type="button" class="export-aspect-btn" data-aspect="original">
+            <strong>Original</strong>
+            <span>Full uncropped resolution</span>
+          </button>
+          <button type="button" class="export-aspect-btn" data-aspect="4:5">
+            <strong>Instagram 4:5</strong>
+            <span>Portrait feed optimized</span>
+          </button>
+          <button type="button" class="export-aspect-btn" data-aspect="9:16">
+            <strong>Story / Reel 9:16</strong>
+            <span>Full-screen vertical</span>
+          </button>
+          <button type="button" class="export-aspect-btn" data-aspect="1:1">
+            <strong>Square 1:1</strong>
+            <span>Profile &amp; grid ready</span>
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div class="flow-sheet-bg" id="optionsSheet">
       <div class="flow-sheet">
@@ -2347,9 +3046,31 @@
       }
 
       /* ==================== LIVE PROGRESS CONTROLLER ==================== */
+      function celoraHaptic(level) {
+        try {
+          const capH = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+          if (capH && typeof capH.impact === 'function') {
+            capH.impact({ style: level === 'medium' ? 'MEDIUM' : 'LIGHT' });
+            return;
+          }
+          if (navigator.vibrate) navigator.vibrate(level === 'medium' ? 16 : 8);
+        } catch (_) {}
+      }
+
+      function updateMiniBar(title, sub, pct, thumbSrc) {
+        if ($('lgMiniTitle') && title) $('lgMiniTitle').textContent = title;
+        if ($('lgMiniSub') && sub !== undefined) $('lgMiniSub').textContent = sub;
+        if ($('lgMiniProgress') && typeof pct === 'number') {
+          $('lgMiniProgress').style.width = Math.max(0, Math.min(100, pct)) + '%';
+        }
+        if ($('lgMiniThumb') && thumbSrc) $('lgMiniThumb').src = thumbSrc;
+      }
+
       function updateProgress(pct, stageText, stepStates) {
         const clamped = Math.max(0, Math.min(100, Math.round(pct)));
         $('procPct').textContent = clamped + '%';
+        updateMiniBar((state.selected ? state.selected.name : 'Rendering') + ' · ' + clamped + '%', stageText || 'Processing...', clamped >= 100 ? 0 : clamped);
+        if (clamped >= 100) celoraHaptic('medium');
         $('procFill').style.width = clamped + '%';
         $('procStage').textContent = stageText;
         stepStates.forEach((st, idx) => {
@@ -2445,29 +3166,59 @@
         });
       }
 
-      function switchTab(tab) {
-        state.tab = tab;
-        document.querySelectorAll('.dock-item').forEach((d) => d.classList.toggle('active', d.dataset.tab === tab));
-        const isGallery = tab === 'gallery';
-        const isEdit = tab === 'edit';
-        const isImg = tab === 'image';
-        const isVid = tab === 'video';
-        const isGif = tab === 'gif';
-        const hideDeck = isGallery || isEdit;
+      const DOCK_ORDER = ['home', 'create', 'edit', 'gallery'];
+      state.createMode = 'image';
 
+      function moveScrubLensTo(dockKey, stretchX) {
+        const lens = $('lgScrubLens');
+        if (!lens) return;
+        const idx = Math.max(0, DOCK_ORDER.indexOf(dockKey));
+        const sx = stretchX || 1;
+        lens.style.transform = `translate3d(${idx * 100}%, 0, 0) scaleX(${sx})`;
+      }
+
+      function switchTab(tab) {
+        let resolvedTab = tab;
+        if (tab === 'create') {
+          resolvedTab = state.createMode || 'image';
+        } else if (tab === 'image' || tab === 'video' || tab === 'gif') {
+          state.createMode = tab;
+        }
+        state.tab = resolvedTab;
+        const dockKey = (resolvedTab === 'image' || resolvedTab === 'video' || resolvedTab === 'gif') ? 'create' : resolvedTab;
+
+        document.querySelectorAll('.dock-item').forEach((d) => d.classList.toggle('active', d.dataset.tab === dockKey));
+        moveScrubLensTo(dockKey, 1);
+
+        const isHome = resolvedTab === 'home';
+        const isGallery = resolvedTab === 'gallery';
+        const isEdit = resolvedTab === 'edit';
+        const isImg = resolvedTab === 'image';
+        const isVid = resolvedTab === 'video';
+        const isGif = resolvedTab === 'gif';
+        const isCreate = isImg || isVid || isGif;
+        const hideDeck = isHome || isGallery || isEdit;
+
+        if ($('homeView')) $('homeView').classList.toggle('show', isHome);
+        if ($('createModeBar')) {
+          $('createModeBar').classList.toggle('show', isCreate);
+          $('createModeBar').querySelectorAll('.create-mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.cmode === resolvedTab));
+        }
         $('galleryView').classList.toggle('show', isGallery);
         if ($('lrStudioView')) $('lrStudioView').classList.toggle('show', isEdit);
         const topBarEl = document.querySelector('.top-bar');
-        if (topBarEl) topBarEl.style.display = isEdit ? 'none' : '';
+        if (topBarEl) topBarEl.style.display = (isEdit || isHome) ? 'none' : '';
         $('canvasView').style.display = isImg ? '' : 'none';
-        $('stagePill').style.display = hideDeck ? 'none' : 'inline-flex';
+        $('stagePill').style.display = isCreate ? 'inline-flex' : 'none';
         $('peekHint').style.display = isImg ? '' : 'none';
-        $('stageFabs').style.display = (!hideDeck && state.lastDownloadUrl) ? 'flex' : 'none';
+        $('stageFabs').style.display = (isCreate && state.lastDownloadUrl) ? 'flex' : 'none';
         $('altStage').classList.toggle('show', isVid || isGif);
 
         $('filmstrip').style.display = hideDeck ? 'none' : 'flex';
         $('stripHead').style.display = hideDeck ? 'none' : 'flex';
         $('ctaRow').style.display = hideDeck ? 'none' : 'grid';
+        if ($('camCaptureLabel')) $('camCaptureLabel').style.display = isImg ? 'inline-flex' : 'none';
+        if ($('celoraMiniBar')) $('celoraMiniBar').classList.toggle('hidden', isEdit);
 
         $('engineFilter').style.display = isImg ? 'flex' : 'none';
         $('rowUpscale').style.display = isImg ? 'flex' : 'none';
@@ -2477,7 +3228,7 @@
         if ($('rowGifFps')) $('rowGifFps').style.display = isGif ? 'flex' : 'none';
         if ($('rowGifWidth')) $('rowGifWidth').style.display = isGif ? 'flex' : 'none';
 
-        if (!isImg && state.selected.cat === 'cloud') {
+        if (isCreate && !isImg && state.selected.cat === 'cloud') {
           state.selected = STYLES.find((s) => s.cat === 'local');
           $('stageEngineTag').textContent = 'INSTANT';
           $('stageStyleName').textContent = state.selected.name;
@@ -2485,10 +3236,142 @@
         if (isImg) { $('fileInput').accept = 'image/*'; $('goLabel').textContent = 'Stylize Photo'; }
         else if (isVid) { $('fileInput').accept = 'video/*'; $('goLabel').textContent = 'Stylize Video'; }
         else if (isGif) { $('fileInput').accept = 'image/gif,video/*'; $('goLabel').textContent = 'Create GIF'; }
-        renderFilmstrip();
+        if (isCreate) renderFilmstrip();
       }
 
-      document.querySelectorAll('.dock-item').forEach((d) => d.addEventListener('click', () => switchTab(d.dataset.tab)));
+      // iOS 26 Apple Music Liquid Glass Interactive Scrubbing Dock
+      (function initLiquidGlassDock() {
+        const dock = $('celoraLiquidDock');
+        const lens = $('lgScrubLens');
+        if (!dock || !lens) return;
+        const items = Array.from(dock.querySelectorAll('.dock-item'));
+        let dragging = false;
+        let lastIdx = 0;
+
+        function indexFromClientX(clientX) {
+          const rect = dock.getBoundingClientRect();
+          const rel = Math.max(0, Math.min(0.9999, (clientX - rect.left) / rect.width));
+          return { idx: Math.floor(rel * items.length), pct: Math.max(0, Math.min(items.length - 1, rel * items.length - 0.5)) };
+        }
+
+        dock.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          dock.classList.add('is-scrubbing');
+          try { dock.setPointerCapture(e.pointerId); } catch (_) {}
+          const { idx, pct } = indexFromClientX(e.clientX);
+          lastIdx = idx;
+          lens.style.transform = `translate3d(${pct * 100}%, 0, 0) scale(1.08, 1.06)`;
+          items.forEach((it, i) => it.classList.toggle('is-magnified', i === idx));
+          celoraHaptic('light');
+        });
+
+        dock.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const { idx, pct } = indexFromClientX(e.clientX);
+          lens.style.transform = `translate3d(${pct * 100}%, 0, 0) scale(1.12, 1.05)`;
+          if (idx !== lastIdx) {
+            lastIdx = idx;
+            items.forEach((it, i) => it.classList.toggle('is-magnified', i === idx));
+            celoraHaptic('light');
+          }
+        });
+
+        function endScrub(e) {
+          if (!dragging) return;
+          dragging = false;
+          dock.classList.remove('is-scrubbing');
+          items.forEach((it) => it.classList.remove('is-magnified'));
+          const { idx } = indexFromClientX(e.clientX);
+          const targetTab = items[idx] ? items[idx].dataset.tab : 'home';
+          switchTab(targetTab);
+        }
+
+        dock.addEventListener('pointerup', endScrub);
+        dock.addEventListener('pointercancel', endScrub);
+      })();
+
+      // Wire Create Mode Pill (Photo | Video | GIF)
+      document.querySelectorAll('.create-mode-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          celoraHaptic('light');
+          switchTab(b.dataset.cmode);
+        });
+      });
+
+      // Wire Direct Camera Input into existing fileInput flow
+      if ($('cameraInput')) {
+        $('cameraInput').addEventListener('change', (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const dt = new DataTransfer();
+          dt.items.add(f);
+          $('fileInput').files = dt.files;
+          $('fileInput').dispatchEvent(new Event('change'));
+          switchTab('image');
+        });
+      }
+
+      // Wire Home Screen Actions & 2-Column Style Tiles
+      if ($('homeAvatarBtn')) {
+        $('homeAvatarBtn').addEventListener('click', () => {
+          celoraHaptic('light');
+          if ($('openSettings')) $('openSettings').click();
+        });
+      }
+      if ($('homeOpenEditBtn')) {
+        $('homeOpenEditBtn').addEventListener('click', () => { celoraHaptic('light'); switchTab('edit'); });
+      }
+      if ($('homeQuickCamBtn')) {
+        $('homeQuickCamBtn').addEventListener('click', () => { celoraHaptic('light'); if ($('cameraInput')) $('cameraInput').click(); });
+      }
+      document.querySelectorAll('[data-home-launch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          celoraHaptic('light');
+          const act = btn.dataset.homeLaunch;
+          if (act === 'camera') { if ($('cameraInput')) $('cameraInput').click(); }
+          else switchTab(act);
+        });
+      });
+      document.querySelectorAll('[data-home-style]').forEach((tile) => {
+        tile.addEventListener('click', () => {
+          celoraHaptic('light');
+          const found = STYLES.find((s) => s.id === tile.dataset.homeStyle);
+          if (found) {
+            state.selected = found;
+            $('stageEngineTag').textContent = found.cat === 'cloud' ? 'STUDIO' : 'INSTANT';
+            $('stageStyleName').textContent = found.name;
+          }
+          switchTab('image');
+        });
+      });
+
+      // Wire Floating Live Mini-Bar
+      if ($('celoraMiniBar')) {
+        $('celoraMiniBar').addEventListener('click', (e) => {
+          if (e.target.closest('#lgMiniCamBtn')) return;
+          celoraHaptic('light');
+          switchTab('edit');
+        });
+      }
+      if ($('lgMiniCamBtn')) {
+        $('lgMiniCamBtn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          celoraHaptic('light');
+          if ($('cameraInput')) $('cameraInput').click();
+        });
+      }
+
+      // Start on Editorial Home tab cleanly
+      setTimeout(() => {
+        try {
+          const u = JSON.parse(localStorage.getItem('celora_user') || 'null');
+          if (u && u.name && $('homeAvatarBtn')) {
+            const parts = String(u.name).trim().split(/\s+/);
+            $('homeAvatarBtn').textContent = (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+          }
+        } catch (_) {}
+        switchTab('home');
+      }, 0);
       document.querySelectorAll('.filter-chip').forEach((c) => {
         c.addEventListener('click', () => {
           document.querySelectorAll('.filter-chip').forEach((x) => x.classList.remove('active'));
@@ -3501,6 +4384,9 @@
           syncTopButtons();
         }
 
+        const DRAFT_KEY = 'celora_lr_draft_v1';
+        let copiedRecipe = null;
+
         function syncTopButtons() {
           const hasImg = !!engine.image;
           $('lrUndoBtn').disabled = undoStack.length <= 1;
@@ -3508,6 +4394,8 @@
           $('lrAutoBtn').disabled = !hasImg;
           $('lrResetBtn').disabled = !hasImg;
           $('lrExportBtn').disabled = !hasImg;
+          if ($('lrCopyRecipeBtn')) $('lrCopyRecipeBtn').disabled = !hasImg;
+          if ($('lrPasteRecipeBtn')) $('lrPasteRecipeBtn').disabled = !hasImg || !copiedRecipe;
           $('lrHistToggleBtn').classList.toggle('active', showHist && hasImg);
           $('lrHistWrap').classList.toggle('show', showHist && hasImg);
         }
@@ -3524,6 +4412,13 @@
           engine.render();
           scheduleHistogram();
           syncTopButtons();
+          if (engine.image) {
+            try { localStorage.setItem(DRAFT_KEY, JSON.stringify(engine.adj)); } catch (_) {}
+            try {
+              const miniSrc = $('lrCanvas').toDataURL('image/jpeg', 0.45);
+              updateMiniBar('Resume Pro Edit', 'Draft auto-saved · Tap to continue', 0, miniSrc);
+            } catch (_) {}
+          }
         }
 
         function loadImageIntoEditor(imgEl) {
@@ -3783,14 +4678,59 @@
           showSaveToast('Edits reset');
         });
 
-        // Full-res local Save / Export
-        $('lrExportBtn').addEventListener('click', async () => {
+        // Copy & Paste Color Grade Recipe
+        if ($('lrCopyRecipeBtn')) {
+          $('lrCopyRecipeBtn').addEventListener('click', () => {
+            if (!engine.image) return;
+            copiedRecipe = LR.cloneAdjustments(engine.adj);
+            celoraHaptic('light');
+            syncTopButtons();
+            showSaveToast('Color grade copied ✓');
+          });
+        }
+        if ($('lrPasteRecipeBtn')) {
+          $('lrPasteRecipeBtn').addEventListener('click', () => {
+            if (!engine.image || !copiedRecipe) return;
+            engine.adj = LR.cloneAdjustments(copiedRecipe);
+            engine.markMasksDirty();
+            pushHistory();
+            renderControls();
+            renderAndSync();
+            celoraHaptic('medium');
+            showSaveToast('Color grade pasted ✓');
+          });
+        }
+
+        // Open 1-Tap Social Aspect Export Sheet (Original / 4:5 / 9:16 / 1:1)
+        async function performAspectExport(aspectMode) {
           if (!engine.image) return;
-          showSaveToast('Exporting full-res photo...');
+          if ($('lrExportSheet')) $('lrExportSheet').classList.remove('open');
+          showSaveToast('Exporting ' + aspectMode + ' full-res...');
           try {
-            const dataUrl = engine.exportFullRes('image/jpeg', 0.94);
+            let dataUrl = engine.exportFullRes('image/jpeg', 0.94);
             if (!dataUrl) throw new Error('Export failed');
-            const fname = `celora_edit_${Date.now()}.jpg`;
+            if (aspectMode !== 'original') {
+              const ratios = { '4:5': 4 / 5, '9:16': 9 / 16, '1:1': 1 };
+              const targetR = ratios[aspectMode] || 1;
+              dataUrl = await new Promise((resolve, reject) => {
+                const im = new Image();
+                im.onload = () => {
+                  const sw = im.naturalWidth, sh = im.naturalHeight;
+                  const srcR = sw / sh;
+                  let cw = sw, ch = sh, sx = 0, sy = 0;
+                  if (srcR > targetR) { cw = Math.round(sh * targetR); sx = Math.round((sw - cw) / 2); }
+                  else { ch = Math.round(sw / targetR); sy = Math.round((sh - ch) / 2); }
+                  const c = document.createElement('canvas');
+                  c.width = cw; c.height = ch;
+                  c.getContext('2d').drawImage(im, sx, sy, cw, ch, 0, 0, cw, ch);
+                  resolve(c.toDataURL('image/jpeg', 0.94));
+                };
+                im.onerror = reject;
+                im.src = dataUrl;
+              });
+            }
+            const tag = aspectMode.replace(':', 'x');
+            const fname = `celora_${tag}_${Date.now()}.jpg`;
             const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
             if (capFs && typeof capFs.writeFile === 'function') {
               const b64 = dataUrl.split(',')[1];
@@ -3807,7 +4747,8 @@
                   recursive: true
                 });
               });
-              showSaveToast('Saved edited photo ✓');
+              celoraHaptic('medium');
+              showSaveToast('Saved ' + aspectMode + ' photo (no watermark) ✓');
             } else {
               const a = document.createElement('a');
               a.href = dataUrl;
@@ -3815,11 +4756,22 @@
               document.body.appendChild(a);
               a.click();
               a.remove();
-              showSaveToast('Downloaded edited photo ✓');
+              celoraHaptic('medium');
+              showSaveToast('Downloaded ' + aspectMode + ' photo ✓');
             }
           } catch (err) {
             showSaveToast('Export failed: ' + (err.message || 'error'));
           }
+        }
+
+        $('lrExportBtn').addEventListener('click', () => {
+          if (!engine.image) return;
+          celoraHaptic('light');
+          if ($('lrExportSheet')) $('lrExportSheet').classList.add('open');
+          else performAspectExport('original');
+        });
+        document.querySelectorAll('#lrExportSheet .export-aspect-btn').forEach((btn) => {
+          btn.addEventListener('click', () => performAspectExport(btn.dataset.aspect));
         });
 
         // Category switching
