@@ -259,7 +259,7 @@
         document.getElementById('landAccName').textContent = nm;
         document.getElementById('landAccEmail').textContent = user.email || '';
         document.getElementById('landSignOutBtn').style.display = 'flex';
-        if (user.is_admin) document.getElementById('landOwnerLink').style.display = 'flex';
+        if (user.is_owner || user.is_admin) document.getElementById('landOwnerLink').style.display = 'flex';
       }
       accBtn.addEventListener('click', (e) => { e.stopPropagation(); accPop.classList.toggle('open'); });
       document.addEventListener('click', (e) => { if (!e.target.closest('.nav-actions')) accPop.classList.remove('open'); });

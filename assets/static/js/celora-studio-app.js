@@ -31,13 +31,13 @@
   ];
 
   const WORKFLOWS = [
-    { id: 'wf_light', label: 'Fix Lighting', action: () => openSampleOrLatest({ tool: 'edit', auto: true }) },
-    { id: 'wf_color', label: 'Color Grade', action: () => openSampleOrLatest({ tool: 'edit', openSec: 'color' }) },
-    { id: 'wf_bw', label: 'B&W Noir', action: () => openSampleOrLatest({ tool: 'presets', presetId: 'pr_noir_bw' }) },
-    { id: 'wf_anime', label: 'AI Anime', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'cloud_ghibli' }) },
-    { id: 'wf_3d', label: '3D Cinema', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'cloud_pixar' }) },
-    { id: 'wf_video', label: 'AI Video', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'video' }) },
-    { id: 'wf_gif', label: 'AI GIF', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }) },
+    { id: 'wf_anime', label: 'AI Anime', pro: false, action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'cloud_ghibli' }) },
+    { id: 'wf_3d', label: '3D Cinema', pro: false, action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'cloud_pixar' }) },
+    { id: 'wf_light', label: 'Fix Lighting', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'edit', auto: true }) : openProGate('Web Darkroom Editor') },
+    { id: 'wf_color', label: 'Color Grade', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'edit', openSec: 'color' }) : openProGate('Color Grading Studio') },
+    { id: 'wf_bw', label: 'B&W Noir', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'presets', presetId: 'pr_noir_bw' }) : openProGate('Pro Presets') },
+    { id: 'wf_video', label: 'AI Video', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'ai', aiTab: 'video' }) : openProGate('AI Video Studio') },
+    { id: 'wf_gif', label: 'AI GIF', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }) : openProGate('AI GIF Studio') },
   ];
 
   const CHECKLIST_ITEMS = [
@@ -48,6 +48,7 @@
   ];
 
   const app = {
+    token: localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '',
     user: null,
     authMode: 'login',
     view: 'home',
@@ -130,6 +131,37 @@
     if (!wasOpen) el.classList.add('open');
   }
 
+  function isProUser() {
+    return Boolean(app.user && (app.user.is_pro || app.user.is_owner));
+  }
+
+  function authHeaders(extra) {
+    const h = Object.assign({}, extra || {});
+    if (app.token) h['Authorization'] = 'Bearer ' + app.token;
+    return h;
+  }
+
+  function openProGate(featureLabel) {
+    if ($('stProTitle')) $('stProTitle').textContent = featureLabel ? ('Unlock ' + featureLabel) : 'Upgrade to CeloraPRO';
+    if ($('stProWaitEmail')) $('stProWaitEmail').value = (app.user && app.user.email) || '';
+    if ($('stProWaitMsg')) $('stProWaitMsg').textContent = '';
+    $('stProModal').classList.add('open');
+    mountCardMascots();
+  }
+
+  function mountCardMascots() {
+    if (!window.CeloraUI || !window.CeloraUI.mountBot) return;
+    const saved = window.CeloraUI.getSavedBotType ? window.CeloraUI.getSavedBotType() : 'star';
+    const savedColor = localStorage.getItem('celora_bot_avatar_color') || null;
+    ['stAuthMascot', 'stProMascot'].forEach((id) => {
+      const el = $(id);
+      if (el) {
+        el.innerHTML = '';
+        window.CeloraUI.mountBot(el, { type: saved, size: 22, color: savedColor, interactive: false });
+      }
+    });
+  }
+
   // =========================================================================
   // MASCOT & ACCOUNT
   // =========================================================================
@@ -183,29 +215,43 @@
 
   async function fetchAuthAndCloud() {
     try {
-      const res = await fetch('/api/auth/me', { credentials: 'include' });
+      const res = await fetch('/api/auth/me', { credentials: 'include', headers: authHeaders() });
       const data = await res.json();
-      if (data && data.authenticated && data.user) {
+      if (res.ok && data && (data.authenticated || data.ok) && data.user) {
         app.user = data.user;
-        const initial = (data.user.name || data.user.email || 'U').trim().charAt(0).toUpperCase();
+        try { localStorage.setItem('celora_user', JSON.stringify(data.user)); } catch (_) {}
+        document.body.classList.remove('studio-locked');
+        if (app.user) $('stAuthModal').classList.remove('open');
+        if ($('stProModal')) $('stProModal').classList.remove('open');
+        if ($('stPresetModal')) $('stPresetModal').classList.remove('open');
+        const fullName = (data.user.fullname || data.user.name || '').trim();
+        const initial = (fullName || data.user.email || 'U').charAt(0).toUpperCase();
         $('stAccBtn').textContent = initial;
-        $('stAccName').textContent = data.user.name || 'Creator';
+        $('stAccName').textContent = (fullName || 'Creator') + (isProUser() ? ' · PRO' : ' · Free');
         $('stAccEmail').textContent = data.user.email || '';
         $('stSignInOutLbl').textContent = 'Sign Out';
-        $('stWelcomeTitle').textContent = 'Welcome back, ' + (data.user.name ? data.user.name.split(' ')[0] : 'Creator');
-        $('stOwnerLink').style.display = data.user.is_admin ? 'flex' : 'none';
+        $('stWelcomeTitle').textContent = 'Welcome back, ' + (fullName ? fullName.split(' ')[0] : 'Creator');
+        $('stOwnerLink').style.display = (data.user.is_owner || data.user.is_admin) ? 'flex' : 'none';
+        renderWorkflows();
         await syncCloudGallery(true);
       } else {
         app.user = null;
+        app.token = '';
+        localStorage.removeItem('celora_token');
+        localStorage.removeItem('cs_auth_token');
         $('stAccBtn').textContent = 'U';
         $('stAccName').textContent = 'Guest';
-        $('stAccEmail').textContent = 'Sign in to sync Cloud Gallery';
+        $('stAccEmail').textContent = 'Sign in required';
         $('stSignInOutLbl').textContent = 'Sign In';
         $('stOwnerLink').style.display = 'none';
+        document.body.classList.add('studio-locked');
         mergePhotos([]);
+        openAuthModal('login', true);
       }
     } catch (_) {
+      document.body.classList.add('studio-locked');
       mergePhotos([]);
+      openAuthModal('login', true);
     }
   }
 
@@ -218,7 +264,7 @@
       return;
     }
     try {
-      const res = await fetch('/api/history', { credentials: 'include' });
+      const res = await fetch('/api/history', { credentials: 'include', headers: authHeaders() });
       if (!res.ok) throw new Error('Sync failed');
       const data = await res.json();
       const items = (data.history || data.items || []).map((item) => {
@@ -301,7 +347,8 @@
     WORKFLOWS.forEach((wf) => {
       const btn = document.createElement('button');
       btn.className = 'wf-btn';
-      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg><span>' + wf.label + '</span>';
+      const badge = (wf.pro && !isProUser()) ? '<span class="pro-pill-tag" style="margin-top:2px;">PRO</span>' : '';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg><span>' + wf.label + '</span>' + badge;
       btn.addEventListener('click', wf.action);
       row.appendChild(btn);
     });
@@ -405,7 +452,7 @@
       const tile = document.createElement('div');
       tile.className = 'media-tile';
       tile.innerHTML = '<img src="/static/celora_samples/sample_orig.jpg" alt="' + pr.name + '" /><span class="tile-badge">Preset · ' + pr.name + '</span>';
-      tile.addEventListener('click', () => openSampleOrLatest({ tool: 'presets', presetId: pr.id }));
+      tile.addEventListener('click', () => isProUser() ? openSampleOrLatest({ tool: 'presets', presetId: pr.id }) : openProGate('Pro Presets'));
       grid.appendChild(tile);
     });
   }
@@ -483,7 +530,8 @@
     app.splitActive = false;
     app.beforeHeld = false;
     app.eydropperActive = false;
-    app.tool = o.tool || 'edit';
+    const reqTool = o.tool || (isProUser() ? 'edit' : 'ai');
+    app.tool = (!isProUser() && (reqTool === 'edit' || reqTool === 'presets' || reqTool === 'crop')) ? 'ai' : reqTool;
     if (o.openSec) app.openSections[o.openSec] = true;
     if (o.aiTab) app.aiTab = o.aiTab;
     if (o.aiStyle) app.aiStyle = o.aiStyle;
@@ -1205,7 +1253,7 @@
       b.className = 'pill-btn ' + (app.aiTab === t.id ? '' : 'ghost');
       b.style.justifyContent = 'center';
       b.textContent = t.label;
-      b.addEventListener('click', () => { app.aiTab = t.id; renderInspector(); });
+      b.addEventListener('click', () => { if ((t.id === 'video' || t.id === 'gif') && !isProUser()) { openProGate(t.label + ' Studio'); return; } app.aiTab = t.id; renderInspector(); });
       tabs.appendChild(b);
     });
     root.appendChild(tabs);
@@ -1289,7 +1337,7 @@
       }
 
       const endpoint = app.aiTab === 'photo' ? '/api/image' : (app.aiTab === 'video' ? '/api/video/generate' : '/api/gif');
-      const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'include' });
+      const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
 
@@ -1330,7 +1378,7 @@
   async function pollAiJob(jobId) {
     for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await fetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include' });
+      const res = await fetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders() });
       if (!res.ok) continue;
       const data = await res.json();
       if (data.status === 'failed' || data.error) throw new Error(data.error || 'AI job failed');
@@ -1381,7 +1429,7 @@
       try {
         await fetch('/api/creations/save', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           credentials: 'include',
           body: JSON.stringify({
             image_data: dataUrl,
@@ -1396,18 +1444,25 @@
   // =========================================================================
   // AUTH MODAL
   // =========================================================================
-  function openAuthModal(mode) {
+  function openAuthModal(mode, mandatory) {
     app.authMode = mode || 'login';
     const isReg = app.authMode === 'register';
-    $('stAuthTitle').textContent = isReg ? 'Create CeloraPRO Account' : 'Sign in to CeloraPRO';
-    $('stAuthSubmitBtn').textContent = isReg ? 'Create Account' : 'Sign In';
-    $('stAuthToggleBtn').textContent = isReg ? 'Already have an account? Sign in' : 'Create a new account';
+    const isForgot = app.authMode === 'forgot';
+    $('stAuthTitle').textContent = isReg ? 'Create CeloraPRO Account' : (isForgot ? 'Reset Password' : 'Sign in to CeloraPRO');
+    $('stAuthSubmitBtn').textContent = isReg ? 'Create Account' : (isForgot ? 'Reset Password' : 'Sign In');
+    $('stAuthToggleBtn').textContent = isReg ? 'Already have an account? Sign in' : (isForgot ? 'Back to Sign In' : 'Create a new account');
     $('stAuthName').style.display = isReg ? 'block' : 'none';
-    $('stAuthOtpRow').style.display = isReg ? 'flex' : 'none';
+    $('stAuthPass').placeholder = isForgot ? 'New password' : 'Password';
+    $('stAuthOtpRow').style.display = (isReg || isForgot) ? 'flex' : 'none';
     if ($('stAuthConsentRow')) $('stAuthConsentRow').style.display = isReg ? 'flex' : 'none';
     if ($('stAuthConsent')) $('stAuthConsent').checked = false;
+    if ($('stAuthForgotBtn')) $('stAuthForgotBtn').style.display = isForgot ? 'none' : 'inline';
+    const locked = Boolean(mandatory || !app.user);
+    if ($('stAuthCloseBtn')) $('stAuthCloseBtn').style.display = locked ? 'none' : 'inline';
+    if ($('stAuthHomeLink')) $('stAuthHomeLink').style.display = locked ? 'inline' : 'none';
     $('stAuthErr').textContent = '';
     $('stAuthModal').classList.add('open');
+    mountCardMascots();
   }
 
   async function submitAuth() {
@@ -1416,13 +1471,28 @@
     const name = $('stAuthName').value.trim();
     const otp = $('stAuthOtp').value.trim();
     $('stAuthErr').textContent = '';
+    if (!email) { $('stAuthErr').textContent = 'Please enter your email address.'; return; }
     try {
-      const url = app.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      if (app.authMode === 'forgot') {
+        if (!otp || !password) { $('stAuthErr').textContent = 'Enter your 6-digit code and new password.'; return; }
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, otp_code: otp, new_password: password }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Password reset failed');
+        showToast('Password updated — please sign in');
+        openAuthModal('login', !app.user);
+        return;
+      }
       if (app.authMode === 'register' && $('stAuthConsent') && !$('stAuthConsent').checked) {
-      $('stAuthErr').textContent = 'Please agree to the Terms & Conditions and Privacy Policy.';
-      return;
-    }
-    const body = app.authMode === 'register' ? { fullname: name, email, password, otp_code: otp, accepted_terms: true } : { email, password };
+        $('stAuthErr').textContent = 'Please agree to the Terms & Conditions and Privacy Policy.';
+        return;
+      }
+      const url = app.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const body = app.authMode === 'register'
+        ? { fullname: name, email, password, otp_code: otp, accepted_terms: true, device_name: 'CeloraPRO Web Studio' }
+        : { email, password, device_name: 'CeloraPRO Web Studio' };
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1430,8 +1500,13 @@
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Authentication failed');
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Authentication failed');
+      if (data.token) {
+        app.token = data.token;
+        try { localStorage.setItem('celora_token', data.token); } catch (_) {}
+      }
       $('stAuthModal').classList.remove('open');
+      document.body.classList.remove('studio-locked');
       await fetchAuthAndCloud();
       showToast('Signed in to CeloraPRO');
     } catch (err) {
@@ -1449,8 +1524,8 @@
     });
     $('stPlusBtn').addEventListener('click', (ev) => { ev.stopPropagation(); togglePopover('stPlusPop'); });
     $('popUploadPhoto').addEventListener('click', () => { closeAllPopovers(); $('stPhotoInput').click(); });
-    $('popNewAiVideo').addEventListener('click', () => { closeAllPopovers(); openSampleOrLatest({ tool: 'ai', aiTab: 'video' }); });
-    $('popNewAiGif').addEventListener('click', () => { closeAllPopovers(); openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }); });
+    $('popNewAiVideo').addEventListener('click', () => { closeAllPopovers(); if (!isProUser()) { openProGate('AI Video Studio'); return; } openSampleOrLatest({ tool: 'ai', aiTab: 'video' }); });
+    $('popNewAiGif').addEventListener('click', () => { closeAllPopovers(); if (!isProUser()) { openProGate('AI GIF Studio'); return; } openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }); });
 
     // Top bar
     $('stSyncBtn').addEventListener('click', () => syncCloudGallery(false));
@@ -1466,7 +1541,8 @@
     $('stSignInOutBtn').addEventListener('click', async () => {
       closeAllPopovers();
       if (app.user) {
-        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders() });
+        app.token = ''; localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
         await fetchAuthAndCloud();
         showToast('Signed out');
       } else {
@@ -1575,11 +1651,21 @@
     });
     $('stSavePresetBtn').addEventListener('click', () => {
       closeAllPopovers();
-      const name = window.prompt('Preset name:', 'My Preset ' + (app.userPresets.length + 1));
-      if (!name || !name.trim()) return;
-      app.userPresets.unshift({ id: 'up_' + Date.now(), name: name.trim(), cat: 'Yours', adj: E.cloneState(app.state) });
+      if (!isProUser()) { openProGate('Custom Presets'); return; }
+      $('stPresetNameInput').value = 'My Preset ' + (app.userPresets.length + 1);
+      $('stPresetModal').classList.add('open');
+      setTimeout(() => $('stPresetNameInput').focus(), 60);
+    });
+    const closePresetModal = () => $('stPresetModal').classList.remove('open');
+    $('stPresetCloseBtn').addEventListener('click', closePresetModal);
+    $('stPresetCancelBtn').addEventListener('click', closePresetModal);
+    $('stPresetConfirmBtn').addEventListener('click', () => {
+      const name = ($('stPresetNameInput').value || '').trim();
+      if (!name) return;
+      app.userPresets.unshift({ id: 'up_' + Date.now(), name, cat: 'Yours', adj: E.cloneState(app.state) });
       saveJson('celora_st_presets', app.userPresets);
-      showToast('Saved preset "' + name.trim() + '"');
+      closePresetModal();
+      showToast('Saved preset "' + name + '"');
       if (app.tool === 'presets') renderInspector();
     });
     $('stExportBorderBtn').addEventListener('click', () => { closeAllPopovers(); exportCurrent({ addBorder: true }); });
@@ -1587,7 +1673,12 @@
 
     qsa('.ed-right-rail .icon-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        app.tool = btn.dataset.tool;
+        const t = btn.dataset.tool;
+        if (!isProUser() && (t === 'edit' || t === 'presets' || t === 'crop')) {
+          openProGate(t === 'edit' ? 'Web Darkroom Editor' : (t === 'presets' ? 'Pro Presets' : 'Crop & Straighten'));
+          return;
+        }
+        app.tool = t;
         updateToolRailUI();
         renderInspector();
       });
@@ -1654,21 +1745,46 @@
     window.addEventListener('pointerup', () => { draggingSplit = false; });
 
     // Modals
-    $('stAuthCloseBtn').addEventListener('click', () => $('stAuthModal').classList.remove('open'));
-    $('stAuthToggleBtn').addEventListener('click', () => openAuthModal(app.authMode === 'login' ? 'register' : 'login'));
+    $('stAuthCloseBtn').addEventListener('click', () => { if (app.user) $('stAuthModal').classList.remove('open'); });
+    $('stAuthToggleBtn').addEventListener('click', () => openAuthModal(app.authMode === 'login' ? 'register' : 'login', !app.user));
+    if ($('stAuthForgotBtn')) $('stAuthForgotBtn').addEventListener('click', () => openAuthModal('forgot', !app.user));
     $('stAuthSubmitBtn').addEventListener('click', submitAuth);
     $('stSendOtpBtn').addEventListener('click', async () => {
       const email = $('stAuthEmail').value.trim();
       if (!email) return ($('stAuthErr').textContent = 'Enter your email first');
       try {
-        const res = await fetch('/api/auth/send-otp', {
+        const ep = app.authMode === 'forgot' ? '/api/auth/forgot-password' : '/api/auth/send-otp';
+        const res = await fetch(ep, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not send code');
-        showToast('Verification code sent');
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Could not send code');
+        showToast('6-digit code sent to ' + email);
       } catch (err) {
         $('stAuthErr').textContent = err.message;
+      }
+    });
+    if ($('stProCloseBtn')) $('stProCloseBtn').addEventListener('click', () => $('stProModal').classList.remove('open'));
+    if ($('stProWaitBtn')) $('stProWaitBtn').addEventListener('click', async () => {
+      const email = ($('stProWaitEmail').value || '').trim();
+      const msg = $('stProWaitMsg');
+      if (!email || !email.includes('@')) { msg.style.color = '#F87171'; msg.textContent = 'Enter a valid email address.'; return; }
+      $('stProWaitBtn').disabled = true;
+      try {
+        const res = await fetch('/api/waitlist', {
+          method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ email, source: 'web_studio_pro_gate' }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Could not join waitlist');
+        msg.style.color = 'var(--success)';
+        msg.textContent = "You're on the CeloraPRO priority waitlist!";
+        showToast('Joined CeloraPRO Waitlist');
+      } catch (err) {
+        msg.style.color = '#F87171';
+        msg.textContent = err.message;
+      } finally {
+        $('stProWaitBtn').disabled = false;
       }
     });
 
@@ -1720,9 +1836,9 @@
         toggleSplit();
       } else if (!mod && !ev.shiftKey) {
         const k = ev.key.toLowerCase();
-        if (k === 'e') { app.tool = 'edit'; updateToolRailUI(); renderInspector(); }
-        else if (k === 'p') { app.tool = 'presets'; updateToolRailUI(); renderInspector(); }
-        else if (k === 'c') { app.tool = 'crop'; updateToolRailUI(); renderInspector(); }
+        if (k === 'e') { if (!isProUser()) { openProGate('Web Darkroom Editor'); return; } app.tool = 'edit'; updateToolRailUI(); renderInspector(); }
+        else if (k === 'p') { if (!isProUser()) { openProGate('Pro Presets'); return; } app.tool = 'presets'; updateToolRailUI(); renderInspector(); }
+        else if (k === 'c') { if (!isProUser()) { openProGate('Crop & Straighten'); return; } app.tool = 'crop'; updateToolRailUI(); renderInspector(); }
         else if (k === 'a') { app.tool = 'ai'; updateToolRailUI(); renderInspector(); }
       }
     });

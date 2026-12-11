@@ -436,3 +436,72 @@ a { color: inherit; text-decoration: none; }
     border-left: none; border-top: 1px solid var(--border); padding: 0 8px;
   }
 }
+
+/* Autofill Dark Fix (prevents browser white autofill box) */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #101014 inset !important;
+  -webkit-text-fill-color: #F2F2F5 !important;
+  caret-color: #F2F2F5 !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Mandatory Guest Lock Blur */
+body.studio-locked .studio-shell {
+  filter: blur(12px) brightness(0.55);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Branded 2-Column CeloraPRO Card Modal (Auth & Pro Showcase) */
+.celora-card-modal {
+  width: 100%; max-width: 780px; padding: 0; overflow: hidden;
+  display: grid; grid-template-columns: 310px 1fr;
+  background: #141418; border: 1px solid var(--border-hi);
+  border-radius: 22px; box-shadow: 0 32px 90px rgba(0, 0, 0, 0.85);
+}
+.celora-card-visual {
+  position: relative; min-height: 430px; overflow: hidden;
+  background: #0A0A0D; display: flex; flex-direction: column; justify-content: flex-end;
+}
+.celora-card-visual img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0.78;
+}
+.celora-card-visual::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10,10,14,0.18) 0%, rgba(10,10,14,0.92) 82%, #0B0B0F 100%);
+}
+.celora-card-vbody {
+  position: relative; z-index: 2; padding: 24px 22px;
+}
+.celora-card-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 6px; border-radius: 999px;
+  background: rgba(16,16,22,0.82); border: 1px solid rgba(255,255,255,0.14);
+  font-size: 12px; font-weight: 600; margin-bottom: 12px;
+}
+.celora-card-form {
+  padding: 28px 30px; display: flex; flex-direction: column; justify-content: center;
+}
+.pro-pill-tag {
+  display: inline-block; padding: 2px 7px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue-hi);
+  font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+}
+.pro-feature-list {
+  list-style: none; padding: 0; margin: 12px 0 18px; display: flex; flex-direction: column; gap: 8px;
+}
+.pro-feature-list li {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; color: #D4D4DC;
+}
+.pro-feature-list li::before {
+  content: '✓'; color: var(--blue-hi); font-weight: 700;
+}
+@media (max-width: 720px) {
+  .celora-card-modal { grid-template-columns: 1fr; max-width: 420px; }
+  .celora-card-visual { min-height: 155px; }
+  .celora-card-form { padding: 20px; }
+}

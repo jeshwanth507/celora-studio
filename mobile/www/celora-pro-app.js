@@ -1504,7 +1504,8 @@
       $('fileVideoInput').onchange = async (e) => {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
-        await submitAiJob(ed.aiMode === 'video' ? '/api/video' : '/api/gif', f, ed.aiMode === 'video' ? 'video' : 'media_file');
+        if (!isProUser()) { openProGate(ed.aiMode === 'video' ? 'AI Video Studio' : 'AI GIF Studio'); return; }
+      await submitAiJob(ed.aiMode === 'video' ? '/api/video' : '/api/gif', f, ed.aiMode === 'video' ? 'video' : 'media_file');
       };
       $('fileVideoInput').click();
       return;
@@ -1755,17 +1756,61 @@
     }
   }
 
+  function isProUser() {
+    return Boolean(app.user && (app.user.is_pro || app.user.is_owner));
+  }
+
+  function mountMobileCardMascot(elId) {
+    const el = $(elId);
+    if (!el || !window.CeloraUI || !window.CeloraUI.mountBot) return;
+    const t = window.CeloraUI.getSavedBotType ? window.CeloraUI.getSavedBotType() : 'star';
+    const c = localStorage.getItem('celora_bot_avatar_color') || null;
+    el.innerHTML = '';
+    window.CeloraUI.mountBot(el, { type: t, size: 28, color: c, interactive: false });
+  }
+
+  function openProGate(label) {
+    if ($('proGateTitle')) $('proGateTitle').textContent = label || 'CeloraPRO Exclusive';
+    if ($('proGateEmail')) $('proGateEmail').value = (app.user && app.user.email) || '';
+    if ($('proGateMsg')) $('proGateMsg').textContent = '';
+    $('proGateModal').classList.add('open');
+    mountMobileCardMascot('proGateMascot');
+  }
+
+  async function refreshUserProfile() {
+    if (!app.token) return;
+    try {
+      const r = await fetch(app.serverUrl + '/api/auth/me', { headers: { Authorization: 'Bearer ' + app.token } });
+      if (r.status === 401) {
+        app.token = ''; app.user = null;
+        localStorage.removeItem('celora_token'); localStorage.removeItem('celora_user');
+        openAuthScreen('login');
+        return;
+      }
+      const d = await r.json();
+      if (r.ok && d && d.user) {
+        app.user = d.user;
+        localStorage.setItem('celora_user', JSON.stringify(d.user));
+        updateSettingsUI();
+      }
+    } catch (_) {}
+  }
+
   function openAuthScreen(mode) {
     app.authMode = mode || 'login';
     const isReg = app.authMode === 'register';
+    const isForgot = app.authMode === 'forgot';
     $('authName').style.display = isReg ? 'block' : 'none';
-    $('authOtpRow').style.display = isReg ? 'flex' : 'none';
+    $('authPass').placeholder = isForgot ? 'New password' : 'Password';
+    $('authOtpRow').style.display = (isReg || isForgot) ? 'flex' : 'none';
     if ($('authConsentRow')) $('authConsentRow').style.display = isReg ? 'flex' : 'none';
     if ($('authConsent')) $('authConsent').checked = false;
-    $('authSubmitBtn').textContent = isReg ? 'Create Account' : 'Sign In';
-    $('authToggleModeBtn').textContent = isReg ? 'Have an account? Sign In' : 'Create account';
+    if ($('authForgotBtn')) $('authForgotBtn').style.display = isForgot ? 'none' : 'inline';
+    $('authSubmitBtn').textContent = isReg ? 'Create Account' : (isForgot ? 'Reset Password' : 'Sign In');
+    $('authToggleModeBtn').textContent = isReg ? 'Have an account? Sign In' : (isForgot ? 'Back to Sign In' : 'Create account');
     $('authErr').classList.remove('show');
     $('authScreen').classList.add('open');
+    mountMobileCardMascot('authCardMascot');
   }
 
   function compareSemver(a, b) {
@@ -2230,13 +2275,37 @@
 
     // Auth Screen events
     $('authToggleModeBtn').addEventListener('click', () => openAuthScreen(app.authMode === 'login' ? 'register' : 'login'));
-    $('authSkipBtn').addEventListener('click', () => $('authScreen').classList.remove('open'));
+    if ($('authForgotBtn')) $('authForgotBtn').addEventListener('click', () => openAuthScreen('forgot'));
+    if ($('proGateCloseBtn')) $('proGateCloseBtn').addEventListener('click', () => $('proGateModal').classList.remove('open'));
+    if ($('proGateJoinBtn')) $('proGateJoinBtn').addEventListener('click', async () => {
+      const email = ($('proGateEmail').value || '').trim();
+      const msg = $('proGateMsg');
+      if (!email || !email.includes('@')) { msg.style.color = '#F87171'; msg.textContent = 'Enter a valid email.'; return; }
+      $('proGateJoinBtn').disabled = true;
+      try {
+        const r = await fetch(app.serverUrl + '/api/waitlist', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, source: 'mobile_pro_gate' }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'Could not join waitlist');
+        msg.style.color = '#4ADE80';
+        msg.textContent = "You're on the CeloraPRO waitlist!";
+        showToast('Joined CeloraPRO Waitlist');
+      } catch (err) {
+        msg.style.color = '#F87171';
+        msg.textContent = err.message;
+      } finally {
+        $('proGateJoinBtn').disabled = false;
+      }
+    });
     $('sendOtpBtn').addEventListener('click', async () => {
       const email = $('authEmail').value.trim();
       if (!email) { $('authErr').textContent = 'Enter your email first.'; $('authErr').classList.add('show'); return; }
       $('sendOtpBtn').textContent = 'Sending...';
       try {
-        const r = await fetch(app.serverUrl + '/api/auth/send-otp', {
+        const otpEp = app.authMode === 'forgot' ? '/api/auth/forgot-password' : '/api/auth/send-otp';
+        const r = await fetch(app.serverUrl + otpEp, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email }),
@@ -2260,6 +2329,17 @@
       $('authSubmitBtn').disabled = true;
       $('authErr').classList.remove('show');
       try {
+        if (app.authMode === 'forgot') {
+          const rr = await fetch(app.serverUrl + '/api/auth/reset-password', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, otp_code, new_password: password }),
+          });
+          const rd = await rr.json();
+          if (!rr.ok || !rd.ok) throw new Error(rd.error || 'Password reset failed');
+          showToast('Password updated — please sign in');
+          openAuthScreen('login');
+          return;
+        }
         const ep = app.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
         const r = await fetch(app.serverUrl + ep, {
           method: 'POST',
@@ -2310,6 +2390,11 @@
   renderAllLibraries();
   renderStylesShowcase();
   loadServerStyles();
-  loadCloudHistory();
+  if (!app.token) {
+    openAuthScreen('login');
+  } else {
+    refreshUserProfile();
+    loadCloudHistory();
+  }
   setTimeout(() => checkForUpdates(false), 3200);
 })();

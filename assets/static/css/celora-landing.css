@@ -468,3 +468,8 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
   .split-row.reverse .ba-box { order: 0; }
   .nav-links { display: none; }
 }
+
+input:-webkit-autofill, input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #101014 inset !important;
+  -webkit-text-fill-color: #F2F2F5 !important;
+}
