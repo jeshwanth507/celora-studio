@@ -20,6 +20,9 @@ import mimetypes
 import os
 from pathlib import Path
 from PIL import Image, ImageOps
+
+# Prevent image decompression-bomb OOM attacks (25 MP cap)
+Image.MAX_IMAGE_PIXELS = 25_000_000
 import secrets
 import time
 import threading
@@ -131,6 +134,26 @@ def _sanitize_uploaded_image(path: Path) :
         return None
     except Exception:
         return "Uploaded file is not a valid image."
+
+_PROHIBITED_PROMPT_RE = re.compile(
+    r"\b("
+    r"csam|child\s*porn|underage\s*(nude|sex|nsfw)|loli|shota|"
+    r"deepfake\s*(nude|porn|sex)|non[- ]?consensual\s*(nude|intimate)|revenge\s*porn|"
+    r"nude\s*minor|sexual\s*assault|rape|bestiality|snuff\s*film|"
+    r"terrorist\s*attack|bomb\s*making|self[- ]?harm|suicide\s*tutorial"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _validate_safe_prompt(prompt: str):
+    """Screen AI generation prompts against Celora Acceptable Use & Safety Policy."""
+    if not prompt:
+        return None
+    if _PROHIBITED_PROMPT_RE.search(prompt):
+        return "This prompt violates Celora's Acceptable Use & Safety Policy and cannot be processed."
+    return None
+
 
 
 
@@ -554,6 +577,11 @@ def api_auth_register(request):
     password = str(body.get("password", ""))
     device = _sanitize_text(body.get("device_name", "Celora App"), max_len=80, default="Celora App")
 
+    raw_terms = body.get("accepted_terms", None)
+    if raw_terms is not None and not _is_truthy(raw_terms):
+        return _cors(JsonResponse({"ok": False, "error": "Please agree to the Terms & Conditions and Privacy Policy to register."}, status=400))
+    terms_accepted = _is_truthy(raw_terms) if raw_terms is not None else False
+
     if not email or "@" not in email:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
     pw_err = _validate_strong_password(password)
@@ -583,7 +611,7 @@ def api_auth_register(request):
         return _cors(JsonResponse({"ok": False, "error": "An account with this email already exists."}, status=409))
 
     token = _issue_token(user, device)
-    _audit("register", request, user=user, device_name=device, detail="New account registered")
+    _audit("register", request, user=user, device_name=device, detail="New account registered (Terms & Privacy accepted)" if terms_accepted else "New account registered")
     return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
 
 
@@ -1556,7 +1584,9 @@ def api_app_version(request):
     default_notes = "New Celora release available with latest fixes and improvements."
     fallback_payload = {
         "ok": True,
-        "latest_version": "1.4.0",
+        "fallback": True,
+        "latest_version": "2.0.0",
+        "version_name": "2.0.0",
         "download_url": f"https://github.com/{repo_slug}/releases/latest/download/Celora.apk",
         "release_notes": default_notes,
         "min_version": min_ver,
@@ -1598,21 +1628,28 @@ def api_app_version(request):
 
         # 2. Rate-limit-free fallback: follow /releases/latest 302 Location header -> /releases/tag/vX.Y.Z
         if not tag:
-            redir = _req.head(
-                f"https://github.com/{repo_slug}/releases/latest",
-                headers=ua,
-                allow_redirects=False,
-                timeout=6,
-            )
-            loc = redir.headers.get("Location", "")
-            if "/releases/tag/" in loc:
-                tag = loc.rsplit("/releases/tag/", 1)[-1].split("?")[0].strip()
+            for method in (_req.head, _req.get):
+                try:
+                    redir = method(
+                        f"https://github.com/{repo_slug}/releases/latest",
+                        headers=ua,
+                        allow_redirects=False,
+                        timeout=6,
+                    )
+                    loc = redir.headers.get("Location", "")
+                    if "/releases/tag/" in loc:
+                        tag = loc.rsplit("/releases/tag/", 1)[-1].split("?")[0].strip()
+                        break
+                except Exception:
+                    continue
 
         if tag:
             clean_ver = tag.lstrip("vV")
             payload = {
                 "ok": True,
+                "fallback": False,
                 "latest_version": clean_ver,
+                "version_name": clean_ver,
                 "download_url": apk_url or f"https://github.com/{repo_slug}/releases/download/{tag}/Celora.apk",
                 "release_notes": notes or f"Celora v{clean_ver} is ready to download and install.",
                 "published_at": published_at,
@@ -1874,6 +1911,11 @@ def api_video_generate(request):
     sync_audio = _is_truthy(request.POST.get("sync_audio", "1"))
     hf_token = _resolve_hf_token(request, user)
 
+    prompt_err = _validate_safe_prompt(prompt)
+    if prompt_err:
+        _audit("prompt_blocked", request, user=user, detail=f"Blocked {mode} prompt")
+        return _cors(JsonResponse({"ok": False, "error": prompt_err}, status=400))
+
     if mode == "text_to_video" and not prompt:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a prompt to generate a video."}, status=400))
 
@@ -1887,6 +1929,11 @@ def api_video_generate(request):
             return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
         rec = Image_c.objects.create(owner=user, image=up_img)
         source_path = Path(settings.MEDIA_ROOT) / str(rec.image)
+        img_err = _sanitize_uploaded_image(source_path)
+        if img_err:
+            source_path.unlink(missing_ok=True)
+            rec.delete()
+            return _cors(JsonResponse({"ok": False, "error": img_err}, status=400))
     elif mode == "video_to_video":
         up_vid = request.FILES.get("video")
         if not up_vid:

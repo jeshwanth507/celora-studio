@@ -30,7 +30,7 @@
     cloudItems: [],     // loaded from /api/history
     aiStyles: [
       { id: 'cloud_ghibli',     name: 'Pastoral Watercolor', tier: 'Signature', img: 'samples/sample_painted_anime.jpg' },
-      { id: 'cloud_3d',         name: '3D Cinema',           tier: 'Signature', img: 'samples/sample_stylized_3d.jpg' },
+      { id: 'cloud_pixar',         name: '3D Cinema',           tier: 'Signature', img: 'samples/sample_stylized_3d.jpg' },
       { id: 'cloud_anime_hd',   name: 'Celestial Anime',     tier: 'Signature', img: 'samples/sample_anime_cinema.jpg' },
       { id: 'cloud_comic',      name: 'Graphic Novel',       tier: 'Signature', img: 'samples/sample_comic.jpg' },
       { id: 'cloud_shinkai',    name: 'Sunlit Meadow',       tier: 'Signature', img: 'samples/sample_shinkai.jpg' },
@@ -1744,13 +1744,13 @@
         const b = document.createElement('button');
         b.className = 'mascot-opt' + (t === curType ? ' active' : '');
         b.innerHTML = '<div class="bot-slot"></div>';
-        window.CeloraUI.mountBot(b.firstChild, { type: t, size: 34, color: t === curType ? savedColor : null });
         b.addEventListener('click', () => {
           window.CeloraUI.setSavedBotType(t);
           haptic('LIGHT');
           updateSettingsUI();
         });
         picker.appendChild(b);
+        window.CeloraUI.mountBot(b.firstChild, { type: t, size: 34, color: t === curType ? savedColor : null });
       });
     }
   }
@@ -1760,6 +1760,8 @@
     const isReg = app.authMode === 'register';
     $('authName').style.display = isReg ? 'block' : 'none';
     $('authOtpRow').style.display = isReg ? 'flex' : 'none';
+    if ($('authConsentRow')) $('authConsentRow').style.display = isReg ? 'flex' : 'none';
+    if ($('authConsent')) $('authConsent').checked = false;
     $('authSubmitBtn').textContent = isReg ? 'Create Account' : 'Sign In';
     $('authToggleModeBtn').textContent = isReg ? 'Have an account? Sign In' : 'Create account';
     $('authErr').classList.remove('show');
@@ -1782,11 +1784,13 @@
       app.lastUpdateCheckAt = Date.now();
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
-      const r = await fetch(app.serverUrl + '/api/app/version', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (manual) showToast('Checking for updates...');
+      const qs = manual ? `?fresh=1&t=${Date.now()}` : `?t=${Math.floor(Date.now() / 60000)}`;
+      const r = await fetch(app.serverUrl + '/api/app/version' + qs, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
       if (timer) clearTimeout(timer);
       const d = await r.json();
-      if (!r.ok || !d || !d.latest_version) {
-        if (manual) showToast('Could not check for updates right now.');
+      if (!r.ok || !d || !d.latest_version || d.fallback) {
+        if (manual) showToast('Could not reach update server — try again shortly.');
         return;
       }
       if (compareSemver(d.latest_version, APP_VERSION) > 0) {
@@ -1797,7 +1801,7 @@
         closeSheet('settingsSheet');
         openSheet('updateSheet');
       } else if (manual) {
-        showToast(`CeloraPRO v${APP_VERSION} is up to date`);
+        showToast(`CeloraPRO v${APP_VERSION} is up to date (latest: v${d.latest_version})`);
       }
     } catch (_) {
       if (!manual && !isRetry) setTimeout(() => checkForUpdates(false, true), 14000);
@@ -2252,6 +2256,7 @@
       const fullname = $('authName').value.trim();
       const otp_code = $('authOtp').value.trim();
       if (!email || !password) { $('authErr').textContent = 'Email and password required.'; $('authErr').classList.add('show'); return; }
+      if (app.authMode === 'register' && $('authConsent') && !$('authConsent').checked) { $('authErr').textContent = 'Please agree to the Terms & Privacy Policy.'; $('authErr').classList.add('show'); return; }
       $('authSubmitBtn').disabled = true;
       $('authErr').classList.remove('show');
       try {
@@ -2259,7 +2264,7 @@
         const r = await fetch(app.serverUrl + ep, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, fullname, otp_code, device_name: 'CeloraPRO Mobile' }),
+          body: JSON.stringify({ email, password, fullname, otp_code, accepted_terms: app.authMode === 'register', device_name: 'CeloraPRO Mobile' }),
         });
         const d = await r.json();
         if (!r.ok || !d.ok || !d.token) throw new Error(d.error || 'Authentication failed');

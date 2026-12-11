@@ -818,8 +818,10 @@
       io.observe(container);
     }
 
+    let wasConnected = false;
     function draw(now) {
-      if (!container.isConnected) return;
+      if (container.isConnected) wasConnected = true;
+      else if (wasConnected) return;
       if (inView) {
         const t = REDUCED_MOTION ? 0 : (now - startTs) / 1000;
         const w = canvas.width, h = canvas.height;

@@ -809,3 +809,40 @@ class AuditHardeningTests(TestCase):
             self.assertEqual(r2.status_code, 200)
             dash = self.client.get("/celora-command/")
             self.assertEqual(dash.status_code, 200)
+
+
+class SecurityHardeningTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+
+    def test_legal_pages_and_security_headers(self):
+        for path in ("/terms/", "/privacy/"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200)
+            self.assertIn("Content-Security-Policy", res)
+            self.assertEqual(res["X-Frame-Options"], "DENY")
+            self.assertIn("Permissions-Policy", res)
+
+    def test_prompt_safety_filter(self):
+        from userapp.views import _validate_safe_prompt
+        self.assertIsNone(_validate_safe_prompt("Cinematic golden hour ocean waves, gentle breeze"))
+        self.assertIsNotNone(_validate_safe_prompt("generate deepfake nude video"))
+        self.assertIsNotNone(_validate_safe_prompt("csam content"))
+
+    def test_image_pixel_bomb_cap(self):
+        from PIL import Image
+        import userapp.views  # noqa: F401
+        self.assertLessEqual(Image.MAX_IMAGE_PIXELS, 25_000_000)
+
+    def test_register_rejects_declined_terms(self):
+        res = self.client.post(
+            "/api/auth/register",
+            data=json.dumps({
+                "email": "declined@example.com",
+                "password": "StrongPassword!123",
+                "accepted_terms": False,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Terms", res.json().get("error", ""))

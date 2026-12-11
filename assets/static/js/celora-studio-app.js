@@ -22,20 +22,20 @@
   ];
 
   const AI_STYLES = [
-    { id: 'painted_anime', name: 'Painted Anime', thumb: '/static/celora_samples/sample_painted_anime.jpg' },
-    { id: 'stylized_3d', name: 'Stylized 3D', thumb: '/static/celora_samples/sample_stylized_3d.jpg' },
-    { id: 'anime_cinema', name: 'Anime Cinema', thumb: '/static/celora_samples/sample_anime_cinema.jpg' },
-    { id: 'shinkai', name: 'Pastoral Sky', thumb: '/static/celora_samples/sample_shinkai.jpg' },
-    { id: 'comic', name: 'Comic Ink', thumb: '/static/celora_samples/sample_comic.jpg' },
-    { id: 'cel', name: 'Clean Cel', thumb: '/static/celora_samples/sample_cel.jpg' },
+    { id: 'cloud_ghibli', name: 'Painted Anime', thumb: '/static/celora_samples/sample_painted_anime.jpg' },
+    { id: 'cloud_pixar', name: 'Stylized 3D', thumb: '/static/celora_samples/sample_stylized_3d.jpg' },
+    { id: 'cloud_anime_hd', name: 'Anime Cinema', thumb: '/static/celora_samples/sample_anime_cinema.jpg' },
+    { id: 'Shinkai_53', name: 'Pastoral Sky', thumb: '/static/celora_samples/sample_shinkai.jpg' },
+    { id: 'cloud_comic', name: 'Comic Ink', thumb: '/static/celora_samples/sample_comic.jpg' },
+    { id: 'opencv_cel', name: 'Clean Cel', thumb: '/static/celora_samples/sample_cel.jpg' },
   ];
 
   const WORKFLOWS = [
     { id: 'wf_light', label: 'Fix Lighting', action: () => openSampleOrLatest({ tool: 'edit', auto: true }) },
     { id: 'wf_color', label: 'Color Grade', action: () => openSampleOrLatest({ tool: 'edit', openSec: 'color' }) },
     { id: 'wf_bw', label: 'B&W Noir', action: () => openSampleOrLatest({ tool: 'presets', presetId: 'pr_noir_bw' }) },
-    { id: 'wf_anime', label: 'AI Anime', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'painted_anime' }) },
-    { id: 'wf_3d', label: '3D Cinema', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'stylized_3d' }) },
+    { id: 'wf_anime', label: 'AI Anime', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'cloud_ghibli' }) },
+    { id: 'wf_3d', label: '3D Cinema', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: 'cloud_pixar' }) },
     { id: 'wf_video', label: 'AI Video', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'video' }) },
     { id: 'wf_gif', label: 'AI GIF', action: () => openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }) },
   ];
@@ -82,7 +82,7 @@
     panY: 0,
     presetCat: 'All',
     aiTab: 'photo',
-    aiStyle: 'painted_anime',
+    aiStyle: 'cloud_ghibli',
     aiPrompt: '',
     aiBusy: false,
     aiStatus: '',
@@ -150,9 +150,6 @@
       btn.style.cssText = 'width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid ' +
         (t === saved ? 'var(--blue-hi)' : 'var(--border)') + ';background:rgba(255,255,255,0.05);';
       btn.title = t;
-      if (window.CeloraUI.mountBot) {
-        window.CeloraUI.mountBot(btn, { type: t, size: 24, interactive: false });
-      }
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (window.CeloraUI.setSavedBotType) window.CeloraUI.setSavedBotType(t);
@@ -160,6 +157,9 @@
         showToast('Mascot updated');
       });
       picker.appendChild(btn);
+      if (window.CeloraUI.mountBot) {
+        window.CeloraUI.mountBot(btn, { type: t, size: 24, interactive: false });
+      }
     });
   }
 
@@ -172,7 +172,8 @@
         const topLink = $('stApkLink');
         if (topLink) {
           topLink.href = data.download_url;
-          if (data.version_name) topLink.textContent = 'Mobile v' + data.version_name;
+          const ver = data.latest_version || data.version_name;
+          if (ver) topLink.textContent = 'Mobile v' + ver;
         }
         const promoLink = qs('.promo-card a');
         if (promoLink) promoLink.href = data.download_url;
@@ -1278,12 +1279,16 @@
       fd.append('image', blob, 'studio_input.jpg');
       fd.append('file', blob, 'studio_input.jpg');
       if (app.aiTab === 'photo') {
-        fd.append('style', app.aiStyle);
+        fd.append('filter', app.aiStyle);
+        fd.append('async', '1');
+      } else if (app.aiTab === 'video') {
+        fd.append('mode', 'image_to_video');
+        if (app.aiPrompt.trim()) fd.append('prompt', app.aiPrompt.trim());
       } else if (app.aiPrompt.trim()) {
         fd.append('prompt', app.aiPrompt.trim());
       }
 
-      const endpoint = app.aiTab === 'photo' ? '/api/image' : (app.aiTab === 'video' ? '/api/video' : '/api/gif');
+      const endpoint = app.aiTab === 'photo' ? '/api/image' : (app.aiTab === 'video' ? '/api/video/generate' : '/api/gif');
       const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'include' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
@@ -1399,6 +1404,8 @@
     $('stAuthToggleBtn').textContent = isReg ? 'Already have an account? Sign in' : 'Create a new account';
     $('stAuthName').style.display = isReg ? 'block' : 'none';
     $('stAuthOtpRow').style.display = isReg ? 'flex' : 'none';
+    if ($('stAuthConsentRow')) $('stAuthConsentRow').style.display = isReg ? 'flex' : 'none';
+    if ($('stAuthConsent')) $('stAuthConsent').checked = false;
     $('stAuthErr').textContent = '';
     $('stAuthModal').classList.add('open');
   }
@@ -1411,7 +1418,11 @@
     $('stAuthErr').textContent = '';
     try {
       const url = app.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const body = app.authMode === 'register' ? { name, email, password, otp } : { email, password };
+      if (app.authMode === 'register' && $('stAuthConsent') && !$('stAuthConsent').checked) {
+      $('stAuthErr').textContent = 'Please agree to the Terms & Conditions and Privacy Policy.';
+      return;
+    }
+    const body = app.authMode === 'register' ? { fullname: name, email, password, otp_code: otp, accepted_terms: true } : { email, password };
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
