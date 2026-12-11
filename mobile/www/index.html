@@ -3136,7 +3136,7 @@
         <div id="devServerRow" style="display:none;flex-direction:column;gap:11px;">
           <div>
             <label class="inp-label" for="serverInput">Custom Server URL (Developer)</label>
-            <input class="inp-box" type="url" id="serverInput" placeholder="https://celora-studio.onrender.com">
+            <input class="inp-box" type="url" id="serverInput" placeholder="https://celorastudio.qd.je">
           </div>
           <div>
             <label class="inp-label" for="tokenInput">Personal HF Token (Developer)</label>
@@ -3209,7 +3209,7 @@
     (function () {
       'use strict';
 
-      const DEFAULT_SERVER_URL = 'https://celora-studio.onrender.com';
+      const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
       const _RAW_APP_VER = '__CELORA_APP_VERSION__';
       const APP_VERSION = _RAW_APP_VER.startsWith('__') ? '1.4.0' : _RAW_APP_VER;
       const $ = (id) => document.getElementById(id);
@@ -6066,7 +6066,7 @@
         return localStorage.getItem('cs_auth_token') || localStorage.getItem('celora_token') || '';
       }
       function getMobServer() {
-        return (localStorage.getItem('cs_server_url') || localStorage.getItem('celora_server_url') || 'https://celora-studio.onrender.com').replace(/\/+$/, '');
+        return (localStorage.getItem('cs_server_url') || localStorage.getItem('celora_server_url') || 'https://celorastudio.qd.je').replace(/\/+$/, '');
       }
       function getMobCachedUser() {
         try {
@@ -6280,7 +6280,7 @@
         try { return JSON.parse(localStorage.getItem('cs_user') || 'null') || {}; } catch (_) { return {}; }
       }
       function getMobSrv() {
-        return (localStorage.getItem('cs_server_url') || 'https://celora-studio.onrender.com').replace(/\/+$/, '');
+        return (localStorage.getItem('cs_server_url') || 'https://celorastudio.qd.je').replace(/\/+$/, '');
       }
 
       // 1. Working Bot inside #procVeil

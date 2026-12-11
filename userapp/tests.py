@@ -741,3 +741,71 @@ class OwnerDashboardPageSecurityTests(TestCase):
             r_owner = self.client.get(url)
             self.assertEqual(r_owner.status_code, 200)
 
+
+
+class AuditHardeningTests(TestCase):
+    def setUp(self):
+        self.user = MyUser.objects.create_user(
+            email="quota_user@example.com",
+            password="Password123!",
+        )
+        self.owner = MyUser.objects.create_user(
+            email="owner_google@example.com",
+            password="Password123!",
+        )
+        self.owner.is_admin = True
+        self.owner.save(update_fields=["is_admin"])
+        from userapp.views import _issue_token
+        self.token = _issue_token(self.user, "TestDevice")
+
+    def test_conversion_active_job_cap_returns_429(self):
+        ConversionJob.objects.create(job_id="active-cap-1", owner=self.user, status="running")
+        ConversionJob.objects.create(job_id="active-cap-2", owner=self.user, status="queued")
+        resp = self.client.post(
+            "/api/image",
+            {"filter": "opencv_comic"},
+            HTTP_AUTHORIZATION=f"Bearer {self.token}",
+        )
+        self.assertEqual(resp.status_code, 429)
+        self.assertIn("active jobs", resp.json().get("error", "").lower())
+
+    @patch("userapp.views._http.get")
+    def test_google_auth_rejects_empty_issuer_and_syncs_owner_session(self, mock_get):
+        from unittest.mock import MagicMock
+        with self.settings(GOOGLE_CLIENT_ID="test-client-id.apps.googleusercontent.com"), patch.dict(
+            os.environ,
+            {"OWNER_EMAIL": "owner_google@example.com"},
+        ):
+            # 1. Empty issuer must be rejected
+            bad_resp = MagicMock(status_code=200)
+            bad_resp.json.return_value = {
+                "aud": "test-client-id.apps.googleusercontent.com",
+                "iss": "",
+                "email": self.owner.email,
+                "email_verified": "true",
+            }
+            mock_get.return_value = bad_resp
+            r1 = self.client.post(
+                "/api/auth/google",
+                data=json.dumps({"id_token": "fake.jwt.token.with.enough.length.12345"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r1.status_code, 401)
+
+            # 2. Valid Google issuer signs in owner AND establishes Django session for /celora-command/
+            ok_resp = MagicMock(status_code=200)
+            ok_resp.json.return_value = {
+                "aud": "test-client-id.apps.googleusercontent.com",
+                "iss": "https://accounts.google.com",
+                "email": self.owner.email,
+                "email_verified": "true",
+            }
+            mock_get.return_value = ok_resp
+            r2 = self.client.post(
+                "/api/auth/google",
+                data=json.dumps({"id_token": "fake.jwt.token.with.enough.length.12345"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r2.status_code, 200)
+            dash = self.client.get("/celora-command/")
+            self.assertEqual(dash.status_code, 200)

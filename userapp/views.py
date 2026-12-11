@@ -687,7 +687,7 @@ def api_auth_google(request):
     email_verified = str(info.get("email_verified", "")).lower() == "true"
     fullname = (info.get("name") or "").strip()[:100]
 
-    if aud != client_id or iss not in ("accounts.google.com", "https://accounts.google.com", ""):
+    if aud != client_id or iss not in ("accounts.google.com", "https://accounts.google.com"):
         _audit("login_failed", request, email=email, device_name=device, detail="Google token audience mismatch")
         return _cors(JsonResponse({"ok": False, "error": "Google sign-in client verification failed."}, status=401))
 
@@ -711,6 +711,11 @@ def api_auth_google(request):
 
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
+    if getattr(user, "is_admin", False):
+        try:
+            django_auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        except Exception:
+            pass
     token = _issue_token(user, device)
     _audit(
         "register" if created else "login_success",
@@ -833,6 +838,31 @@ def api_styles(request):
     )
 
 
+
+def _check_conversion_quota(user, bucket: str, max_hits: int, window_sec: int = 600):
+    """Per-user rate limit and active-job cap for image/video/GIF conversions."""
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"conv:{bucket}:{user.id}",
+        max_hits=max_hits,
+        window_sec=window_sec,
+        msg="You're converting very fast—please wait a couple of minutes before starting another job.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+    stale_cutoff = timezone.now() - timedelta(minutes=15)
+    active_jobs = ConversionJob.objects.filter(
+        owner=user,
+        status__in=("queued", "running"),
+        created_at__gte=stale_cutoff,
+    ).count()
+    if active_jobs >= 2:
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": "You already have 2 active jobs running. Please wait for one to finish.",
+        }, status=429))
+    return None
+
+
 @csrf_exempt
 def api_image_convert(request):
     _cleanup_old_files()
@@ -844,6 +874,9 @@ def api_image_convert(request):
     user, err = _require_auth(request)
     if err:
         return err
+    quota_err = _check_conversion_quota(user, "image", max_hits=15, window_sec=600)
+    if quota_err:
+        return quota_err
 
     styles = get_available_styles(include_cloud=True)
     fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=True)
@@ -965,6 +998,9 @@ def api_video_convert(request):
             "error": "pro_required",
             "message": "Video Studio is exclusively available for Celora Pro members.",
         }, status=403))
+    quota_err = _check_conversion_quota(user, "video", max_hits=6, window_sec=600)
+    if quota_err:
+        return quota_err
 
     styles = get_available_styles(include_cloud=False)
     uploaded = request.FILES.get("video")
@@ -1076,6 +1112,9 @@ def api_gif_convert(request):
     user, err = _require_auth(request)
     if err:
         return err
+    quota_err = _check_conversion_quota(user, "gif", max_hits=6, window_sec=600)
+    if quota_err:
+        return quota_err
 
     styles = get_available_styles(include_cloud=False)
     uploaded = request.FILES.get("media_file")

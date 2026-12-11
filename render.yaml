@@ -7,7 +7,7 @@ services:
       - key: DEBUG
         value: "False"
       - key: ALLOWED_HOSTS
-        value: "celora-studio.onrender.com,127.0.0.1,localhost"
+        value: "celorastudio.qd.je,www.celorastudio.qd.je,celora-studio.onrender.com,127.0.0.1,localhost"
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
@@ -18,5 +18,15 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      - key: OWNER_EMAIL
+        sync: false
       - key: HF_TOKEN
+        sync: false
+      - key: HF_PRO_TOKEN
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
         sync: false
