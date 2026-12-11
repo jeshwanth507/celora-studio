@@ -33,8 +33,10 @@
         <div class="acc-pop" id="landAccPop">
           <div style="padding:4px 8px 10px;border-bottom:1px solid var(--border);margin-bottom:6px;">
             <div style="font-weight:600;font-size:14px;" id="landAccName">Guest</div>
-            <div style="font-size:12px;color:var(--muted);" id="landAccEmail">Sign in inside Studio</div>
+            <div style="font-size:12px;color:var(--muted);" id="landAccEmail">Not signed in</div>
           </div>
+          <button class="acc-pop-row" id="landSignInBtn" style="color:var(--blue-hi);font-weight:600;"><span>Sign In</span><span>→</span></button>
+          <button class="acc-pop-row" id="landSignUpBtn"><span>Create Account</span><span>+</span></button>
           <a class="acc-pop-row" href="/studio/"><span>Open CeloraPRO Studio</span><span>→</span></a>
           <a class="acc-pop-row" id="landOwnerLink" href="/celora-command/" style="display:none;color:var(--blue-hi);"><span>Owner Command</span><span>↗</span></a>
           <button class="acc-pop-row" id="landSignOutBtn" style="display:none;color:#F87171;"><span>Sign Out</span></button>
@@ -237,6 +239,46 @@
     </div>
   </div>
 
+  <!-- CeloraPRO 2-Column Branded Auth Card -->
+  <div class="land-modal-bg" id="landAuthModal">
+    <div class="celora-card-modal">
+      <div class="celora-card-visual">
+        <img src="/static/celora-auth-showcase.jpg" alt="CeloraPRO Studio" />
+        <div class="celora-card-vbody">
+          <div class="celora-card-badge">
+            <span id="landAuthMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
+            <span>CeloraPRO Studio</span>
+          </div>
+          <div style="font-family:var(--font-display);font-size:22px;font-weight:700;line-height:1.15;margin-bottom:6px;">Create in Obsidian.</div>
+          <div style="font-size:12.5px;color:#C7C7D1;line-height:1.45;">Sign in once to sync your Celora AI Photo Styles, Mobile Darkroom, and Cloud Gallery.</div>
+        </div>
+      </div>
+      <div class="celora-card-form">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <strong style="font-size:19px;font-family:var(--font-display);" id="landAuthTitle">Sign in to CeloraPRO</strong>
+          <button id="landAuthCloseBtn" style="color:var(--muted);font-size:16px;" title="Close">✕</button>
+        </div>
+        <div id="landAuthErr" style="color:#F87171;font-size:12.5px;margin-bottom:8px;min-height:16px;"></div>
+        <input class="land-field" id="landAuthName" placeholder="Full name" style="display:none;" autocomplete="name" />
+        <input class="land-field" id="landAuthEmail" type="email" placeholder="Email address" autocomplete="email" />
+        <input class="land-field" id="landAuthPass" type="password" placeholder="Password" autocomplete="current-password" />
+        <div id="landAuthOtpRow" style="display:none;gap:8px;margin-bottom:10px;">
+          <input class="land-field" id="landAuthOtp" placeholder="6-digit email code" style="margin:0;flex:1;" />
+          <button class="btn-outline" id="landSendOtpBtn" type="button" style="padding:8px 12px;font-size:12.5px;">Send code</button>
+        </div>
+        <label id="landAuthConsentRow" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:2px 0 12px;cursor:pointer;">
+          <input type="checkbox" id="landAuthConsent" style="margin-top:2px;accent-color:var(--blue);" />
+          <span>I agree to Celora's <a href="/terms/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Terms &amp; Conditions</a> and <a href="/privacy/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Privacy Policy</a>.</span>
+        </label>
+        <button class="btn-blue" id="landAuthSubmitBtn" style="width:100%;justify-content:center;padding:11px;">Sign In</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;">
+          <button id="landAuthToggleBtn" style="color:var(--blue-hi);">Create a new account</button>
+          <button id="landAuthForgotBtn" style="color:var(--muted);">Forgot password?</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/js/celora-ui-kit.js"></script>
   <script>
     (function () {
@@ -247,25 +289,147 @@
         window.CeloraUI.mountBot(lm, { type: window.CeloraUI.getSavedBotType(), size: 28, color: col });
       }
 
-      // Account dropdown state
-      const token = localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '';
+      // Account dropdown & Branded Auth Card state
+      let token = localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '';
       let user = null;
       try { user = JSON.parse(localStorage.getItem('celora_user') || localStorage.getItem('cs_user') || 'null'); } catch (_) {}
       const accBtn = document.getElementById('landAccBtn');
       const accPop = document.getElementById('landAccPop');
-      if (user && token) {
-        const nm = user.fullname || user.name || user.email || 'U';
-        accBtn.textContent = nm.charAt(0).toUpperCase();
-        document.getElementById('landAccName').textContent = nm;
-        document.getElementById('landAccEmail').textContent = user.email || '';
-        document.getElementById('landSignOutBtn').style.display = 'flex';
-        if (user.is_owner || user.is_admin) document.getElementById('landOwnerLink').style.display = 'flex';
+      const authModal = document.getElementById('landAuthModal');
+      let authMode = 'login';
+
+      function syncAccountUI(u) {
+        const signedIn = Boolean(u && token);
+        if (signedIn) {
+          const nm = (u.fullname || u.name || u.email || 'U').trim();
+          const tier = (u.is_pro || u.is_owner) ? ' · PRO' : ' · Free';
+          accBtn.textContent = nm.charAt(0).toUpperCase();
+          document.getElementById('landAccName').textContent = nm + tier;
+          document.getElementById('landAccEmail').textContent = u.email || '';
+          document.getElementById('landSignInBtn').style.display = 'none';
+          document.getElementById('landSignUpBtn').style.display = 'none';
+          document.getElementById('landSignOutBtn').style.display = 'flex';
+          document.getElementById('landOwnerLink').style.display = (u.is_owner || u.is_admin) ? 'flex' : 'none';
+        } else {
+          accBtn.textContent = 'U';
+          document.getElementById('landAccName').textContent = 'Guest';
+          document.getElementById('landAccEmail').textContent = 'Not signed in';
+          document.getElementById('landSignInBtn').style.display = 'flex';
+          document.getElementById('landSignUpBtn').style.display = 'flex';
+          document.getElementById('landSignOutBtn').style.display = 'none';
+          document.getElementById('landOwnerLink').style.display = 'none';
+        }
       }
+      syncAccountUI(user);
+
+      // Verify live session with backend
+      if (token) {
+        fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + token }, credentials: 'include' })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d && (d.ok || d.authenticated) && d.user) {
+              user = d.user;
+              localStorage.setItem('celora_user', JSON.stringify(user));
+              syncAccountUI(user);
+            } else {
+              token = ''; user = null;
+              ['celora_token', 'cs_auth_token', 'celora_user', 'cs_user'].forEach((k) => localStorage.removeItem(k));
+              syncAccountUI(null);
+            }
+          }).catch(() => {});
+      }
+
+      function openLandAuth(mode) {
+        authMode = mode || 'login';
+        accPop.classList.remove('open');
+        const isReg = authMode === 'register';
+        const isForgot = authMode === 'forgot';
+        document.getElementById('landAuthTitle').textContent = isReg ? 'Create CeloraPRO Account' : (isForgot ? 'Reset Password' : 'Sign in to CeloraPRO');
+        document.getElementById('landAuthSubmitBtn').textContent = isReg ? 'Create Account' : (isForgot ? 'Reset Password' : 'Sign In');
+        document.getElementById('landAuthToggleBtn').textContent = isReg ? 'Already have an account? Sign in' : (isForgot ? 'Back to Sign In' : 'Create a new account');
+        document.getElementById('landAuthName').style.display = isReg ? 'block' : 'none';
+        document.getElementById('landAuthPass').placeholder = isForgot ? 'New password' : 'Password';
+        document.getElementById('landAuthOtpRow').style.display = (isReg || isForgot) ? 'flex' : 'none';
+        document.getElementById('landAuthConsentRow').style.display = isReg ? 'flex' : 'none';
+        document.getElementById('landAuthConsent').checked = false;
+        document.getElementById('landAuthForgotBtn').style.display = isForgot ? 'none' : 'inline';
+        document.getElementById('landAuthErr').textContent = '';
+        authModal.classList.add('open');
+        const am = document.getElementById('landAuthMascot');
+        if (window.CeloraUI && am) {
+          am.innerHTML = '';
+          window.CeloraUI.mountBot(am, { type: window.CeloraUI.getSavedBotType(), size: 22, color: localStorage.getItem('celora_bot_avatar_color') || null, interactive: false });
+        }
+      }
+
       accBtn.addEventListener('click', (e) => { e.stopPropagation(); accPop.classList.toggle('open'); });
       document.addEventListener('click', (e) => { if (!e.target.closest('.nav-actions')) accPop.classList.remove('open'); });
-      document.getElementById('landSignOutBtn').addEventListener('click', () => {
+      document.getElementById('landSignInBtn').addEventListener('click', () => openLandAuth('login'));
+      document.getElementById('landSignUpBtn').addEventListener('click', () => openLandAuth('register'));
+      document.getElementById('landAuthCloseBtn').addEventListener('click', () => authModal.classList.remove('open'));
+      document.getElementById('landAuthToggleBtn').addEventListener('click', () => openLandAuth(authMode === 'login' ? 'register' : 'login'));
+      document.getElementById('landAuthForgotBtn').addEventListener('click', () => openLandAuth('forgot'));
+      authModal.addEventListener('click', (e) => { if (e.target === authModal) authModal.classList.remove('open'); });
+
+      document.getElementById('landSendOtpBtn').addEventListener('click', async () => {
+        const email = document.getElementById('landAuthEmail').value.trim();
+        const err = document.getElementById('landAuthErr');
+        if (!email) { err.textContent = 'Enter your email address first.'; return; }
+        err.textContent = '';
+        try {
+          const ep = authMode === 'forgot' ? '/api/auth/forgot-password' : '/api/auth/send-otp';
+          const r = await fetch(ep, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || 'Could not send code');
+          err.style.color = '#4ADE80';
+          err.textContent = '6-digit verification code sent to ' + email;
+        } catch (e) { err.style.color = '#F87171'; err.textContent = e.message; }
+      });
+
+      document.getElementById('landAuthSubmitBtn').addEventListener('click', async () => {
+        const email = document.getElementById('landAuthEmail').value.trim();
+        const password = document.getElementById('landAuthPass').value;
+        const fullname = document.getElementById('landAuthName').value.trim();
+        const otp_code = document.getElementById('landAuthOtp').value.trim();
+        const err = document.getElementById('landAuthErr');
+        err.style.color = '#F87171';
+        err.textContent = '';
+        if (!email) { err.textContent = 'Please enter your email address.'; return; }
+        try {
+          if (authMode === 'forgot') {
+            if (!otp_code || !password) { err.textContent = 'Enter your 6-digit code and new password.'; return; }
+            const r = await fetch('/api/auth/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otp_code, new_password: password }) });
+            const d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || 'Reset failed');
+            openLandAuth('login');
+            err.style.color = '#4ADE80';
+            err.textContent = 'Password updated — please sign in.';
+            return;
+          }
+          if (authMode === 'register' && !document.getElementById('landAuthConsent').checked) {
+            err.textContent = 'Please agree to the Terms & Conditions and Privacy Policy.';
+            return;
+          }
+          const ep = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+          const body = authMode === 'register'
+            ? { fullname, email, password, otp_code, accepted_terms: true, device_name: 'CeloraPRO Web' }
+            : { email, password, device_name: 'CeloraPRO Web' };
+          const r = await fetch(ep, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(body) });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || 'Authentication failed');
+          if (d.token) { token = d.token; localStorage.setItem('celora_token', d.token); }
+          if (d.user) { user = d.user; localStorage.setItem('celora_user', JSON.stringify(d.user)); }
+          authModal.classList.remove('open');
+          syncAccountUI(user);
+        } catch (e) { err.textContent = e.message || 'Sign in failed'; }
+      });
+
+      document.getElementById('landSignOutBtn').addEventListener('click', async () => {
+        try { await fetch('/api/auth/logout', { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, credentials: 'include' }); } catch (_) {}
         ['celora_token', 'cs_auth_token', 'celora_user', 'cs_user'].forEach((k) => localStorage.removeItem(k));
-        location.reload();
+        token = ''; user = null;
+        accPop.classList.remove('open');
+        syncAccountUI(null);
       });
 
       // Fetch live latest Mobile APK URL from /api/app/version

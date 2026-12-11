@@ -473,3 +473,49 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   -webkit-box-shadow: 0 0 0 1000px #101014 inset !important;
   -webkit-text-fill-color: #F2F2F5 !important;
 }
+
+/* Branded 2-Column CeloraPRO Auth Card (Landing Page) */
+.land-modal-bg {
+  position: fixed; inset: 0; z-index: 300;
+  background: rgba(0,0,0,0.72); backdrop-filter: blur(10px);
+  display: none; align-items: center; justify-content: center; padding: 20px;
+}
+.land-modal-bg.open { display: flex; }
+.celora-card-modal {
+  width: 100%; max-width: 780px; padding: 0; overflow: hidden;
+  display: grid; grid-template-columns: 310px 1fr;
+  background: #141418; border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 22px; box-shadow: 0 32px 90px rgba(0, 0, 0, 0.85);
+}
+.celora-card-visual {
+  position: relative; min-height: 430px; overflow: hidden;
+  background: #0A0A0D; display: flex; flex-direction: column; justify-content: flex-end;
+}
+.celora-card-visual img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.78;
+}
+.celora-card-visual::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10,10,14,0.18) 0%, rgba(10,10,14,0.92) 82%, #0B0B0F 100%);
+}
+.celora-card-vbody { position: relative; z-index: 2; padding: 24px 22px; }
+.celora-card-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 6px; border-radius: 999px;
+  background: rgba(16,16,22,0.82); border: 1px solid rgba(255,255,255,0.14);
+  font-size: 12px; font-weight: 600; margin-bottom: 12px;
+}
+.celora-card-form {
+  padding: 28px 30px; display: flex; flex-direction: column; justify-content: center;
+}
+.land-field {
+  width: 100%; padding: 10px 12px; border-radius: 10px;
+  background: #101014; border: 1px solid rgba(255,255,255,0.16);
+  color: #fff; font-size: 13.5px; margin-bottom: 10px; outline: none;
+}
+.land-field:focus { border-color: var(--blue-hi); }
+@media (max-width: 720px) {
+  .celora-card-modal { grid-template-columns: 1fr; max-width: 420px; }
+  .celora-card-visual { min-height: 150px; }
+  .celora-card-form { padding: 20px; }
+}
