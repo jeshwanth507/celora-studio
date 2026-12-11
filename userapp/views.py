@@ -461,6 +461,9 @@ def _user_auth_payload(user: MyUser) -> dict:
         "pro_expires_at": user.pro_expires_at.strftime("%b %d, %Y") if user.pro_expires_at else None,
         "daily_ai_used": daily_used,
         "daily_ai_limit": None if (is_pro or owner) else free_limit,
+        "referral_code": user.ensure_referral_code(),
+        "referral_count": int(user.referral_count or 0),
+        "referred_by_used": bool(user.referred_by_id),
     }
     if owner:
         data["is_owner"] = True
@@ -627,9 +630,19 @@ def api_auth_register(request):
     except IntegrityError:
         return _cors(JsonResponse({"ok": False, "error": "An account with this email already exists."}, status=409))
 
+    ref_code = str(body.get("referral_code") or "").strip()
+    ref_msg = ""
+    if ref_code:
+        ref_ok, msg_txt = _apply_referral_reward(user, ref_code)
+        if ref_ok:
+            ref_msg = msg_txt
+
     token = _issue_token(user, device)
     _audit("register", request, user=user, device_name=device, detail="New account registered (Terms & Privacy accepted)" if terms_accepted else "New account registered")
-    return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
+    resp_data = {"ok": True, "token": token, "user": _user_auth_payload(user)}
+    if ref_msg:
+        resp_data["referral_message"] = ref_msg
+    return _cors(JsonResponse(resp_data))
 
 
 @csrf_exempt
@@ -2545,3 +2558,77 @@ def api_bg_remove(request):
     except Exception:
         logger.exception("Background studio failed")
         return _cors(JsonResponse({"ok": False, "error": "Background studio failed. Please try again."}, status=500))
+
+
+REFERRAL_REWARD_DAYS = 3
+
+
+def _grant_pro_days(user: MyUser, days: int, granted_by: str = "referral") -> None:
+    now = timezone.now()
+    base = user.pro_expires_at if (user.pro_expires_at and user.pro_expires_at > now) else now
+    user.is_pro = True
+    user.pro_expires_at = base + timedelta(days=days)
+    if not user.pro_granted_at:
+        user.pro_granted_at = now
+    user.pro_granted_by = granted_by[:255]
+    user.save(update_fields=["is_pro", "pro_expires_at", "pro_granted_at", "pro_granted_by"])
+
+
+def _apply_referral_reward(user: MyUser, raw_code: str):
+    code = re.sub(r"[^A-Z0-9]", "", str(raw_code or "").strip().upper())[:16]
+    if not code:
+        return False, "Please enter a valid referral code."
+    if user.referred_by_id:
+        return False, "You have already redeemed a referral code."
+    if user.ensure_referral_code() == code:
+        return False, "You cannot redeem your own referral code."
+    referrer = MyUser.objects.filter(referral_code=code, is_active=True).first()
+    if not referrer or referrer.pk == user.pk:
+        return False, "Referral code not found. Double-check and try again."
+
+    _grant_pro_days(user, REFERRAL_REWARD_DAYS, granted_by=f"referral:{referrer.referral_code}")
+    _grant_pro_days(referrer, REFERRAL_REWARD_DAYS, granted_by=f"invite:{user.email}")
+    user.referred_by = referrer
+    user.save(update_fields=["referred_by"])
+    referrer.referral_count = int(referrer.referral_count or 0) + 1
+    referrer.save(update_fields=["referral_count"])
+    return True, f"Unlocked +{REFERRAL_REWARD_DAYS} days of Celora PRO for you and your friend!"
+
+
+@csrf_exempt
+def api_referral_status(request):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    user = _get_bearer_user(request)
+    if not user:
+        return _cors(JsonResponse({"ok": False, "error": "Sign in required."}, status=401))
+    code = user.ensure_referral_code()
+    return _cors(JsonResponse({
+        "ok": True,
+        "referral_code": code,
+        "referral_count": int(user.referral_count or 0),
+        "referred_by_used": bool(user.referred_by_id),
+        "reward_days": REFERRAL_REWARD_DAYS,
+        "invite_url": f"https://celorastudio.qd.je/?ref={code}",
+    }))
+
+
+@csrf_exempt
+def api_referral_redeem(request):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user = _get_bearer_user(request)
+    if not user:
+        return _cors(JsonResponse({"ok": False, "error": "Sign in required."}, status=401))
+    try:
+        body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
+    except Exception:
+        body = request.POST
+    code = str(body.get("code") or body.get("referral_code") or "").strip()
+    ok, msg = _apply_referral_reward(user, code)
+    if not ok:
+        return _cors(JsonResponse({"ok": False, "error": msg}, status=400))
+    _audit("referral_redeem", request, user=user, detail=f"Redeemed referral code {code}")
+    return _cors(JsonResponse({"ok": True, "message": msg, "user": _user_auth_payload(user)}))

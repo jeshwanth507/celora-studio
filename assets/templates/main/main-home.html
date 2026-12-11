@@ -330,6 +330,10 @@
       }
 
       // Account dropdown & Branded Auth Card state
+      try {
+        const refParam = new URLSearchParams(window.location.search).get('ref');
+        if (refParam && refParam.trim()) localStorage.setItem('celora_pending_ref', refParam.trim().toUpperCase().slice(0, 16));
+      } catch (_) {}
       let token = localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '';
       let user = null;
       try { user = JSON.parse(localStorage.getItem('celora_user') || localStorage.getItem('cs_user') || 'null'); } catch (_) {}
@@ -507,7 +511,7 @@
           }
           const ep = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
           const body = authMode === 'register'
-            ? { fullname, email, password, otp_code, accepted_terms: true, device_name: 'CeloraPRO Web' }
+            ? { fullname, email, password, otp_code, accepted_terms: true, referral_code: (localStorage.getItem('celora_pending_ref') || ''), device_name: 'Celora Web' }
             : { email, password, device_name: 'CeloraPRO Web' };
           const r = await fetch(ep, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(body) });
           const d = await r.json();

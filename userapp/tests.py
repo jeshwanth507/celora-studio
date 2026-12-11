@@ -1191,3 +1191,47 @@ class Drop1DailyUsagePayloadTests(TestCase):
         pro_payload = _user_auth_payload(free_user)
         self.assertEqual(pro_payload["daily_ai_used"], 1)
         self.assertIsNone(pro_payload["daily_ai_limit"])
+
+class Drop2ReferralRewardsTests(TestCase):
+    def test_referral_redeem_grants_pro_days_and_blocks_abuse(self):
+        from userapp.models import MyUser
+        from userapp.views import _issue_token
+
+        alice = MyUser.objects.create_user(email="alice_ref@example.com", password="Password123!")
+        bob = MyUser.objects.create_user(email="bob_ref@example.com", password="Password123!")
+        alice_code = alice.ensure_referral_code()
+        bob_token = _issue_token(bob, "Test")
+        alice_token = _issue_token(alice, "Test")
+
+        # Self-referral blocked
+        r_self = self.client.post(
+            "/api/referral/redeem",
+            data=json.dumps({"code": alice_code}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {alice_token}",
+        )
+        self.assertEqual(r_self.status_code, 400)
+
+        # Valid referral grants +3 days Pro to both
+        r_ok = self.client.post(
+            "/api/referral/redeem",
+            data=json.dumps({"code": alice_code}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {bob_token}",
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        alice.refresh_from_db()
+        bob.refresh_from_db()
+        self.assertTrue(alice.has_active_pro)
+        self.assertTrue(bob.has_active_pro)
+        self.assertEqual(alice.referral_count, 1)
+        self.assertEqual(bob.referred_by_id, alice.pk)
+
+        # Duplicate redemption blocked
+        r_dup = self.client.post(
+            "/api/referral/redeem",
+            data=json.dumps({"code": alice_code}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {bob_token}",
+        )
+        self.assertEqual(r_dup.status_code, 400)

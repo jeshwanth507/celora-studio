@@ -33,6 +33,11 @@ class MyUser(AbstractBaseUser):
     pro_expires_at = models.DateTimeField(null=True, blank=True)
     pro_granted_at = models.DateTimeField(null=True, blank=True)
     pro_granted_by = models.CharField(max_length=255, blank=True, default="")
+    referral_code = models.CharField(max_length=16, unique=True, null=True, blank=True)
+    referred_by = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="referrals"
+    )
+    referral_count = models.PositiveIntegerField(default=0)
 
     objects = MyUserManager()
     USERNAME_FIELD = "email"
@@ -45,6 +50,21 @@ class MyUser(AbstractBaseUser):
 
     def has_module_perms(self, app_label):
         return bool(self.is_active and self.is_admin)
+
+
+    def ensure_referral_code(self) -> str:
+        if self.referral_code:
+            return self.referral_code
+        import secrets
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        for _ in range(12):
+            code = "CL" + "".join(secrets.choice(alphabet) for _ in range(6))
+            if not MyUser.objects.filter(referral_code=code).exists():
+                self.referral_code = code
+                if self.pk:
+                    MyUser.objects.filter(pk=self.pk).update(referral_code=code)
+                return code
+        return self.referral_code or "CELORA01"
 
     @property
     def is_staff(self):

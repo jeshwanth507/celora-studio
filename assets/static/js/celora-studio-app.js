@@ -497,9 +497,32 @@
     });
   }
 
+  const FAV_KEY = 'celora_fav_ids_v1';
+  let favIds = new Set();
+  try { favIds = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')); } catch (_) {}
+  function saveFavs() { try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favIds))); } catch (_) {} }
+  function getPhotoFavKey(p) { return String(p.jobId || p.id || p.url || ''); }
+  function toggleFavPhoto(p) {
+    const k = getPhotoFavKey(p);
+    if (!k) return;
+    if (favIds.has(k)) { favIds.delete(k); showToast('Removed from Favorites'); }
+    else { favIds.add(k); showToast('Added to Favorites ★'); }
+    saveFavs();
+    renderRecentGrid();
+    renderPhotosGrid();
+  }
+
   function makeMediaTile(photo) {
     const tile = document.createElement('div');
     tile.className = 'media-tile';
+    const fKey = getPhotoFavKey(photo);
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = 'celora-fav-btn' + (favIds.has(fKey) ? ' is-fav' : '');
+    favBtn.title = favIds.has(fKey) ? 'Remove from Favorites' : 'Add to Favorites';
+    favBtn.textContent = favIds.has(fKey) ? '★' : '☆';
+    favBtn.addEventListener('click', (ev) => { ev.stopPropagation(); toggleFavPhoto(photo); });
+    tile.appendChild(favBtn);
     if (photo.mediaType === 'video') {
       const vid = document.createElement('video');
       vid.src = photo.url;
@@ -567,6 +590,11 @@
     if (app.album === 'Edited') list = edited;
     else if (app.album === 'AI Stylized') list = ai;
     else if (app.album === 'Videos & GIFs') list = vids;
+    const mf = app.mediaFilter || 'all';
+    if (mf === 'favorites') list = list.filter((p) => favIds.has(getPhotoFavKey(p)));
+    else if (mf === 'photos') list = list.filter((p) => p.mediaType !== 'video' && p.mediaType !== 'gif');
+    else if (mf === 'videos') list = list.filter((p) => p.mediaType === 'video');
+    else if (mf === 'gifs') list = list.filter((p) => p.mediaType === 'gif');
     if (q) list = list.filter((p) => (p.title || '').toLowerCase().includes(q));
 
     $('stPhotosHeading').textContent = app.album;
@@ -1375,6 +1403,74 @@
       inp.click();
     }));
     root.appendChild(recipeBar);
+
+    // Drop 2: One-Tap Match Look Color Transfer + Batch Apply (.zip)
+    const d2Bar = document.createElement('div');
+    d2Bar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    d2Bar.appendChild(mkRBtn('🎨 Match Look', () => {
+      if (!app.sourceImg) return showToast('Open a photo first');
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        const url = URL.createObjectURL(f);
+        const refImg = new Image();
+        refImg.onload = () => {
+          URL.revokeObjectURL(url);
+          try {
+            pushUndo();
+            const adj = E.matchLookFromReference(refImg, app.sourceImg, 0.85);
+            app.state = E.mergePreset(E.createDefaultState(), adj);
+            completeCheck('edit');
+            renderInspector();
+            scheduleRender(true);
+            showToast('Matched color & tone from reference!');
+          } catch (_) { showToast('Could not match reference look'); }
+        };
+        refImg.src = url;
+      };
+      inp.click();
+    }));
+    d2Bar.appendChild(mkRBtn('📦 Batch (.zip)', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+      inp.onchange = async () => {
+        const files = Array.from(inp.files || []);
+        if (!files.length) return;
+        showToast('Batch applying look to ' + files.length + ' photo(s)...');
+        const entries = [];
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const url = URL.createObjectURL(f);
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const im = new Image();
+              im.onload = () => resolve(im);
+              im.onerror = reject;
+              im.src = url;
+            });
+            const dataUrl = E.exportImage(img, app.state, { format: 'image/jpeg', quality: 0.92, maxDim: 2048 });
+            const base = (f.name || ('photo_' + (i + 1))).replace(/\.[^.]+$/, '');
+            entries.push({ name: base + '_celora.jpg', dataUrl });
+            showToast('Processed ' + (i + 1) + '/' + files.length + '...');
+          } catch (_) {} finally {
+            URL.revokeObjectURL(url);
+          }
+        }
+        if (!entries.length) return showToast('No valid images processed');
+        const zipBlob = E.buildZipBlob(entries);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(zipBlob);
+        a.download = 'celora_batch_' + Date.now() + '.zip';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('Exported ' + entries.length + ' edited photos in .zip!');
+      };
+      inp.click();
+    }));
+    root.appendChild(d2Bar);
 
     const cats = ['All', 'Film', 'Color', 'Creative', 'Portraits', 'B&W', 'Yours'];
     const bar = document.createElement('div');
@@ -2608,6 +2704,69 @@
       });
     }
     $('stShortcutsClose').addEventListener('click', () => $('stShortcutsModal').classList.remove('open'));
+
+    // Drop 2: Media Filter Chips
+    qsa('#stMediaFilterBar .celora-filter-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        app.mediaFilter = btn.dataset.mf || 'all';
+        qsa('#stMediaFilterBar .celora-filter-chip').forEach((b) => b.classList.toggle('active', b === btn));
+        renderPhotosGrid();
+      });
+    });
+
+    // Drop 2: Referral Rewards Modal
+    function openReferralModal() {
+      if (!app.user) return openAuthModal('login', false);
+      const code = app.user.referral_code || '--------';
+      const cnt = Number(app.user.referral_count || 0);
+      if ($('stRefCodeVal')) $('stRefCodeVal').textContent = code;
+      if ($('stRefCountLbl')) $('stRefCountLbl').textContent = cnt + (cnt === 1 ? ' friend invited' : ' friends invited');
+      if ($('stRefRedeemWrap')) $('stRefRedeemWrap').style.display = app.user.referred_by_used ? 'none' : 'block';
+      if ($('stRefRedeemMsg')) $('stRefRedeemMsg').textContent = '';
+      if ($('stReferralModal')) $('stReferralModal').classList.add('open');
+    }
+    if ($('stOpenRefBtn')) $('stOpenRefBtn').addEventListener('click', () => { closeAllPopovers(); openReferralModal(); });
+    if ($('stReferralClose')) $('stReferralClose').addEventListener('click', () => $('stReferralModal').classList.remove('open'));
+    if ($('stCopyRefBtn')) {
+      $('stCopyRefBtn').addEventListener('click', () => {
+        const code = (app.user && app.user.referral_code) || '';
+        const link = 'https://celorastudio.qd.je/?ref=' + code;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).then(() => showToast('Invite link copied!')).catch(() => showToast('Code: ' + code));
+        } else {
+          showToast('Code: ' + code);
+        }
+      });
+    }
+    if ($('stRefRedeemBtn')) {
+      $('stRefRedeemBtn').addEventListener('click', async () => {
+        const code = ($('stRefRedeemInput').value || '').trim().toUpperCase();
+        const msg = $('stRefRedeemMsg');
+        if (!code) { msg.style.color = '#F87171'; msg.textContent = 'Enter a referral code first.'; return; }
+        msg.style.color = 'var(--muted)'; msg.textContent = 'Redeeming...';
+        try {
+          const r = await fetch('/api/referral/redeem', {
+            method: 'POST',
+            credentials: 'include',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ code }),
+          });
+          const d = await r.json();
+          if (!r.ok || !d.ok) {
+            msg.style.color = '#F87171';
+            msg.textContent = d.error || 'Could not redeem code.';
+            return;
+          }
+          msg.style.color = '#4ADE80';
+          msg.textContent = d.message || '+3 days of Celora PRO unlocked!';
+          await fetchAuthAndCloud();
+          showToast('Celora PRO unlocked! 👑');
+        } catch (_) {
+          msg.style.color = '#F87171';
+          msg.textContent = 'Network error — try again.';
+        }
+      });
+    }
     $('stAccBtn').addEventListener('click', (ev) => { ev.stopPropagation(); togglePopover('stAccPop'); });
     $('stMascotTintBtn').addEventListener('click', (ev) => {
       ev.stopPropagation();

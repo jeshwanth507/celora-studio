@@ -57,6 +57,8 @@ urlpatterns = [
     # Conversion Studio JSON APIs
     path("api/app/version", user_views.api_app_version, name="api_app_version"),
     path("api/waitlist", user_views.api_pro_waitlist, name="api_pro_waitlist"),
+    path("api/referral/status", user_views.api_referral_status, name="api_referral_status"),
+    path("api/referral/redeem", user_views.api_referral_redeem, name="api_referral_redeem"),
     path("api/feedback", user_views.api_submit_feedback, name="api_submit_feedback"),
     path("api/styles", user_views.api_styles, name="api_styles"),
     path("api/image", user_views.api_image_convert, name="api_image_convert"),

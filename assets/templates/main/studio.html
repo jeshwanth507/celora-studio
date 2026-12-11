@@ -112,6 +112,13 @@
                 <h2 style="margin:0;" id="stPhotosHeading">All Photos</h2>
                 <span style="font-size:12.5px;color:var(--muted);" id="stPhotosCount">0 photos</span>
               </div>
+              <div class="celora-filter-bar" id="stMediaFilterBar">
+                <button class="celora-filter-chip active" data-mf="all">All</button>
+                <button class="celora-filter-chip" data-mf="favorites">★ Favorites</button>
+                <button class="celora-filter-chip" data-mf="photos">Photos</button>
+                <button class="celora-filter-chip" data-mf="videos">Videos</button>
+                <button class="celora-filter-chip" data-mf="gifs">GIFs</button>
+              </div>
               <div class="recent-grid" id="stPhotosGrid"></div>
             </div>
           </div>
@@ -217,6 +224,7 @@
         <span id="stProEngineKnob" style="position:absolute;top:2px;left:18px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left 0.18s;"></span>
       </label>
     </div>
+    <button class="st-pop-item" id="stOpenRefBtn" style="color:#FDE68A;"><span>👑 Invite &amp; Earn +3 Days Pro</span></button>
     <a class="st-pop-item" id="stOwnerLink" href="/celora-command/" style="display:none;color:var(--blue-hi);"><span>Owner Command Center</span><span>↗</span></a>
     <a class="st-pop-item" href="/terms/" target="_blank" rel="noopener"><span>Terms &amp; Conditions</span><span>↗</span></a>
     <a class="st-pop-item" href="/privacy/" target="_blank" rel="noopener"><span>Privacy Policy</span><span>↗</span></a>
@@ -355,6 +363,35 @@
       <img id="stMediaImg" alt="AI Media" style="width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#000;display:none;" />
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
         <a class="pill-btn" id="stMediaDlBtn" download>Download</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Referral Rewards Modal (Drop 2) -->
+  <div class="modal-bg" id="stReferralModal">
+    <div class="modal-card" style="max-width:420px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;"><span class="pro-pill-tag" style="background:rgba(245,158,11,0.2);color:#FDE68A;">REWARDS</span><strong style="font-size:16px;font-family:var(--font-display);">Invite Friends, Earn Pro</strong></div>
+        <button id="stReferralClose" style="color:var(--muted);">✕</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Share your invite link. When a friend signs up or redeems your code, you <strong>both unlock +3 days of Celora PRO</strong> automatically.</p>
+      <div class="celora-ref-card">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#CBD5E1;">
+          <span>Your Referral Code</span>
+          <span id="stRefCountLbl" style="color:#FDE68A;font-weight:600;">0 friends invited</span>
+        </div>
+        <div class="celora-ref-code-row">
+          <span class="celora-ref-code" id="stRefCodeVal">--------</span>
+          <button class="pill-btn" id="stCopyRefBtn" style="padding:5px 12px;font-size:12px;">Copy Invite Link</button>
+        </div>
+      </div>
+      <div id="stRefRedeemWrap" style="margin-top:12px;">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Have a friend's referral code?</div>
+        <div style="display:flex;gap:8px;">
+          <input class="field" id="stRefRedeemInput" placeholder="e.g. CL8F4K2A" style="margin:0;text-transform:uppercase;" />
+          <button class="pill-btn ghost" id="stRefRedeemBtn" style="white-space:nowrap;">Redeem</button>
+        </div>
+        <div id="stRefRedeemMsg" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
       </div>
     </div>
   </div>

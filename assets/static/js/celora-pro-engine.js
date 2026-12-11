@@ -1098,6 +1098,185 @@
     return card.toDataURL(format, quality);
   }
 
+
+  // Drop 2 (C): One-Tap "Match Look" Color & Tone Transfer
+  function _analyzeImageStats(img) {
+    const c = document.createElement('canvas');
+    const size = 96;
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    const n = size * size;
+    let sumL = 0, sumL2 = 0, sumR = 0, sumG = 0, sumB = 0, sumSat = 0;
+    let shR = 0, shG = 0, shB = 0, shN = 0;
+    let hiR = 0, hiG = 0, hiB = 0, hiN = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] / 255;
+      const g = data[i + 1] / 255;
+      const b = data[i + 2] / 255;
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      const sat = mx > 0.001 ? (mx - mn) / mx : 0;
+      sumL += l; sumL2 += l * l;
+      sumR += r; sumG += g; sumB += b;
+      sumSat += sat;
+      if (l < 0.34) { shR += r; shG += g; shB += b; shN++; }
+      else if (l > 0.66) { hiR += r; hiG += g; hiB += b; hiN++; }
+    }
+    const meanL = sumL / n;
+    const stdL = Math.sqrt(Math.max(0.0001, sumL2 / n - meanL * meanL));
+    const meanR = sumR / n, meanG = sumG / n, meanB = sumB / n;
+    const meanSat = sumSat / n;
+    const rgbToHueSat = (rr, gg, bb) => {
+      const mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb), d = mx - mn;
+      if (d < 0.015) return { h: 0, s: 0 };
+      let h = 0;
+      if (mx === rr) h = ((gg - bb) / d) % 6;
+      else if (mx === gg) h = (bb - rr) / d + 2;
+      else h = (rr - gg) / d + 4;
+      h = Math.round((h * 60 + 360) % 360);
+      const s = Math.round(clamp((d / Math.max(0.05, mx)) * 55, 0, 38));
+      return { h, s };
+    };
+    const shTint = shN > 20 ? rgbToHueSat(shR / shN, shG / shN, shB / shN) : { h: 0, s: 0 };
+    const hiTint = hiN > 20 ? rgbToHueSat(hiR / hiN, hiG / hiN, hiB / hiN) : { h: 0, s: 0 };
+    return {
+      meanL, stdL, meanSat,
+      warmth: meanR - meanB,
+      tint: meanG - (meanR + meanB) * 0.5,
+      shTint, hiTint,
+    };
+  }
+
+  function matchLookFromReference(refImg, srcImg, strength) {
+    const k = clamp(strength != null ? strength : 0.85, 0.1, 1.0);
+    const ref = _analyzeImageStats(refImg);
+    const src = _analyzeImageStats(srcImg);
+
+    const dExp = clamp((ref.meanL - src.meanL) * 2.1 * k, -1.2, 1.2);
+    const dCon = Math.round(clamp((ref.stdL - src.stdL) * 145 * k, -42, 48));
+    const dTemp = Math.round(clamp((ref.warmth - src.warmth) * 165 * k, -55, 55));
+    const dTint = Math.round(clamp((ref.tint - src.tint) * -140 * k, -40, 40));
+    const dSat = Math.round(clamp((ref.meanSat - src.meanSat) * 95 * k, -45, 45));
+    const dVib = Math.round(clamp((ref.meanSat - src.meanSat) * 70 * k, -30, 35));
+    const isBwRef = ref.meanSat < 0.045;
+
+    return {
+      bw: isBwRef ? 1 : 0,
+      exposure: Math.round(dExp * 100) / 100,
+      contrast: dCon,
+      highlights: Math.round(clamp(-dExp * 14, -22, 22)),
+      shadows: Math.round(clamp(dExp * 16, -20, 26)),
+      temp: isBwRef ? 0 : dTemp,
+      tint: isBwRef ? 0 : dTint,
+      vibrance: isBwRef ? 0 : dVib,
+      saturation: isBwRef ? 0 : dSat,
+      grading: isBwRef ? { shadows: { h: 0, s: 0, l: 0 }, midtones: { h: 0, s: 0, l: 0 }, highlights: { h: 0, s: 0, l: 0 } } : {
+        shadows: { h: ref.shTint.h, s: Math.round(ref.shTint.s * 0.65 * k), l: 0 },
+        midtones: { h: 0, s: 0, l: 0 },
+        highlights: { h: ref.hiTint.h, s: Math.round(ref.hiTint.s * 0.65 * k), l: 0 },
+      },
+    };
+  }
+
+  // Drop 2 (F): Zero-Dependency Pure-JS Client-Side ZIP Builder (STORE + IEEE CRC-32)
+  const _CRC_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function _crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = _CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function _dataUrlToUint8(dataUrl) {
+    const b64 = String(dataUrl).split(',')[1] || '';
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function buildZipBlob(entries) {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    (entries || []).forEach((ent) => {
+      const nameBytes = enc.encode(String(ent.name || 'photo.jpg'));
+      const dataBytes = ent.data instanceof Uint8Array ? ent.data : _dataUrlToUint8(ent.dataUrl || '');
+      const crc = _crc32(dataBytes);
+      const size = dataBytes.length;
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const ldv = new DataView(lh.buffer);
+      ldv.setUint32(0, 0x04034B50, true);
+      ldv.setUint16(4, 20, true);
+      ldv.setUint16(6, 0, true);
+      ldv.setUint16(8, 0, true); // STORE
+      ldv.setUint16(10, 0, true);
+      ldv.setUint16(12, 0, true);
+      ldv.setUint32(14, crc, true);
+      ldv.setUint32(18, size, true);
+      ldv.setUint32(22, size, true);
+      ldv.setUint16(26, nameBytes.length, true);
+      ldv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+      localParts.push(lh, dataBytes);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cdv = new DataView(ch.buffer);
+      cdv.setUint32(0, 0x02014B50, true);
+      cdv.setUint16(4, 20, true);
+      cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, 0, true);
+      cdv.setUint16(10, 0, true);
+      cdv.setUint16(12, 0, true);
+      cdv.setUint16(14, 0, true);
+      cdv.setUint32(16, crc, true);
+      cdv.setUint32(20, size, true);
+      cdv.setUint32(24, size, true);
+      cdv.setUint16(28, nameBytes.length, true);
+      cdv.setUint16(30, 0, true);
+      cdv.setUint16(32, 0, true);
+      cdv.setUint16(34, 0, true);
+      cdv.setUint16(36, 0, true);
+      cdv.setUint32(38, 0, true);
+      cdv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+      centralParts.push(ch);
+
+      offset += lh.length + dataBytes.length;
+    });
+
+    let cdSize = 0;
+    centralParts.forEach((p) => { cdSize += p.length; });
+
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054B50, true);
+    edv.setUint16(4, 0, true);
+    edv.setUint16(6, 0, true);
+    edv.setUint16(8, (entries || []).length, true);
+    edv.setUint16(10, (entries || []).length, true);
+    edv.setUint32(12, cdSize, true);
+    edv.setUint32(16, offset, true);
+    edv.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+  }
+
   global.CeloraProEngine = {
     HSL_CHANNELS,
     PROFILES,
@@ -1112,6 +1291,8 @@
     computeWhiteBalanceFromPoint,
     exportImage,
     exportBeforeAfterCard,
+    matchLookFromReference,
+    buildZipBlob,
     buildCurveLUT,
   };
 })(window);
