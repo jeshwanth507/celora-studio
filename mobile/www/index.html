@@ -537,7 +537,7 @@
     .go-btn { height: 46px; width: 100%; border: 0; border-radius: 13px; background: linear-gradient(135deg, var(--vermilion), var(--vermilion-hi)); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; box-shadow: 0 8px 24px rgba(224,35,28,0.36); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
     .tab-dock { display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(5,7,10,0.96); }
     .dock-item { appearance: none; border: 0; background: transparent; color: var(--ink-faint); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 0; font-size: 10px; font-weight: 600; cursor: pointer; }
-    .dock-item.active { color: var(--vermilion-hi); }
+    .dock-item.active { color: #ffffff; }
 
     .opt-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
     .opt-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--vermilion); }
@@ -665,9 +665,9 @@
       transition: background 0.25s ease, color 0.25s ease, transform 0.18s ease;
     }
     .tab-dock .dock-item.active {
-      background: linear-gradient(135deg, rgba(255, 90, 60, 0.26), rgba(255, 90, 60, 0.12));
+      background: transparent;
       color: #ffffff;
-      box-shadow: inset 0 0 0 1px rgba(255, 90, 60, 0.45);
+      box-shadow: none;
     }
     .tab-dock .dock-item:active { transform: scale(0.95); }
 
@@ -1372,9 +1372,9 @@
       letter-spacing: 0.02em;
     }
     .dock-item.active {
-      background: rgba(255, 77, 46, 0.16);
+      background: transparent;
       color: #ffffff;
-      box-shadow: inset 0 0 0 1px rgba(255, 77, 46, 0.48), 0 0 18px rgba(255, 77, 46, 0.18);
+      box-shadow: none;
       animation: appPillPop 320ms var(--app-spring);
     }
     @keyframes appPillPop {
@@ -1674,12 +1674,20 @@
     }
 
     /* Create Tab Floating Liquid Glass Media Switcher (Photo | Video | GIF) */
-    .create-mode-bar {
+    .create-mode-row {
       position: absolute;
-      top: 66px;
+      top: calc(env(safe-area-inset-top, 24px) + 58px);
       left: 50%;
       transform: translateX(-50%);
       z-index: 12;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      max-width: calc(100vw - 24px);
+    }
+    .create-mode-bar {
+      position: relative;
       display: none;
       align-items: center;
       gap: 4px;
@@ -1865,13 +1873,12 @@
       pointer-events: none;
       z-index: 1;
       background:
-        radial-gradient(120% 90% at 30% 15%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08) 55%, rgba(92, 225, 255, 0.12) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.44);
+        radial-gradient(120% 90% at 30% 15%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.07) 58%, rgba(255, 255, 255, 0.04) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.38);
       box-shadow:
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
-        inset 0 -1.5px 2px rgba(92, 225, 255, 0.35),
-        inset 2px 0 6px rgba(255, 110, 80, 0.22),
-        0 6px 20px rgba(0, 0, 0, 0.38);
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.68),
+        inset 0 -1px 2px rgba(255, 255, 255, 0.18),
+        0 6px 20px rgba(0, 0, 0, 0.34);
       backdrop-filter: blur(10px) saturate(240%) brightness(1.22);
       -webkit-backdrop-filter: blur(10px) saturate(240%) brightness(1.22);
       transition: transform 360ms cubic-bezier(0.22, 1.28, 0.36, 1), box-shadow 220ms ease;
@@ -1917,9 +1924,9 @@
       background: transparent;
     }
     .dock-item.active svg {
-      color: #ff6b4e;
-      filter: drop-shadow(0 0 10px rgba(255, 92, 58, 0.65));
-      transform: scale(1.08);
+      color: #ffffff;
+      filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.35));
+      transform: scale(1.06);
     }
     .dock-item.is-magnified {
       color: #ffffff;
@@ -2800,8 +2807,8 @@
         </div>
       </section>
 
-      <!-- Floating Liquid Glass Media Switcher + Pro Squish Switch -->
-      <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+      <!-- Floating Liquid Glass Media Switcher + Pro Squish Switch (below status bar safe area) -->
+      <div class="create-mode-row" id="createModeRow">
         <div class="create-mode-bar" id="createModeBar" role="tablist" aria-label="Media Mode" style="margin:0;">
           <button type="button" class="create-mode-btn active" data-cmode="image">Photo</button>
           <button type="button" class="create-mode-btn" data-cmode="video">Video</button>
@@ -3009,25 +3016,8 @@
         </button>
       </div>
 
-      <!-- Floating Liquid Glass Live Studio Mini-Bar (Apple Music Now Playing style) -->
-      <div class="lg-mini-bar" id="celoraMiniBar" role="region" aria-label="Active Studio">
-        <div class="lg-mini-progress" id="lgMiniProgress"></div>
-        <img class="lg-mini-thumb" id="lgMiniThumb" src="samples/home-hero.jpg" alt="Active studio">
-        <div class="lg-mini-meta">
-          <span class="lg-mini-title" id="lgMiniTitle">Ready to Create</span>
-          <span class="lg-mini-sub" id="lgMiniSub">Tap to open Pro Darkroom</span>
-        </div>
-        <div class="lg-mini-actions">
-          <button type="button" class="lg-mini-icon-btn" id="lgMiniCamBtn" aria-label="Quick Camera">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          </button>
-          <button type="button" class="lg-mini-icon-btn" id="lgMiniResumeBtn" aria-label="Resume Edit">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
-        </div>
-      </div>
 
-      <!-- 4-Tab iOS 26 Floating Liquid Glass Dock with Interactive Scrub Magnifier -->
+<!-- 4-Tab iOS 26 Floating Liquid Glass Dock with Interactive Scrub Magnifier -->
       <nav class="tab-dock" id="celoraLiquidDock" aria-label="Main Navigation">
         <div class="lg-scrub-lens" id="lgScrubLens" aria-hidden="true"></div>
         <button type="button" class="dock-item active" data-tab="home">
@@ -4551,17 +4541,27 @@
         if ($('updateSheet')) $('updateSheet').classList.add('open');
       }
 
-      async function checkForAppUpdates(manual) {
+      let _lastUpdateCheckAt = 0;
+      async function checkForAppUpdates(manual, isRetry) {
         try {
+          if (!manual && !isRetry && (Date.now() - _lastUpdateCheckAt < 300000)) return;
+          _lastUpdateCheckAt = Date.now();
           const base = (state.serverUrl || DEFAULT_SERVER_URL).replace(/\/+$/, '');
-          const resp = await fetch(base + '/api/app/version', { method: 'GET' });
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+          const resp = await fetch(base + '/api/app/version', {
+            method: 'GET',
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (timer) clearTimeout(timer);
           const data = await resp.json();
           if (!resp.ok || !data || !data.latest_version) {
             if (manual) showSaveToast('Could not check for updates right now.');
             return;
           }
           if (_compareSemver(data.latest_version, APP_VERSION) > 0) {
-            const dismissed = localStorage.getItem('celora_dismissed_ver') || '';
+            const dismissed = sessionStorage.getItem('celora_dismissed_ver') || '';
             if (!manual && dismissed === data.latest_version) return;
             if ($('settingsSheet')) $('settingsSheet').classList.remove('open');
             openUpdateSheet(data);
@@ -4569,7 +4569,11 @@
             showSaveToast('Celora v' + APP_VERSION + ' is up to date!');
           }
         } catch (_) {
-          if (manual) showSaveToast('Update check failed — check internet connection.');
+          if (!manual && !isRetry) {
+            setTimeout(() => { checkForAppUpdates(false, true); }, 14000);
+          } else if (manual) {
+            showSaveToast('Update check failed — check internet connection.');
+          }
         }
       }
 
@@ -4587,7 +4591,7 @@
       if ($('laterUpdateBtn')) {
         $('laterUpdateBtn').addEventListener('click', () => {
           if (_pendingUpdate && _pendingUpdate.latest_version) {
-            localStorage.setItem('celora_dismissed_ver', _pendingUpdate.latest_version);
+            sessionStorage.setItem('celora_dismissed_ver', _pendingUpdate.latest_version);
           }
           if ($('updateSheet')) $('updateSheet').classList.remove('open');
         });
@@ -4607,7 +4611,8 @@
           window.open(url, '_system') || (window.location.href = url);
         });
       }
-      setTimeout(() => { checkForAppUpdates(false); }, 2500);
+      setTimeout(() => { checkForAppUpdates(false, false); }, 2200);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForAppUpdates(false, false); });
 
 
       // === Phase 1 Visual Glow-Up: Haptics, Style Aura, Reveal Sweep & Hold-to-Peek ===
@@ -6286,18 +6291,46 @@
 
       // 2. Account Mascot Picker + Pro Crown inside #settingsSheet
       var accAv = document.getElementById('accAvatar');
+      var topAccBtn = document.getElementById('openSettings');
+      var homeAvBtn = document.getElementById('homeAvatarBtn');
       var picker = document.getElementById('mobBotPicker');
       function mountMobAvatar(type) {
-        if (!accAv) return;
+        var botType = type || CeloraUI.getSavedBotType();
         var u = getMobUser();
         var isPro = Boolean(u.is_pro || u.is_admin || u.is_owner);
-        accAv.style.background = 'transparent';
-        CeloraUI.mountBot(accAv, {
-          type: type || CeloraUI.getSavedBotType(),
-          state: 'default',
-          hat: isPro ? 'crown' : 'none',
-          size: 44
-        });
+        if (accAv) {
+          accAv.style.background = 'transparent';
+          CeloraUI.mountBot(accAv, {
+            type: botType,
+            state: 'default',
+            hat: isPro ? 'crown' : 'none',
+            size: 44
+          });
+        }
+        if (topAccBtn) {
+          topAccBtn.innerHTML = '';
+          topAccBtn.style.overflow = 'visible';
+          topAccBtn.style.padding = '0';
+          CeloraUI.mountBot(topAccBtn, {
+            type: botType,
+            state: 'default',
+            hat: isPro ? 'crown' : 'none',
+            size: 28,
+            interactive: false
+          });
+        }
+        if (homeAvBtn) {
+          homeAvBtn.innerHTML = '';
+          homeAvBtn.style.overflow = 'visible';
+          homeAvBtn.style.padding = '0';
+          CeloraUI.mountBot(homeAvBtn, {
+            type: botType,
+            state: 'default',
+            hat: isPro ? 'crown' : 'none',
+            size: 28,
+            interactive: false
+          });
+        }
       }
       if (picker) {
         var cur = CeloraUI.getSavedBotType();
@@ -6336,33 +6369,7 @@
         }).observe(gGrid, { childList: true });
       }
 
-      // 4. FloatingPanel: Quick Create on Mini-Bar long-tap / (+) button
-      var miniBar = document.getElementById('celoraMiniBar');
-      if (miniBar && !document.getElementById('mobQuickActBtn')) {
-        var qBtn = document.createElement('button');
-        qBtn.type = 'button';
-        qBtn.id = 'mobQuickActBtn';
-        qBtn.className = 'lg-mini-btn';
-        qBtn.title = 'Quick Create';
-        qBtn.textContent = '+';
-        qBtn.style.fontSize = '18px';
-        qBtn.style.fontWeight = '700';
-        var acts = miniBar.querySelector('.lg-mini-actions') || miniBar;
-        acts.prepend(qBtn);
-        qBtn.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          CeloraUI.openFloatingPanel(qBtn, {
-            title: 'Quick Create',
-            mode: 'actions',
-            actions: [
-              { label: 'Stylize Photo', icon: '✦', onClick: function () { var t = document.querySelector('[data-tab="create"]'); if (t) t.click(); } },
-              { label: 'Pro Darkroom', icon: '◐', onClick: function () { var t = document.querySelector('[data-tab="edit"]'); if (t) t.click(); } },
-              { label: 'Pro AI Video', icon: '▶', onClick: function () { var t = document.querySelector('[data-tab="create"]'); if (t) t.click(); setTimeout(function () { var v = document.querySelector('[data-cmode="video"]'); if (v) v.click(); }, 60); } },
-              { label: 'GIF Loop', icon: '↻', onClick: function () { var t = document.querySelector('[data-tab="create"]'); if (t) t.click(); setTimeout(function () { var g = document.querySelector('[data-cmode="gif"]'); if (g) g.click(); }, 60); } },
-            ]
-          });
-        });
-      }
+
 
 
       // Pro Squish Switch beside Mobile Create Mode Bar (OFF by default for everyone; Pro users can flick ON)
