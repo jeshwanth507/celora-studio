@@ -268,7 +268,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>
         </button>
         <button class="t1-btn" data-t1="retouch" title="AI Portrait Retouch">
-          <span class="t1-soon-dot"></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/></svg>
         </button>
         <button class="t1-btn" data-t1="crop" title="Crop">
@@ -278,12 +277,13 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2.2" fill="currentColor"/></svg>
         </button>
         <button class="t1-btn" data-t1="masking" title="Smart Masking">
-          <span class="t1-soon-dot"></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
         <button class="t1-btn" data-t1="remove" title="Object Remove">
-          <span class="t1-soon-dot"></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg>
+        </button>
+        <button class="t1-btn" data-t1="enhance" title="AI Upscale &amp; Background Studio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
         </button>
       </div>
     </div>
@@ -423,6 +423,21 @@
       </div>
       <div class="sheet-body">
         <img id="sharePreviewImg" class="share-preview-img" alt="Export preview" />
+      <div style="margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <select id="mobExpFmt" style="flex:1;background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:7px 8px;color:#fff;font-size:12px;">
+            <option value="image/jpeg">JPG (Balanced)</option>
+            <option value="image/png">PNG (Lossless)</option>
+            <option value="image/webp">WebP (Compact)</option>
+          </select>
+          <select id="mobExpDim" style="flex:1;background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:7px 8px;color:#fff;font-size:12px;">
+            <option value="2048">2048px Web</option>
+            <option value="4096">Original HD</option>
+            <option value="1080">1080px Social</option>
+          </select>
+        </div>
+        <input id="mobExpSig" type="text" placeholder="Optional creator signature (leave blank for none)" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);background:rgba(0,0,0,0.3);color:#fff;font-size:12px;" />
+      </div>
         <div class="share-circles">
           <button class="share-circle-btn" id="shareNativeBtn">
             <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>

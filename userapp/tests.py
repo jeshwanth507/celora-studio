@@ -1046,3 +1046,71 @@ class Phase3RetouchAndExpandTests(TestCase):
         data = res.json()
         self.assertTrue(data.get("ok"))
         self.assertEqual(data.get("engine_used"), "seamless_fallback")
+
+
+class Picks7And8UpscaleAndBgStudioTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.free_user = MyUser.objects.create_user(email="free_p7@example.com", password="StrongPassword!123")
+        self.pro_user = MyUser.objects.create_user(email="pro_p7@example.com", password="StrongPassword!123")
+        self.pro_user.is_pro = True
+        self.pro_user.save()
+        from userapp.views import _issue_token
+        self.free_tok = _issue_token(self.free_user, "Test")
+        self.pro_tok = _issue_token(self.pro_user, "Test")
+
+    def _make_img(self, name="sample.png"):
+        import io
+        from PIL import Image, ImageDraw
+        img = Image.new("RGB", (80, 80), (60, 90, 140))
+        ImageDraw.Draw(img).ellipse([20, 16, 60, 68], fill=(200, 130, 110))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        buf.seek(0)
+        buf.name = name
+        return buf
+
+    def test_upscale_requires_pro(self):
+        res = self.client.post(
+            "/api/upscale",
+            {"image": self._make_img(), "scale": "2"},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json().get("error"), "pro_required")
+
+    def test_upscale_2x_doubles_dimensions(self):
+        res = self.client.post(
+            "/api/upscale",
+            {"image": self._make_img(), "scale": "2", "sharpen": "40", "denoise": "15"},
+            HTTP_AUTHORIZATION=f"Bearer {self.pro_tok}",
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("ok"))
+        self.assertEqual(data.get("width"), 160)
+        self.assertEqual(data.get("height"), 160)
+        self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))
+
+    def test_bg_remove_transparent_and_bokeh(self):
+        r1 = self.client.post(
+            "/api/bg-remove",
+            {"image": self._make_img(), "bg_mode": "transparent"},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(r1.status_code, 200)
+        d1 = r1.json()
+        self.assertTrue(d1.get("ok"))
+        self.assertEqual(d1.get("mime"), "image/png")
+        self.assertTrue(str(d1.get("image_data", "")).startswith("data:image/png;base64,"))
+
+        r2 = self.client.post(
+            "/api/bg-remove",
+            {"image": self._make_img(), "bg_mode": "bokeh", "blur_strength": "30"},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(r2.status_code, 200)
+        d2 = r2.json()
+        self.assertTrue(d2.get("ok"))
+        self.assertEqual(d2.get("mime"), "image/jpeg")
+        self.assertTrue(str(d2.get("image_data", "")).startswith("data:image/jpeg;base64,"))

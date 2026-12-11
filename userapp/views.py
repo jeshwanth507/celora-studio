@@ -2379,3 +2379,150 @@ def api_generative_expand(request):
     except Exception:
         logger.exception("Generative expand failed")
         return _cors(JsonResponse({"ok": False, "error": "Generative expand failed. Please try again."}, status=500))
+
+
+@csrf_exempt
+def api_upscale(request):
+    """Pick #7: AI 2x / 4x Super-Resolution Upscale & Low-Light Denoise (Pro-gated)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    if not user.has_active_pro:
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": "pro_required",
+            "message": "AI Upscale 2x/4x is available for CeloraPRO members.",
+        }, status=403))
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"upscale:{user.id}",
+        max_hits=20,
+        window_sec=600,
+        msg="Too many upscale requests in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    up_img = request.FILES.get("image")
+    if not up_img:
+        return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
+
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+
+    def _p_int(key, default, lo, hi):
+        try:
+            return max(lo, min(hi, int(float(request.POST.get(key, default)))))
+        except (TypeError, ValueError):
+            return default
+
+    scale = 4 if _p_int("scale", 2, 2, 4) >= 4 else 2
+    sharpen = _p_int("sharpen", 35, 0, 100)
+    denoise = _p_int("denoise", 20, 0, 100)
+
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+        from .cartoon_engine import upscale_and_denoise_bgr
+
+        img_arr = np.frombuffer(up_img.read(), dtype=np.uint8)
+        img_bgr = cv2.imdecode(img_arr, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image payload."}, status=400))
+
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+
+        out_bgr = upscale_and_denoise_bgr(img_bgr, scale=scale, sharpen=sharpen, denoise=denoise)
+        oh, ow = out_bgr.shape[:2]
+        ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+        if not ok_enc:
+            return _cors(JsonResponse({"ok": False, "error": "Failed to encode upscaled image."}, status=500))
+
+        b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
+        _audit("upscale", request, user=user, detail=f"Upscale {scale}x ({w}x{h}->{ow}x{oh})")
+        return _cors(JsonResponse({
+            "ok": True,
+            "image_data": f"data:image/jpeg;base64,{b64}",
+            "width": ow,
+            "height": oh,
+            "scale": scale,
+        }))
+    except Exception:
+        logger.exception("Upscale failed")
+        return _cors(JsonResponse({"ok": False, "error": "Upscale failed. Please try again."}, status=500))
+
+
+@csrf_exempt
+def api_bg_remove(request):
+    """Pick #8: One-Tap Background Remove & DSLR Bokeh Studio."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"bgremove:{user.id}",
+        max_hits=25,
+        window_sec=600,
+        msg="Too many background studio requests in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    up_img = request.FILES.get("image")
+    if not up_img:
+        return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
+
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+
+    bg_mode = (request.POST.get("bg_mode") or "bokeh").strip().lower()
+    if bg_mode not in ("transparent", "bokeh", "white", "obsidian", "gradient"):
+        bg_mode = "bokeh"
+    try:
+        blur_strength = max(5, min(65, int(float(request.POST.get("blur_strength") or 28))))
+    except (TypeError, ValueError):
+        blur_strength = 28
+
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+        from .cartoon_engine import background_studio_bgr
+
+        img_arr = np.frombuffer(up_img.read(), dtype=np.uint8)
+        img_bgr = cv2.imdecode(img_arr, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image payload."}, status=400))
+
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+
+        raw_bytes, mime = background_studio_bgr(img_bgr, bg_mode=bg_mode, blur_strength=blur_strength)
+        b64 = _b64.b64encode(raw_bytes).decode("ascii")
+        _audit("bg_studio", request, user=user, detail=f"Background studio ({bg_mode}, {w}x{h})")
+        return _cors(JsonResponse({
+            "ok": True,
+            "bg_mode": bg_mode,
+            "mime": mime,
+            "image_data": f"data:{mime};base64,{b64}",
+        }))
+    except Exception:
+        logger.exception("Background studio failed")
+        return _cors(JsonResponse({"ok": False, "error": "Background studio failed. Please try again."}, status=500))

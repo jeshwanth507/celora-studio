@@ -93,6 +93,8 @@
     healUndoStack: [],
     retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, busy: false },
     expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
+    upscale: { scale: 2, sharpen: 35, denoise: 20, busy: false },
+    bgStudio: { mode: 'bokeh', blur: 28, busy: false },
     aiMode: 'image',    // image | video | gif
     aiSelectedStyle: 'cloud_ghibli',
     snapshotBeforeModal: null,
@@ -1052,6 +1054,128 @@
     }
   }
 
+  function renderEnhanceDrawer(body) {
+    const up = ed.upscale;
+    const bg = ed.bgStudio;
+    body.innerHTML = `
+      <div style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-bottom:6px;">AI SUPER-RESOLUTION UPSCALE (PRO)</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button class="ed-chip-btn ${up.scale === 2 ? 'active' : ''}" id="mobUp2x" style="flex:1;">2x HD</button>
+        <button class="ed-chip-btn ${up.scale === 4 ? 'active' : ''}" id="mobUp4x" style="flex:1;">4x Ultra</button>
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span>Detail Sharpen</span><span id="mobUpShVal">${up.sharpen}</span></div>
+        <input id="mobUpSh" type="range" min="0" max="100" step="1" value="${up.sharpen}" style="width:100%;" />
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span>Low-Light Denoise</span><span id="mobUpDnVal">${up.denoise}</span></div>
+        <input id="mobUpDn" type="range" min="0" max="100" step="1" value="${up.denoise}" style="width:100%;" />
+      </div>
+      <button class="btn-blue" id="mobUpRunBtn" ${up.busy ? 'disabled' : ''}>${up.busy ? ('Upscaling ' + up.scale + 'x...') : ('Upscale ' + up.scale + 'x Now')}</button>
+
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-bottom:6px;">BACKGROUND &amp; DSLR BOKEH STUDIO</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        ${[['bokeh','DSLR Bokeh'],['transparent','Transparent PNG'],['white','Pure White'],['obsidian','Obsidian Dark'],['gradient','Studio Glow']].map(([id, lbl]) =>
+          `<button class="ed-chip-btn ${bg.mode === id ? 'active' : ''}" data-mbg="${id}">${lbl}</button>`
+        ).join('')}
+      </div>
+      ${bg.mode === 'bokeh' ? `
+      <div style="margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span>Bokeh Blur</span><span id="mobBgBlurVal">${bg.blur}</span></div>
+        <input id="mobBgBlur" type="range" min="8" max="60" step="1" value="${bg.blur}" style="width:100%;" />
+      </div>` : ''}
+      <button class="btn-blue" id="mobBgRunBtn" ${bg.busy ? 'disabled' : ''}>${bg.busy ? 'Processing...' : (bg.mode === 'transparent' ? 'Cutout & Save PNG' : 'Apply Backdrop')}</button>
+      ${ed.healUndoStack.length ? '<button class="ed-chip-btn" id="mobEnhUndoBtn" style="width:100%;margin-top:8px;">Undo Last AI Edit</button>' : ''}
+    `;
+    $('mobUp2x').addEventListener('click', () => { up.scale = 2; renderEditorDrawer(); });
+    $('mobUp4x').addEventListener('click', () => { up.scale = 4; renderEditorDrawer(); });
+    $('mobUpSh').addEventListener('input', (e) => { up.sharpen = parseInt(e.target.value, 10) || 0; $('mobUpShVal').textContent = up.sharpen; });
+    $('mobUpDn').addEventListener('input', (e) => { up.denoise = parseInt(e.target.value, 10) || 0; $('mobUpDnVal').textContent = up.denoise; });
+    $('mobUpRunBtn').addEventListener('click', runMobileUpscale);
+    body.querySelectorAll('[data-mbg]').forEach((b) => b.addEventListener('click', () => { bg.mode = b.dataset.mbg; renderEditorDrawer(); }));
+    if ($('mobBgBlur')) $('mobBgBlur').addEventListener('input', (e) => { bg.blur = parseInt(e.target.value, 10) || 28; $('mobBgBlurVal').textContent = bg.blur; });
+    $('mobBgRunBtn').addEventListener('click', runMobileBgStudio);
+    if ($('mobEnhUndoBtn')) {
+      $('mobEnhUndoBtn').addEventListener('click', () => {
+        if (!ed.healUndoStack.length) return;
+        const prev = ed.healUndoStack.pop();
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => { ed.img = img; renderEditorDrawer(); scheduleRender(true); showToast('Reverted edit'); };
+        img.src = prev;
+      });
+    }
+  }
+
+  async function runMobileUpscale() {
+    if (!isProUser()) { openProGate('AI Upscale 2x / 4x'); return; }
+    if (ed.upscale.busy || !ed.img) return;
+    ed.upscale.busy = true;
+    renderEditorDrawer();
+    try {
+      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'upscale_src.jpg');
+      fd.append('scale', String(ed.upscale.scale));
+      fd.append('sharpen', String(ed.upscale.sharpen));
+      fd.append('denoise', String(ed.upscale.denoise));
+      const r = await fetch(app.serverUrl + '/api/upscale', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || d.message || 'Upscale failed');
+      ed.healUndoStack.push(ed.img.src);
+      const outImg = new Image();
+      outImg.crossOrigin = 'anonymous';
+      outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Upscaled ' + d.scale + 'x (' + d.width + '×' + d.height + ')'); };
+      outImg.src = d.image_data;
+    } catch (err) {
+      showToast(err.message || 'Upscale failed');
+    } finally {
+      ed.upscale.busy = false;
+      renderEditorDrawer();
+    }
+  }
+
+  async function runMobileBgStudio() {
+    if (ed.bgStudio.busy || !ed.img) return;
+    ed.bgStudio.busy = true;
+    renderEditorDrawer();
+    try {
+      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'bg_src.jpg');
+      fd.append('bg_mode', ed.bgStudio.mode);
+      fd.append('blur_strength', String(ed.bgStudio.blur));
+      const r = await fetch(app.serverUrl + '/api/bg-remove', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || 'Background studio failed');
+      if (d.bg_mode === 'transparent') {
+        const a = document.createElement('a');
+        a.href = d.image_data;
+        a.download = 'celorapro_cutout.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        haptic('LIGHT');
+        showToast('Transparent PNG saved');
+      } else {
+        ed.healUndoStack.push(ed.img.src);
+        const outImg = new Image();
+        outImg.crossOrigin = 'anonymous';
+        outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Studio backdrop applied'); };
+        outImg.src = d.image_data;
+      }
+    } catch (err) {
+      showToast(err.message || 'Background studio failed');
+    } finally {
+      ed.bgStudio.busy = false;
+      renderEditorDrawer();
+    }
+  }
+
   function setEditorTier1(t1) {
 
     if (t1 === 'remove' && !isProUser()) {
@@ -1269,6 +1393,7 @@
     if (ed.subModal === 'expand') { renderExpandDrawer(body); return; }
     if (ed.tier1 === 'remove') { renderRemoveDrawer(body); return; }
     if (ed.tier1 === 'retouch') { renderRetouchDrawer(body); return; }
+    if (ed.tier1 === 'enhance') { renderEnhanceDrawer(body); return; }
 
     // 3. Tier 2 Edit Sub-Panels
     if (ed.tier2 === 'light') {
@@ -1761,6 +1886,30 @@
   // PRESETS PANEL
   // =========================================================
   function renderPresetsPanel(body) {
+    const rBar = document.createElement('div');
+    rBar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    rBar.innerHTML = `
+      <button class="ed-chip-btn" id="mobCopyRecBtn">Copy Edits</button>
+      <button class="ed-chip-btn" id="mobPasteRecBtn">Paste Edits</button>`;
+    body.appendChild(rBar);
+    rBar.querySelector('#mobCopyRecBtn').addEventListener('click', () => {
+      app.copiedSettings = Engine.cloneState(ed.state);
+      try { localStorage.setItem('celora_copied_recipe', JSON.stringify(app.copiedSettings)); } catch (_) {}
+      haptic('LIGHT');
+      showToast('Edit recipe copied');
+    });
+    rBar.querySelector('#mobPasteRecBtn').addEventListener('click', () => {
+      let rec = app.copiedSettings;
+      if (!rec) { try { rec = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {} }
+      if (!rec) return showToast('Copy edits from a photo first');
+      pushUndo();
+      ed.state = Engine.cloneState(rec);
+      scheduleRender(true);
+      renderEditorDrawer();
+      haptic('LIGHT');
+      showToast('Edit recipe pasted');
+    });
+
     const tabs = document.createElement('div');
     tabs.className = 'ed-subtabs';
     ['Recommended', 'Categories', 'Yours'].forEach((t) => {
@@ -2068,12 +2217,31 @@
     showProgress('Save Photo', o.addBorder ? 'Adding border & exporting...' : 'Exporting 1 of 1...', 45);
     await new Promise((r) => setTimeout(r, 80));
     try {
-      const dataUrl = Engine.exportImage(ed.img, ed.state, {
-        format: o.png ? 'image/png' : 'image/jpeg',
-        quality: 0.92,
-        maxDim: 2048,
+      const fmtSel = $('mobExpFmt') ? $('mobExpFmt').value : (o.png ? 'image/png' : 'image/jpeg');
+      const dimSel = $('mobExpDim') ? (parseInt($('mobExpDim').value, 10) || 2048) : 2048;
+      const sigTxt = $('mobExpSig') ? ($('mobExpSig').value || '').trim() : '';
+      const fmt = o.png ? 'image/png' : fmtSel;
+      let dataUrl = Engine.exportImage(ed.img, ed.state, {
+        format: fmt,
+        quality: 0.93,
+        maxDim: dimSel,
         addBorder: !!o.addBorder,
       });
+      if (sigTxt) {
+        const tmp = new Image();
+        await new Promise((res) => { tmp.onload = res; tmp.src = dataUrl; });
+        const sc = document.createElement('canvas');
+        sc.width = tmp.naturalWidth; sc.height = tmp.naturalHeight;
+        const sg = sc.getContext('2d');
+        sg.drawImage(tmp, 0, 0);
+        const fs = Math.max(16, Math.round(Math.min(sc.width, sc.height) * 0.024));
+        sg.font = '600 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        sg.textAlign = 'right'; sg.textBaseline = 'bottom';
+        sg.shadowColor = 'rgba(0,0,0,0.65)'; sg.shadowBlur = 8;
+        sg.fillStyle = 'rgba(255,255,255,0.88)';
+        sg.fillText(sigTxt, sc.width - Math.round(fs * 1.1), sc.height - Math.round(fs * 0.9));
+        dataUrl = sc.toDataURL(fmt, 0.93);
+      }
       showProgress('Save Photo', 'Saving...', 82);
 
       // Save to local edits list immediately

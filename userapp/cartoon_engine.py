@@ -1620,3 +1620,113 @@ def generative_expand_bgr(
             tmp_in.unlink(missing_ok=True)
         if clean_path is not None:
             clean_path.unlink(missing_ok=True)
+
+
+# =============================================================================
+# Pick #7 & Pick #8: AI 2x/4x Upscale & Denoise + Background & DSLR Bokeh Studio
+# =============================================================================
+
+def upscale_and_denoise_bgr(
+    img_bgr: np.ndarray,
+    scale: int = 2,
+    sharpen: int = 35,
+    denoise: int = 20,
+) -> np.ndarray:
+    """
+    Pick #7: Super-Resolution Upscale (2x or 4x) with CIELAB chromatic denoising
+    and multi-scale unsharp detail reconstruction (capped at 4096px max dimension).
+    """
+    scale = 4 if int(scale) >= 4 else 2
+    sharpen = max(0, min(100, int(sharpen)))
+    denoise = max(0, min(100, int(denoise)))
+
+    work = img_bgr.copy()
+    if denoise > 0:
+        h_lum = max(3, int(round(3 + (denoise / 100.0) * 9)))
+        h_col = max(3, int(round(3 + (denoise / 100.0) * 11)))
+        work = cv2.fastNlMeansDenoisingColored(work, None, h_lum, h_col, 7, 15)
+
+    h, w = work.shape[:2]
+    max_dim = 4096
+    target_w = int(round(w * scale))
+    target_h = int(round(h * scale))
+    if max(target_w, target_h) > max_dim:
+        ratio = max_dim / float(max(target_w, target_h))
+        target_w = max(w, int(round(target_w * ratio)))
+        target_h = max(h, int(round(target_h * ratio)))
+
+    up = cv2.resize(work, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
+
+    if sharpen > 0:
+        # Multi-scale unsharp mask on L-channel in LAB space to avoid color fringing
+        lab = cv2.cvtColor(up, cv2.COLOR_BGR2LAB).astype(np.float32)
+        l_ch = lab[..., 0]
+        blur_fine = cv2.GaussianBlur(l_ch, (0, 0), 1.2)
+        blur_med = cv2.GaussianBlur(l_ch, (0, 0), 2.8)
+        amt = (sharpen / 100.0) * 1.15
+        l_sharp = l_ch + (l_ch - blur_fine) * amt + (l_ch - blur_med) * (amt * 0.35)
+        lab[..., 0] = np.clip(l_sharp, 0, 255)
+        up = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+    return up
+
+
+def background_studio_bgr(
+    img_bgr: np.ndarray,
+    bg_mode: str = "bokeh",
+    blur_strength: int = 28,
+) -> Tuple[bytes, str]:
+    """
+    Pick #8: One-Tap Background Remove & Studio Backdrop Studio.
+    Uses generate_auto_mask_png(..., target='subject') for clean feathered subject alpha.
+    bg_mode: 'transparent' | 'bokeh' | 'white' | 'obsidian' | 'gradient'
+    Returns (encoded_bytes, mime_type).
+    """
+    bg_mode = (bg_mode or "bokeh").strip().lower()
+    if bg_mode not in ("transparent", "bokeh", "white", "obsidian", "gradient"):
+        bg_mode = "bokeh"
+    blur_strength = max(5, min(65, int(blur_strength)))
+
+    h, w = img_bgr.shape[:2]
+    mask_png = generate_auto_mask_png(img_bgr, target="subject")
+    alpha_u8 = cv2.imdecode(np.frombuffer(mask_png, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    if alpha_u8 is None:
+        raise RuntimeError("Could not build subject mask.")
+    if alpha_u8.shape[:2] != (h, w):
+        alpha_u8 = cv2.resize(alpha_u8, (w, h), interpolation=cv2.INTER_LINEAR)
+
+    if bg_mode == "transparent":
+        bgra = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2BGRA)
+        bgra[..., 3] = alpha_u8
+        ok_enc, enc = cv2.imencode(".png", bgra)
+        if not ok_enc:
+            raise RuntimeError("Failed to encode transparent PNG.")
+        return enc.tobytes(), "image/png"
+
+    a_f = (alpha_u8.astype(np.float32) / 255.0)[..., None]
+
+    if bg_mode == "bokeh":
+        # Creamy DSLR f/1.4 bokeh on the original background
+        k = max(5, int(round(blur_strength * (max(h, w) / 900.0))))
+        if k % 2 == 0:
+            k += 1
+        bg = cv2.GaussianBlur(img_bgr, (k, k), 0)
+    elif bg_mode == "white":
+        bg = np.full((h, w, 3), 255, dtype=np.uint8)
+    elif bg_mode == "obsidian":
+        bg = np.full((h, w, 3), (18, 15, 13), dtype=np.uint8)
+    else:
+        # Soft radial studio gradient (deep slate center to obsidian corners)
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        dx = (xx / max(1.0, float(w)) - 0.5) * 2.0
+        dy = (yy / max(1.0, float(h)) - 0.45) * 2.0
+        dist = np.clip(np.sqrt(dx * dx + dy * dy), 0.0, 1.0)[..., None]
+        center_col = np.array([68.0, 48.0, 34.0], dtype=np.float32)  # BGR warm indigo-slate
+        edge_col = np.array([18.0, 14.0, 12.0], dtype=np.float32)
+        bg = np.clip(center_col * (1.0 - dist) + edge_col * dist, 0, 255).astype(np.uint8)
+
+    comp = np.clip(img_bgr.astype(np.float32) * a_f + bg.astype(np.float32) * (1.0 - a_f), 0, 255).astype(np.uint8)
+    ok_enc, enc = cv2.imencode(".jpg", comp, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+    if not ok_enc:
+        raise RuntimeError("Failed to encode studio backdrop image.")
+    return enc.tobytes(), "image/jpeg"

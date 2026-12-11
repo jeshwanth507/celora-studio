@@ -97,6 +97,9 @@
     healUndoStack: [],
     retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, busy: false },
     expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
+    upscale: { scale: 2, sharpen: 35, denoise: 20, busy: false },
+    bgStudio: { mode: 'bokeh', blur: 28, busy: false },
+    exportOpts: { format: 'image/jpeg', maxDim: 2048, quality: 0.94, signatureOn: false, signatureText: '' },
     aiBusy: false,
     aiStatus: '',
     rafId: 0,
@@ -848,6 +851,7 @@
     else if (app.tool === 'masking') renderMaskingInspector(root);
     else if (app.tool === 'remove') renderRemoveInspector(root);
     else if (app.tool === 'retouch') renderRetouchInspector(root);
+    else if (app.tool === 'enhance') renderEnhanceInspector(root);
   }
 
   function renderEditInspector(root) {
@@ -1196,6 +1200,74 @@
   }
 
   function renderPresetsInspector(root) {
+    // Pick #9: Persistent Copy/Paste Recipe + Preset Pack Export/Import
+    const recipeBar = document.createElement('div');
+    recipeBar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    const mkRBtn = (lbl, fn) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ghost';
+      b.style.cssText = 'justify-content:center;font-size:11.5px;padding:6px 8px;';
+      b.textContent = lbl;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    recipeBar.appendChild(mkRBtn('Copy Edits', () => {
+      app.copiedState = E.cloneState(app.state);
+      try { localStorage.setItem('celora_copied_recipe', JSON.stringify(app.copiedState)); } catch (_) {}
+      showToast('Edit recipe copied');
+    }));
+    recipeBar.appendChild(mkRBtn('Paste Edits', () => {
+      let rec = app.copiedState;
+      if (!rec) {
+        try { rec = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {}
+      }
+      if (!rec) return showToast('Copy edits from a photo first');
+      pushUndo();
+      app.state = E.cloneState(rec);
+      renderInspector();
+      scheduleRender(true);
+      showToast('Edit recipe pasted');
+    }));
+    recipeBar.appendChild(mkRBtn('Export Presets', () => {
+      const payload = JSON.stringify({ celora_presets_v1: app.userPresets || [] }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'celorapro_presets.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      showToast('Exported ' + (app.userPresets || []).length + ' custom preset(s)');
+    }));
+    recipeBar.appendChild(mkRBtn('Import Presets', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.json,application/json';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        const fr = new FileReader();
+        fr.onload = () => {
+          try {
+            const parsed = JSON.parse(String(fr.result || '{}'));
+            const arr = Array.isArray(parsed.celora_presets_v1) ? parsed.celora_presets_v1 : (Array.isArray(parsed) ? parsed : []);
+            if (!arr.length) return showToast('No presets found in file');
+            let added = 0;
+            arr.forEach((pr) => {
+              if (pr && pr.name && pr.adj) {
+                app.userPresets.unshift({ id: 'up_' + Date.now() + '_' + added, name: String(pr.name).slice(0, 40), cat: 'Yours', adj: pr.adj });
+                added++;
+              }
+            });
+            localStorage.setItem('celora_pro_user_presets_v1', JSON.stringify(app.userPresets));
+            app.presetCat = 'Yours';
+            renderInspector();
+            showToast('Imported ' + added + ' preset(s)');
+          } catch (_) { showToast('Invalid preset file'); }
+        };
+        fr.readAsText(f);
+      };
+      inp.click();
+    }));
+    root.appendChild(recipeBar);
+
     const cats = ['All', 'Color', 'Creative', 'Portraits', 'B&W', 'Yours'];
     const bar = document.createElement('div');
     bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;';
@@ -1927,6 +1999,230 @@
     }
   }
 
+  function renderEnhanceInspector(root) {
+    // Pick #7: AI 2x/4x Upscale & Denoise
+    const up = app.upscale;
+    const upHead = document.createElement('div');
+    upHead.style.cssText = 'margin-bottom:10px;';
+    upHead.innerHTML = '<strong style="font-size:14px;">AI Super-Resolution Upscale</strong>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45;">Boost resolution 2x or 4x with multi-scale detail recovery and low-light chromatic denoise.</div>';
+    root.appendChild(upHead);
+
+    const scRow = document.createElement('div');
+    scRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    [[2, '2x HD'], [4, '4x Ultra']].forEach(([sc, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (up.scale === sc ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => { up.scale = sc; renderInspector(); });
+      scRow.appendChild(b);
+    });
+    root.appendChild(scRow);
+
+    root.appendChild(makeSlider('Detail Sharpen', up.sharpen, 0, 100, 1, 35, '', (v) => { up.sharpen = v; }));
+    root.appendChild(makeSlider('Low-Light Denoise', up.denoise, 0, 100, 1, 20, '', (v) => { up.denoise = v; }));
+
+    const upBtn = document.createElement('button');
+    upBtn.className = 'pill-btn';
+    upBtn.style.cssText = 'width:100%;justify-content:center;padding:10px;margin-top:6px;';
+    upBtn.disabled = !!up.busy;
+    upBtn.textContent = up.busy ? ('Upscaling ' + up.scale + 'x...') : ('Upscale ' + up.scale + 'x Now');
+    upBtn.addEventListener('click', runAiUpscale);
+    root.appendChild(upBtn);
+
+    // Pick #8: Background Remove & DSLR Bokeh Studio
+    const bg = app.bgStudio;
+    const bgSep = document.createElement('div');
+    bgSep.style.cssText = 'margin-top:16px;padding-top:14px;border-top:1px solid var(--border);margin-bottom:10px;';
+    bgSep.innerHTML = '<strong style="font-size:14px;">Background &amp; DSLR Bokeh Studio</strong>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45;">Cut out subjects to Transparent PNG or apply creamy f/1.4 bokeh &amp; studio backdrops in one click.</div>';
+    root.appendChild(bgSep);
+
+    const bgGrid = document.createElement('div');
+    bgGrid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    [
+      ['bokeh', 'DSLR Bokeh'],
+      ['transparent', 'Transparent PNG'],
+      ['white', 'Pure White'],
+      ['obsidian', 'Obsidian Dark'],
+      ['gradient', 'Studio Glow'],
+    ].forEach(([id, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (bg.mode === id ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => { bg.mode = id; renderInspector(); });
+      bgGrid.appendChild(b);
+    });
+    root.appendChild(bgGrid);
+
+    if (bg.mode === 'bokeh') {
+      root.appendChild(makeSlider('Bokeh Blur', bg.blur, 8, 60, 1, 28, '', (v) => { bg.blur = v; }));
+    }
+
+    const bgBtn = document.createElement('button');
+    bgBtn.className = 'pill-btn';
+    bgBtn.style.cssText = 'width:100%;justify-content:center;padding:10px;margin-top:4px;';
+    bgBtn.disabled = !!bg.busy;
+    bgBtn.textContent = bg.busy
+      ? 'Processing Subject...'
+      : (bg.mode === 'transparent' ? 'Cutout & Download PNG' : 'Apply Studio Backdrop');
+    bgBtn.addEventListener('click', runBgStudio);
+    root.appendChild(bgBtn);
+
+    if (app.healUndoStack.length) {
+      const undoBtn = document.createElement('button');
+      undoBtn.className = 'pill-btn ghost';
+      undoBtn.style.cssText = 'width:100%;justify-content:center;margin-top:8px;';
+      undoBtn.textContent = 'Undo Last AI Edit';
+      undoBtn.addEventListener('click', undoLastSourceEdit);
+      root.appendChild(undoBtn);
+    }
+  }
+
+  async function runAiUpscale() {
+    if (app.upscale.busy || !app.sourceImg) return;
+    app.upscale.busy = true;
+    renderInspector();
+    try {
+      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'upscale_src.jpg');
+      fd.append('scale', String(app.upscale.scale));
+      fd.append('sharpen', String(app.upscale.sharpen));
+      fd.append('denoise', String(app.upscale.denoise));
+      const res = await fetch('/api/upscale', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Upscale failed');
+
+      app.healUndoStack.push(app.sourceImg.src);
+      const outImg = new Image();
+      outImg.crossOrigin = 'anonymous';
+      outImg.onload = () => {
+        app.sourceImg = outImg;
+        const bc = $('stBeforeCanvas');
+        E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
+        renderInspector();
+        scheduleRender(true);
+        showToast('Upscaled ' + data.scale + 'x (' + data.width + '×' + data.height + ')');
+      };
+      outImg.src = data.image_data;
+    } catch (err) {
+      showToast(err.message || 'Upscale failed');
+    } finally {
+      app.upscale.busy = false;
+      renderInspector();
+    }
+  }
+
+  async function runBgStudio() {
+    if (app.bgStudio.busy || !app.sourceImg) return;
+    app.bgStudio.busy = true;
+    renderInspector();
+    try {
+      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'bg_src.jpg');
+      fd.append('bg_mode', app.bgStudio.mode);
+      fd.append('blur_strength', String(app.bgStudio.blur));
+      const res = await fetch('/api/bg-remove', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || 'Background studio failed');
+
+      if (data.bg_mode === 'transparent') {
+        const a = document.createElement('a');
+        a.href = data.image_data;
+        a.download = ((app.activePhoto && app.activePhoto.title) || 'celorapro_cutout').replace(/\s+/g, '_') + '_cutout.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        showToast('Transparent PNG downloaded');
+      } else {
+        app.healUndoStack.push(app.sourceImg.src);
+        const outImg = new Image();
+        outImg.crossOrigin = 'anonymous';
+        outImg.onload = () => {
+          app.sourceImg = outImg;
+          const bc = $('stBeforeCanvas');
+          E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
+          renderInspector();
+          scheduleRender(true);
+          showToast('Studio backdrop applied');
+        };
+        outImg.src = data.image_data;
+      }
+    } catch (err) {
+      showToast(err.message || 'Background studio failed');
+    } finally {
+      app.bgStudio.busy = false;
+      renderInspector();
+    }
+  }
+
+  // Pick #10: Smart Export Studio Modal
+  function openSmartExportModal() {
+    if (!app.sourceImg) return showToast('Open a photo first');
+    const ex = app.exportOpts;
+    let modal = document.getElementById('stSmartExportModal');
+    if (modal) modal.remove();
+    modal = document.createElement('div');
+    modal.id = 'stSmartExportModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(4,6,12,0.78);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div style="width:100%;max-width:440px;background:#11131a;border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:22px;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <div>
+            <div style="font-size:16px;font-weight:700;">CeloraPRO Smart Export</div>
+            <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">EXIF/GPS stripped automatically · Zero default watermarks</div>
+          </div>
+          <button id="stExpClose" type="button" style="background:none;border:none;color:rgba(255,255,255,0.65);font-size:20px;cursor:pointer;">×</button>
+        </div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">FORMAT</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
+          <button class="pill-btn ${ex.format === 'image/jpeg' ? '' : 'ghost'}" data-exf="image/jpeg" style="justify-content:center;">JPG</button>
+          <button class="pill-btn ${ex.format === 'image/png' ? '' : 'ghost'}" data-exf="image/png" style="justify-content:center;">PNG</button>
+          <button class="pill-btn ${ex.format === 'image/webp' ? '' : 'ghost'}" data-exf="image/webp" style="justify-content:center;">WebP</button>
+        </div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">RESOLUTION</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
+          <button class="pill-btn ${ex.maxDim === 4096 ? '' : 'ghost'}" data-exd="4096" style="justify-content:center;">Original HD</button>
+          <button class="pill-btn ${ex.maxDim === 2048 ? '' : 'ghost'}" data-exd="2048" style="justify-content:center;">2048px Web</button>
+          <button class="pill-btn ${ex.maxDim === 1080 ? '' : 'ghost'}" data-exd="1080" style="justify-content:center;">1080px</button>
+        </div>
+        <div style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Quality</span><span id="stExpQVal">${Math.round(ex.quality * 100)}%</span></div>
+          <input id="stExpQ" type="range" min="70" max="100" step="1" value="${Math.round(ex.quality * 100)}" style="width:100%;" />
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:14px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;cursor:pointer;">
+            <span>Optional Creator Signature</span>
+            <input id="stExpSigOn" type="checkbox" ${ex.signatureOn ? 'checked' : ''} />
+          </label>
+          <input id="stExpSigTxt" type="text" placeholder="e.g. © Your Name" value="${escapeHtml(ex.signatureText || '')}" style="display:${ex.signatureOn ? 'block' : 'none'};width:100%;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.35);color:#fff;font-size:12px;" />
+        </div>
+        <button id="stExpGoBtn" class="pill-btn" style="width:100%;justify-content:center;padding:11px;font-weight:600;">Export Photo Now</button>
+      </div>`;
+    document.body.appendChild(modal);
+    const closeM = () => modal.remove();
+    qs('#stExpClose', modal).addEventListener('click', closeM);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) closeM(); });
+    qsa('[data-exf]', modal).forEach((b) => b.addEventListener('click', () => { ex.format = b.dataset.exf; openSmartExportModal(); }));
+    qsa('[data-exd]', modal).forEach((b) => b.addEventListener('click', () => { ex.maxDim = parseInt(b.dataset.exd, 10) || 2048; openSmartExportModal(); }));
+    qs('#stExpQ', modal).addEventListener('input', (e) => { ex.quality = (parseInt(e.target.value, 10) || 94) / 100; qs('#stExpQVal', modal).textContent = e.target.value + '%'; });
+    qs('#stExpSigOn', modal).addEventListener('change', (e) => { ex.signatureOn = e.target.checked; qs('#stExpSigTxt', modal).style.display = ex.signatureOn ? 'block' : 'none'; });
+    qs('#stExpSigTxt', modal).addEventListener('input', (e) => { ex.signatureText = e.target.value; });
+    qs('#stExpGoBtn', modal).addEventListener('click', () => {
+      closeM();
+      exportCurrent({
+        format: ex.format,
+        maxDim: ex.maxDim,
+        quality: ex.quality,
+        signature: ex.signatureOn ? (ex.signatureText || '').trim() : '',
+      });
+    });
+  }
+
   // =========================================================================
   // AI GENERATION & POLLING (/api/image, /api/video, /api/gif, /api/job/<id>)
   // =========================================================================
@@ -2012,16 +2308,34 @@
   async function exportCurrent(opts) {
     if (!app.sourceImg) return;
     const o = opts || {};
-    const isPng = o.format === 'image/png';
-    const dataUrl = E.exportImage(app.sourceImg, app.state, {
-      format: isPng ? 'image/png' : 'image/jpeg',
-      quality: 0.94,
-      maxDim: 2048,
+    const fmt = o.format || 'image/jpeg';
+    const ext = fmt === 'image/png' ? '.png' : (fmt === 'image/webp' ? '.webp' : '.jpg');
+    let dataUrl = E.exportImage(app.sourceImg, app.state, {
+      format: fmt,
+      quality: o.quality || 0.94,
+      maxDim: o.maxDim || 2048,
       addBorder: !!o.addBorder,
     });
+    if (o.signature) {
+      const tmp = new Image();
+      await new Promise((res) => { tmp.onload = res; tmp.src = dataUrl; });
+      const c = document.createElement('canvas');
+      c.width = tmp.naturalWidth; c.height = tmp.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(tmp, 0, 0);
+      const fs = Math.max(16, Math.round(Math.min(c.width, c.height) * 0.024));
+      g.font = '600 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      g.textAlign = 'right';
+      g.textBaseline = 'bottom';
+      g.shadowColor = 'rgba(0,0,0,0.65)';
+      g.shadowBlur = 8;
+      g.fillStyle = 'rgba(255,255,255,0.88)';
+      g.fillText(o.signature, c.width - Math.round(fs * 1.1), c.height - Math.round(fs * 0.9));
+      dataUrl = c.toDataURL(fmt, o.quality || 0.94);
+    }
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = ((app.activePhoto && app.activePhoto.title) || 'celorapro_edit').replace(/\s+/g, '_') + (isPng ? '.png' : '.jpg');
+    a.download = ((app.activePhoto && app.activePhoto.title) || 'celorapro_edit').replace(/\s+/g, '_') + ext;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2248,16 +2562,20 @@
       scheduleRender(true);
       showToast('All adjustments reset');
     });
-    $('stExportBtn').addEventListener('click', () => exportCurrent());
+    $('stExportBtn').addEventListener('click', () => openSmartExportModal());
     $('stEdMoreBtn').addEventListener('click', (ev) => { ev.stopPropagation(); togglePopover('stEdMorePop'); });
 
     $('stCopySettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
       app.copiedState = E.cloneState(app.state);
-      showToast('Edit settings copied');
+      try { localStorage.setItem('celora_copied_recipe', JSON.stringify(app.copiedState)); } catch (_) {}
+      showToast('Edit recipe copied');
     });
     $('stPasteSettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
+      if (!app.copiedState) {
+        try { app.copiedState = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {}
+      }
       if (!app.copiedState) return showToast('No copied settings yet');
       pushUndo();
       app.state = E.cloneState(app.copiedState);
