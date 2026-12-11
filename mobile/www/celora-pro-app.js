@@ -7,7 +7,7 @@
   'use strict';
 
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '1.4.37';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.0.0';
   const Engine = window.CeloraProEngine;
   const $ = (id) => document.getElementById(id);
 
@@ -87,6 +87,13 @@
     renderRaf: 0,
     isScrubbing: false,
     jobCancelled: false,
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    splitWipe: false,
+    splitRatio: 0.5,
+    showHistogram: false,
+    activeMedia: null,
   };
 
   // =========================================================
@@ -150,6 +157,43 @@
     closeSheet('progressModal');
   }
 
+  function isVideoItem(item) {
+    if (!item) return false;
+    const s = String(item.src || '').toLowerCase();
+    return item.kind === 'video' || s.endsWith('.mp4') || s.endsWith('.webm') || s.endsWith('.mov') || s.includes('/video');
+  }
+
+  function isGifItem(item) {
+    if (!item) return false;
+    const s = String(item.src || '').toLowerCase();
+    return item.kind === 'gif' || s.endsWith('.gif');
+  }
+
+  function openMediaPlayer(item) {
+    ed.activeMedia = item;
+    const vid = $('mediaPlayerVideo');
+    const img = $('mediaPlayerImg');
+    $('mediaPlayerTitle').textContent = item.name || (isVideoItem(item) ? 'AI Video' : 'AI GIF');
+    if (isVideoItem(item)) {
+      img.style.display = 'none';
+      vid.style.display = 'block';
+      vid.src = item.src;
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+      vid.style.display = 'none';
+      img.style.display = 'block';
+      img.src = item.src;
+    }
+    openSheet('mediaPlayerModal');
+  }
+
+  function closeMediaPlayer() {
+    const vid = $('mediaPlayerVideo');
+    if (vid) { vid.pause(); vid.removeAttribute('src'); }
+    closeSheet('mediaPlayerModal');
+  }
+
   // =========================================================
   // TAB NAVIGATION
   // =========================================================
@@ -200,13 +244,20 @@
     edits.slice(0, 10).forEach((item) => {
       const card = document.createElement('div');
       card.className = 'edit-card';
+      const isVid = isVideoItem(item);
+      const isGif = isGifItem(item);
+      const mediaHtml = isVid
+        ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video><span class="media-play-badge">▶ VIDEO</span>`
+        : `<img src="${item.src}" alt="${item.name || 'Edit'}" loading="lazy" />${isGif ? '<span class="media-play-badge">GIF</span>' : ''}`;
       card.innerHTML = `
-        <img src="${item.src}" alt="${item.name || 'Edit'}" loading="lazy" />
+        ${mediaHtml}
         <button class="edit-card-share" aria-label="Share">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
         </button>`;
       card.addEventListener('click', (e) => {
-        if (e.target.closest('.edit-card-share')) {
+        if (isVid || isGif) {
+          openMediaPlayer(item);
+        } else if (e.target.closest('.edit-card-share')) {
           openEditorWithSrc(item.src, item.name || 'Edit', null, () => openShareSheet());
         } else {
           openEditorWithSrc(item.src, item.name || 'Edit');
@@ -264,15 +315,19 @@
     items.forEach((item) => {
       const cell = document.createElement('div');
       cell.className = 'photo-cell' + (app.selectedIds.has(item.id) ? ' selected' : '');
+      const isVid = isVideoItem(item);
+      const isGif = isGifItem(item);
       cell.innerHTML = `
-        <img src="${item.src}" alt="${item.name || ''}" loading="lazy" />
-        ${item.badge ? `<span class="photo-badge">${item.badge}</span>` : ''}
+        ${isVid ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${item.src}" alt="${item.name || ''}" loading="lazy" />`}
+        ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${item.badge}</span>` : '')}
         <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
       cell.addEventListener('click', () => {
         if (app.selectMode) {
           if (app.selectedIds.has(item.id)) app.selectedIds.delete(item.id);
           else app.selectedIds.add(item.id);
           renderAllLibraries();
+        } else if (isVid || isGif) {
+          openMediaPlayer(item);
         } else {
           openEditorWithSrc(item.src, item.name || 'Photo', item.file || null);
         }
@@ -378,10 +433,16 @@
       ed.versions = [{ label: 'Original', time: 'Start', state: Engine.cloneState(ed.state) }];
       ed.subModal = null;
       ed.wbEyedropper = false;
+      ed.zoom = 1; ed.panX = 0; ed.panY = 0;
+      ed.splitWipe = false; ed.splitRatio = 0.5;
       ed.open = true;
+      applyCanvasTransform();
       $('editorScreen').classList.add('open');
       $('cropOverlay').classList.remove('show');
       $('wbLoupe').classList.remove('show');
+      $('splitWipeOverlay').classList.remove('show');
+      $('splitBeforeCanvas').classList.remove('show');
+      $('scrubPill').classList.remove('show');
       setEditorTier1('edit');
       setEditorTier2('light');
       scheduleRender();
@@ -422,12 +483,93 @@
     showToast('Redid change');
   }
 
+  function applyCanvasTransform() {
+    const wrap = $('edCanvasWrap');
+    if (wrap) wrap.style.transform = `translate(${ed.panX}px, ${ed.panY}px) scale(${ed.zoom})`;
+  }
+
+  function updateSplitWipeUI() {
+    const ov = $('splitWipeOverlay');
+    const bef = $('splitBeforeCanvas');
+    const line = $('splitWipeLine');
+    if (!ov || !bef || !line) return;
+    ov.classList.toggle('show', ed.splitWipe);
+    bef.classList.toggle('show', ed.splitWipe);
+    if (ed.splitWipe && ed.img) {
+      const pct = Math.max(5, Math.min(95, ed.splitRatio * 100));
+      line.style.left = pct + '%';
+      bef.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+    }
+  }
+
+  function drawHistogram() {
+    const hc = $('edHistogram');
+    if (!hc || !ed.showHistogram) return;
+    const src = $('editorCanvas');
+    if (!src || !src.width || !src.height) return;
+    const sctx = src.getContext('2d', { willReadFrequently: true });
+    const data = sctx.getImageData(0, 0, src.width, src.height).data;
+    const binsR = new Uint32Array(64), binsG = new Uint32Array(64), binsB = new Uint32Array(64);
+    const step = Math.max(4, Math.floor((src.width * src.height) / 3500)) * 4;
+    let maxVal = 1;
+    for (let i = 0; i < data.length; i += step) {
+      const r = data[i] >> 2, g = data[i + 1] >> 2, b = data[i + 2] >> 2;
+      binsR[r]++; binsG[g]++; binsB[b]++;
+      if (binsR[r] > maxVal) maxVal = binsR[r];
+      if (binsG[g] > maxVal) maxVal = binsG[g];
+      if (binsB[b] > maxVal) maxVal = binsB[b];
+    }
+    const ctx = hc.getContext('2d');
+    const W = hc.width, H = hc.height;
+    ctx.clearRect(0, 0, W, H);
+    const drawChan = (bins, col) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let i = 0; i < 64; i++) {
+        const x = (i / 63) * W;
+        const y = H - (bins[i] / maxVal) * (H - 6);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fill();
+    };
+    ctx.globalCompositeOperation = 'lighter';
+    drawChan(binsR, 'rgba(239,68,68,0.55)');
+    drawChan(binsG, 'rgba(34,197,94,0.55)');
+    drawChan(binsB, 'rgba(59,130,246,0.65)');
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function updateModifiedDots() {
+    const s = ed.state;
+    const mod = {
+      light: !!(s.hdr || s.exposure || s.contrast || s.highlights || s.shadows || s.whites || s.blacks),
+      color: !!(s.bw || s.temp || s.tint || s.vibrance || s.saturation || Object.values(s.hsl || {}).some((c) => c.h || c.s || c.l) || Object.values(s.grading || {}).some((g) => g.s || g.l)),
+      blur: !!(s.blur),
+      effects: !!(s.texture || s.clarity || s.dehaze || s.vignette || s.grain || s.glow),
+      detail: !!(s.sharpening || s.noiseLum || s.colorNoise),
+      optics: !!(s.opticCA || s.opticLens),
+      profiles: s.profile && s.profile !== 'color',
+    };
+    document.querySelectorAll('.t2-btn').forEach((b) => {
+      b.classList.toggle('has-edits', !!mod[b.dataset.t2]);
+    });
+  }
+
   function scheduleRender(showOriginal) {
     cancelAnimationFrame(ed.renderRaf);
     ed.renderRaf = requestAnimationFrame(() => {
       if (!ed.img) return;
       const maxDim = ed.isScrubbing ? 560 : 880;
       Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal });
+      if (ed.splitWipe) {
+        Engine.renderToCanvas(ed.img, $('splitBeforeCanvas'), ed.state, { maxDim, showOriginal: true });
+        updateSplitWipeUI();
+      }
+      if (ed.showHistogram) drawHistogram();
+      updateModifiedDots();
       if (ed.tier1 === 'crop') positionCropFrame();
     });
   }
@@ -493,64 +635,150 @@
     renderEditorDrawer();
   }
 
-  // Build a Focus-Scrub enabled slider row
+  // Build a Directional Gesture-Locked Custom Touch Slider with Double-Tap Reset
   function buildSlider(cfg) {
     const row = document.createElement('div');
-    const val = cfg.get();
-    const isMod = Math.abs(val - (cfg.def || 0)) > 0.001;
-    row.className = 'slider-row' + (isMod ? ' modified' : '');
-    const fmt = cfg.fmt || ((v) => (cfg.step < 1 ? (v > 0 ? '+' : '') + Number(v).toFixed(2) : (v > 0 && cfg.min < 0 ? '+' + Math.round(v) : String(Math.round(v)))));
+    const def = cfg.def || 0;
+    const step = cfg.step || 1;
+    const min = cfg.min;
+    const max = cfg.max;
+    const fmt = cfg.fmt || ((v) => (step < 1 ? (v > 0 ? '+' : '') + Number(v).toFixed(2) : (v > 0 && min < 0 ? '+' + Math.round(v) : String(Math.round(v)))));
+
+    row.className = 'slider-row';
     row.innerHTML = `
       <div class="slider-head">
         <span class="slider-lbl">${cfg.label}</span>
-        <span class="slider-val">${fmt(val)}</span>
+        <span class="slider-val"></span>
       </div>
-      <input class="cp-range ${cfg.grad || ''}" type="range" min="${cfg.min}" max="${cfg.max}" step="${cfg.step || 1}" value="${val}" />`;
-    const input = row.querySelector('input');
+      <div class="cp-slider-box">
+        <div class="cp-slider-track ${cfg.grad || ''}">
+          <div class="cp-slider-fill"></div>
+          <div class="cp-slider-thumb"></div>
+        </div>
+      </div>`;
+
     const valEl = row.querySelector('.slider-val');
+    const box = row.querySelector('.cp-slider-box');
+    const fill = row.querySelector('.cp-slider-fill');
+    const thumb = row.querySelector('.cp-slider-thumb');
 
-    const startScrub = () => {
+    function syncVisual(v) {
+      const pct = ((v - min) / (max - min)) * 100;
+      const defPct = ((def - min) / (max - min)) * 100;
+      thumb.style.left = pct + '%';
+      fill.style.left = Math.min(pct, defPct) + '%';
+      fill.style.width = Math.abs(pct - defPct) + '%';
+      valEl.textContent = fmt(v);
+      row.classList.toggle('modified', Math.abs(v - def) > 0.001);
+    }
+    syncVisual(cfg.get());
+
+    function resetToDefault() {
       pushUndo();
-      ed.isScrubbing = true;
-      row.classList.add('is-active-slider');
-      $('editorScreen').classList.add('scrubbing');
-      $('scrubPill').textContent = `${cfg.label}: ${fmt(parseFloat(input.value))}`;
-      $('scrubPill').classList.add('show');
-    };
-    const endScrub = () => {
-      if (!ed.isScrubbing) return;
-      ed.isScrubbing = false;
-      row.classList.remove('is-active-slider');
-      $('editorScreen').classList.remove('scrubbing');
-      $('scrubPill').classList.remove('show');
+      cfg.set(def);
+      syncVisual(def);
       scheduleRender();
+      haptic('MEDIUM');
+      showToast(`${cfg.label} reset`);
       if (cfg.onRelease) cfg.onRelease();
+    }
+
+    function valueFromClientX(clientX) {
+      const r = box.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+      let raw = min + ratio * (max - min);
+      raw = Math.round(raw / step) * step;
+      if (step < 1) raw = Math.round(raw * 100) / 100;
+      return Math.max(min, Math.min(max, raw));
+    }
+
+    let lastTapAt = 0;
+    let tracking = false;
+    let lockMode = null; // null | 'scroll' | 'scrub'
+    let startX = 0, startY = 0;
+    let pointerId = null;
+
+    const finishScrub = () => {
+      if (lockMode === 'scrub') {
+        ed.isScrubbing = false;
+        row.classList.remove('is-active-slider');
+        $('editorScreen').classList.remove('scrubbing');
+        $('scrubPill').classList.remove('show');
+        scheduleRender();
+        if (cfg.onRelease) cfg.onRelease();
+      }
+      tracking = false;
+      lockMode = null;
+      pointerId = null;
     };
 
-    input.addEventListener('pointerdown', startScrub);
-    input.addEventListener('pointerup', endScrub);
-    input.addEventListener('pointercancel', endScrub);
-    input.addEventListener('change', endScrub);
-    input.addEventListener('input', () => {
-      const v = parseFloat(input.value);
-      cfg.set(v);
-      const txt = fmt(v);
-      valEl.textContent = txt;
-      row.classList.toggle('modified', Math.abs(v - (cfg.def || 0)) > 0.001);
-      $('scrubPill').textContent = `${cfg.label}: ${txt}`;
-      scheduleRender();
+    // Double-tap anywhere on the entire slider row (header OR track) resets it
+    row.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.cp-slider-box')) {
+        tracking = true;
+        lockMode = null;
+        startX = e.clientX;
+        startY = e.clientY;
+        pointerId = e.pointerId;
+      } else {
+        const now = Date.now();
+        if (now - lastTapAt < 320) {
+          lastTapAt = 0;
+          resetToDefault();
+        } else {
+          lastTapAt = now;
+        }
+      }
     });
-    // Double-tap label to reset slider
-    row.querySelector('.slider-head').addEventListener('dblclick', () => {
-      pushUndo();
-      const d = cfg.def || 0;
-      cfg.set(d);
-      input.value = d;
-      valEl.textContent = fmt(d);
-      row.classList.remove('modified');
-      scheduleRender();
-      if (cfg.onRelease) cfg.onRelease();
+
+    box.addEventListener('pointermove', (e) => {
+      if (!tracking || e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!lockMode) {
+        if (Math.abs(dy) > Math.abs(dx) + 2 && Math.abs(dy) > 6) {
+          // Vertical scroll intent: release slider completely
+          lockMode = 'scroll';
+          return;
+        }
+        if (Math.abs(dx) >= 6 && Math.abs(dx) >= Math.abs(dy)) {
+          // Horizontal scrub intent: lock to slider & enter Focus-Scrub
+          lockMode = 'scrub';
+          try { box.setPointerCapture(pointerId); } catch (_) {}
+          pushUndo();
+          ed.isScrubbing = true;
+          row.classList.add('is-active-slider');
+          $('editorScreen').classList.add('scrubbing');
+          $('scrubPill').classList.add('show');
+        } else {
+          return;
+        }
+      }
+      if (lockMode === 'scrub') {
+        const v = valueFromClientX(e.clientX);
+        cfg.set(v);
+        syncVisual(v);
+        $('scrubPill').textContent = `${cfg.label}: ${fmt(v)}`;
+        scheduleRender();
+      }
     });
+
+    box.addEventListener('pointerup', (e) => {
+      if (!tracking || e.pointerId !== pointerId) return;
+      if (!lockMode) {
+        // Quick tap without dragging -> check for double-tap reset
+        const now = Date.now();
+        if (now - lastTapAt < 320) {
+          lastTapAt = 0;
+          resetToDefault();
+        } else {
+          lastTapAt = now;
+        }
+      }
+      finishScrub();
+    });
+    box.addEventListener('pointercancel', finishScrub);
+
     return row;
   }
 
@@ -608,6 +836,19 @@
         label: s.label, min: s.min, max: s.max, step: s.step, def: 0,
         get: () => ed.state[s.key], set: (v) => { ed.state[s.key] = v; }
       })));
+
+      const rRow = document.createElement('div');
+      rRow.className = 'panel-reset-row';
+      rRow.innerHTML = '<button class="panel-reset-btn">Reset Light</button>';
+      rRow.querySelector('button').addEventListener('click', () => {
+        pushUndo();
+        const defSt = Engine.createDefaultState();
+        ['hdr','exposure','contrast','highlights','shadows','whites','blacks','curves'].forEach((k) => { ed.state[k] = defSt[k]; });
+        scheduleRender();
+        renderEditorDrawer();
+        showToast('Light reset');
+      });
+      body.appendChild(rRow);
       return;
     }
 
@@ -684,6 +925,19 @@
         label: s.label, min: -100, max: 100, step: 1, def: 0, grad: s.grad,
         get: () => ed.state[s.key], set: (v) => { ed.state[s.key] = v; }
       })));
+
+      const rRow = document.createElement('div');
+      rRow.className = 'panel-reset-row';
+      rRow.innerHTML = '<button class="panel-reset-btn">Reset Color</button>';
+      rRow.querySelector('button').addEventListener('click', () => {
+        pushUndo();
+        const defSt = Engine.createDefaultState();
+        ['bw','wbMode','temp','tint','vibrance','saturation','grading','hsl'].forEach((k) => { ed.state[k] = defSt[k]; });
+        scheduleRender();
+        renderEditorDrawer();
+        showToast('Color reset');
+      });
+      body.appendChild(rRow);
       return;
     }
 
@@ -799,23 +1053,23 @@
         }
       } else if (ed.detailTab === 'noise') {
         body.appendChild(buildSlider({
-          label: 'Luminance', min: 0, max: 100, step: 1, def: 0,
+          label: 'Noise Reduction', min: 0, max: 100, step: 1, def: 0,
           get: () => ed.state.noiseLum, set: (v) => { ed.state.noiseLum = v; },
           onRelease: () => renderEditorDrawer()
         }));
         if (ed.state.noiseLum > 0) {
-          body.appendChild(buildSlider({ label: 'Detail',   min: 0, max: 100, step: 1, def: 50, get: () => ed.state.noiseDetail,   set: (v) => { ed.state.noiseDetail = v; } }));
-          body.appendChild(buildSlider({ label: 'Contrast', min: 0, max: 100, step: 1, def: 0,  get: () => ed.state.noiseContrast, set: (v) => { ed.state.noiseContrast = v; } }));
+          body.appendChild(buildSlider({ label: 'Preserve Detail', min: 0, max: 100, step: 1, def: 50, get: () => ed.state.noiseDetail,   set: (v) => { ed.state.noiseDetail = v; } }));
+          body.appendChild(buildSlider({ label: 'Smoothness',      min: 0, max: 100, step: 1, def: 50, get: () => ed.state.noiseContrast, set: (v) => { ed.state.noiseContrast = v; } }));
         }
       } else {
         body.appendChild(buildSlider({
-          label: 'Color noise reduction', min: 0, max: 100, step: 1, def: 0,
+          label: 'Color Noise Reduction', min: 0, max: 100, step: 1, def: 0,
           get: () => ed.state.colorNoise, set: (v) => { ed.state.colorNoise = v; },
           onRelease: () => renderEditorDrawer()
         }));
         if (ed.state.colorNoise > 0) {
-          body.appendChild(buildSlider({ label: 'Detail',     min: 0, max: 100, step: 1, def: 50, get: () => ed.state.colorNoiseDetail, set: (v) => { ed.state.colorNoiseDetail = v; } }));
-          body.appendChild(buildSlider({ label: 'Smoothness', min: 0, max: 100, step: 1, def: 50, get: () => ed.state.colorNoiseSmooth, set: (v) => { ed.state.colorNoiseSmooth = v; } }));
+          body.appendChild(buildSlider({ label: 'Color Detail', min: 0, max: 100, step: 1, def: 50, get: () => ed.state.colorNoiseDetail, set: (v) => { ed.state.colorNoiseDetail = v; } }));
+          body.appendChild(buildSlider({ label: 'Smoothness',   min: 0, max: 100, step: 1, def: 50, get: () => ed.state.colorNoiseSmooth, set: (v) => { ed.state.colorNoiseSmooth = v; } }));
         }
       }
       return;
@@ -1471,20 +1725,29 @@
       $('cloudSyncDot').style.background = 'var(--muted)';
     }
 
-    // Mount Studio Mascot cleanly inside Settings
+    // Mount live animated Studio Mascot in top-left & Settings picker
+    const savedColor = localStorage.getItem('celora_bot_avatar_color') || null;
+    const topBtn = $('topMascotBtn');
+    if (window.CeloraUI && topBtn) {
+      const curType = window.CeloraUI.getSavedBotType();
+      topBtn.innerHTML = '<div class="bot-slot" style="width:32px;height:32px;pointer-events:none;"></div>';
+      window.CeloraUI.mountBot(topBtn.firstChild, { type: curType, size: 32, color: savedColor });
+    }
     const mount = $('settingsMascotMount');
     const picker = $('settingsMascotPicker');
     if (window.CeloraUI && mount && picker) {
       const curType = window.CeloraUI.getSavedBotType();
-      mount.innerHTML = '';
-      window.CeloraUI.mountBot(mount, { type: curType, size: 46 });
+      mount.innerHTML = '<div class="bot-slot" style="width:46px;height:46px;pointer-events:none;"></div>';
+      window.CeloraUI.mountBot(mount.firstChild, { type: curType, size: 46, color: savedColor });
       picker.innerHTML = '';
       window.CeloraUI.BOT_TYPES.forEach((t) => {
         const b = document.createElement('button');
         b.className = 'mascot-opt' + (t === curType ? ' active' : '');
-        window.CeloraUI.mountBot(b, { type: t, size: 30 });
+        b.innerHTML = '<div class="bot-slot"></div>';
+        window.CeloraUI.mountBot(b.firstChild, { type: t, size: 34, color: t === curType ? savedColor : null });
         b.addEventListener('click', () => {
           window.CeloraUI.setSavedBotType(t);
+          haptic('LIGHT');
           updateSettingsUI();
         });
         picker.appendChild(b);
@@ -1563,9 +1826,49 @@
       b.addEventListener('click', () => closeSheet(b.dataset.close));
     });
 
-    // Top bar actions
-    $('cpBrandBtn').addEventListener('click', () => switchTab('home'));
-    $('topProBtn').addEventListener('click', () => { updateSettingsUI(); openSheet('settingsSheet'); });
+    // Top bar actions (live animated Studio Mascot!)
+    const openSettingsClean = () => {
+      openSheet('settingsSheet');
+      requestAnimationFrame(() => updateSettingsUI());
+    };
+    $('topMascotBtn').addEventListener('click', () => {
+      const b = $('topMascotBtn');
+      b.classList.remove('boing');
+      void b.offsetWidth;
+      b.classList.add('boing');
+      haptic('LIGHT');
+      setTimeout(openSettingsClean, 180);
+    });
+    $('topProBtn').addEventListener('click', openSettingsClean);
+    if ($('mascotTintBtn')) {
+      $('mascotTintBtn').addEventListener('click', () => {
+        if (window.CeloraUI && window.CeloraUI.openBotColorPopover) {
+          window.CeloraUI.openBotColorPopover($('mascotTintBtn'), () => updateSettingsUI());
+        }
+      });
+    }
+    if ($('closeMediaPlayerBtn')) $('closeMediaPlayerBtn').addEventListener('click', closeMediaPlayer);
+    if ($('mediaDownloadBtn')) {
+      $('mediaDownloadBtn').addEventListener('click', () => {
+        if (!ed.activeMedia) return;
+        const a = document.createElement('a');
+        a.href = ed.activeMedia.src;
+        a.download = (ed.activeMedia.name || 'CeloraPRO_media') + (isVideoItem(ed.activeMedia) ? '.mp4' : '.gif');
+        a.click();
+        showToast('Downloading media...');
+      });
+    }
+    if ($('mediaShareBtn')) {
+      $('mediaShareBtn').addEventListener('click', async () => {
+        if (!ed.activeMedia) return;
+        try {
+          const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+          if (capShare && capShare.share) { await capShare.share({ title: 'CeloraPRO', url: ed.activeMedia.src }); return; }
+          if (navigator.share) { await navigator.share({ title: 'CeloraPRO', url: ed.activeMedia.src }); return; }
+        } catch (_) {}
+        showToast('Link copied');
+      });
+    }
     $('topNotifBtn').addEventListener('click', () => openSheet('notifSheet'));
     $('topCloudBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Syncing CeloraPRO Cloud...'); });
     $('topMoreBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('topMorePop'); });
@@ -1591,7 +1894,7 @@
       closeAllPopovers();
       renderAllLibraries();
     });
-    $('popOpenSettingsBtn').addEventListener('click', () => { closeAllPopovers(); updateSettingsUI(); openSheet('settingsSheet'); });
+    $('popOpenSettingsBtn').addEventListener('click', () => { closeAllPopovers(); openSettingsClean(); });
 
     // FAB Import / Camera
     $('fabImportBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('fabAddPop'); });
@@ -1702,7 +2005,40 @@
       try { localStorage.setItem('celora_custom_presets_v1', JSON.stringify(app.customPresets)); } catch (_) {}
       showToast(`Saved "${name}" to Presets → Yours`);
     });
-    $('popCompareToggleBtn').addEventListener('click', () => { closeAllPopovers(); showToast('Press & hold photo anytime to see Original'); });
+    $('popSplitWipeBtn').addEventListener('click', () => {
+      ed.splitWipe = !ed.splitWipe;
+      $('popSplitWipeBtn').classList.toggle('active', ed.splitWipe);
+      closeAllPopovers();
+      scheduleRender();
+      showToast(ed.splitWipe ? 'Drag divider to compare Before / After' : 'Split compare off');
+    });
+    $('popHistogramBtn').addEventListener('click', () => {
+      ed.showHistogram = !ed.showHistogram;
+      $('popHistogramBtn').classList.toggle('active', ed.showHistogram);
+      $('edHistogram').classList.toggle('show', ed.showHistogram);
+      closeAllPopovers();
+      if (ed.showHistogram) drawHistogram();
+    });
+    $('popResetZoomBtn').addEventListener('click', () => {
+      ed.zoom = 1; ed.panX = 0; ed.panY = 0;
+      applyCanvasTransform();
+      closeAllPopovers();
+    });
+
+    // Draggable Split Wipe Handle
+    const wipeLine = $('splitWipeLine');
+    if (wipeLine) {
+      let wiping = false;
+      wipeLine.addEventListener('pointerdown', (e) => { wiping = true; wipeLine.setPointerCapture(e.pointerId); });
+      wipeLine.addEventListener('pointermove', (e) => {
+        if (!wiping) return;
+        const r = $('edStage').getBoundingClientRect();
+        ed.splitRatio = Math.max(0.05, Math.min(0.95, (e.clientX - r.left) / Math.max(1, r.width)));
+        updateSplitWipeUI();
+      });
+      wipeLine.addEventListener('pointerup', () => { wiping = false; });
+      wipeLine.addEventListener('pointercancel', () => { wiping = false; });
+    }
 
     // Editor Tier 1 & Tier 2
     document.querySelectorAll('.t1-btn').forEach((b) => b.addEventListener('click', () => setEditorTier1(b.dataset.t1)));
@@ -1724,9 +2060,24 @@
       scheduleRender();
     });
 
-    // Long-press on canvas for Before/After OR tap for White Balance Eyedropper
+    // Canvas interactions: Pinch-to-Zoom (4x), Pan, Double-tap Zoom Reset, Eyedropper & Long-press Before/After
     const cv = $('editorCanvas');
     let holdTimer = 0;
+    let showingBefore = false;
+    let lastCanvasTap = 0;
+    const activePtrs = new Map();
+    let pinchStartDist = 0, pinchStartZoom = 1;
+    let panStartX = 0, panStartY = 0, panOrigX = 0, panOrigY = 0;
+
+    const endBeforeHold = () => {
+      clearTimeout(holdTimer);
+      if (showingBefore) {
+        showingBefore = false;
+        $('scrubPill').classList.remove('show');
+        scheduleRender(false);
+      }
+    };
+
     cv.addEventListener('pointerdown', (e) => {
       if (ed.wbEyedropper) {
         const r = cv.getBoundingClientRect();
@@ -1742,21 +2093,68 @@
         showToast('White balance sampled');
         return;
       }
-      holdTimer = setTimeout(() => {
-        $('scrubPill').textContent = 'Before';
-        $('scrubPill').classList.add('show');
-        scheduleRender(true);
-      }, 220);
-    });
-    const endHold = () => {
-      clearTimeout(holdTimer);
-      if ($('scrubPill').textContent === 'Before') {
-        $('scrubPill').classList.remove('show');
-        scheduleRender(false);
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePtrs.size === 2) {
+        endBeforeHold();
+        const pts = Array.from(activePtrs.values());
+        pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+        pinchStartZoom = ed.zoom;
+        return;
       }
+      if (activePtrs.size === 1) {
+        panStartX = e.clientX; panStartY = e.clientY;
+        panOrigX = ed.panX; panOrigY = ed.panY;
+        const now = Date.now();
+        if (now - lastCanvasTap < 280) {
+          lastCanvasTap = 0;
+          ed.zoom = ed.zoom > 1.05 ? 1 : 2.2;
+          if (ed.zoom === 1) { ed.panX = 0; ed.panY = 0; }
+          applyCanvasTransform();
+          return;
+        }
+        lastCanvasTap = now;
+        if (!ed.splitWipe && ed.zoom <= 1.05) {
+          holdTimer = setTimeout(() => {
+            showingBefore = true;
+            $('scrubPill').textContent = 'Before';
+            $('scrubPill').classList.add('show');
+            scheduleRender(true);
+          }, 260);
+        }
+      }
+    });
+
+    cv.addEventListener('pointermove', (e) => {
+      if (!activePtrs.has(e.pointerId)) return;
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePtrs.size === 2) {
+        const pts = Array.from(activePtrs.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        ed.zoom = Math.max(1, Math.min(4, pinchStartZoom * (dist / pinchStartDist)));
+        if (ed.zoom <= 1.02) { ed.zoom = 1; ed.panX = 0; ed.panY = 0; }
+        applyCanvasTransform();
+        return;
+      }
+      if (activePtrs.size === 1) {
+        const dx = e.clientX - panStartX, dy = e.clientY - panStartY;
+        if (Math.hypot(dx, dy) > 8) clearTimeout(holdTimer);
+        if (ed.zoom > 1.05) {
+          ed.panX = panOrigX + dx;
+          ed.panY = panOrigY + dy;
+          applyCanvasTransform();
+        }
+      }
+    });
+
+    const onPtrEnd = (e) => {
+      activePtrs.delete(e.pointerId);
+      endBeforeHold();
     };
-    cv.addEventListener('pointerup', endHold);
-    cv.addEventListener('pointercancel', endHold);
+    cv.addEventListener('pointerup', onPtrEnd);
+    cv.addEventListener('pointercancel', onPtrEnd);
+    cv.addEventListener('pointerleave', endBeforeHold);
+    window.addEventListener('touchend', endBeforeHold, { passive: true });
+    window.addEventListener('touchcancel', endBeforeHold, { passive: true });
 
     // Share Sheet actions
     $('shareNativeBtn').addEventListener('click', () => savePhotoToDevice({ share: true }));

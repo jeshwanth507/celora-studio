@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="celora-pro.css" />
   <script>
     window.__CELORA_RAW_VER = '__CELORA_APP_VERSION__';
-    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '1.4.37' : window.__CELORA_RAW_VER;
+    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.0.0' : window.__CELORA_RAW_VER;
   </script>
 </head>
 <body>
@@ -24,7 +24,7 @@
   <div class="app-shell" id="appShell">
     <!-- Floating Top Bar -->
     <header class="top-bar">
-      <button class="cp-badge" id="cpBrandBtn" aria-label="CeloraPRO">CP</button>
+      <button class="top-mascot-btn" id="topMascotBtn" aria-label="Studio Mascot"></button>
       <div class="lg-pill top-actions-pill">
         <button class="top-icon-btn pro-star" id="topProBtn" aria-label="CeloraPRO Status" title="CeloraPRO">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
@@ -184,7 +184,18 @@
 
     <!-- Canvas Stage -->
     <div class="ed-stage" id="edStage">
-      <canvas id="editorCanvas"></canvas>
+      <canvas class="ed-histogram" id="edHistogram" width="128" height="54"></canvas>
+      <div class="ed-canvas-wrap" id="edCanvasWrap">
+        <canvas id="editorCanvas"></canvas>
+        <canvas id="splitBeforeCanvas"></canvas>
+      </div>
+      <div class="split-wipe-overlay" id="splitWipeOverlay">
+        <span class="split-tag left">Before</span>
+        <span class="split-tag right">After</span>
+        <div class="split-wipe-line" id="splitWipeLine">
+          <div class="split-wipe-handle">↔</div>
+        </div>
+      </div>
       <div class="wb-loupe" id="wbLoupe"></div>
       <div class="crop-overlay" id="cropOverlay">
         <div class="crop-frame" id="cropFrame">
@@ -317,7 +328,10 @@
     <button class="pop-item" id="popPasteSettingsBtn"><span>Paste settings</span></button>
     <div class="pop-sep"></div>
     <button class="pop-item" id="popCreatePresetBtn"><span>Create preset</span></button>
-    <button class="pop-item" id="popCompareToggleBtn"><span>Hold canvas for Before/After</span></button>
+    <div class="pop-sep"></div>
+    <button class="pop-item" id="popSplitWipeBtn"><span>Split Before / After</span></button>
+    <button class="pop-item" id="popHistogramBtn"><span>Show RGB Histogram</span></button>
+    <button class="pop-item" id="popResetZoomBtn"><span>Reset Zoom (100%)</span></button>
   </div>
 
   <!-- Crop Aspect Ratio Popover -->
@@ -343,10 +357,13 @@
             <div style="font-size:12px;color:var(--blue-bright);margin-top:2px;" id="settingsPlanBadge">CeloraPRO</div>
           </div>
         </div>
-        <div style="font-size:11px;letter-spacing:0.06em;color:var(--muted);text-transform:uppercase;margin:8px 0 4px;">Studio Mascot</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:8px 0 6px;">
+          <span style="font-size:11px;letter-spacing:0.06em;color:var(--muted);text-transform:uppercase;">Studio Mascot</span>
+          <button class="ed-chip-btn" id="mascotTintBtn" style="padding:4px 10px;font-size:11.5px;">Tint Color</button>
+        </div>
         <div class="mascot-picker" id="settingsMascotPicker"></div>
 
-        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About CeloraPRO</span></span><span style="color:var(--muted)" id="appVersionTap">v1.4.37</span></button>
+        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About CeloraPRO</span></span><span style="color:var(--muted)" id="appVersionTap">v2.0.0</span></button>
         <button class="set-row" id="setProBtn"><span class="set-row-l"><span>CeloraPRO features</span></span><span style="color:var(--muted)">›</span></button>
         <button class="set-row" id="setCloudBtn"><span class="set-row-l"><span>Cloud gallery & sync</span></span><span style="color:var(--muted)" id="setCloudStatus">Active</span></button>
         <button class="set-row" id="setCheckUpdateBtn"><span class="set-row-l"><span>Check for updates</span></span><span style="color:var(--blue-bright)">Check ›</span></button>
@@ -464,6 +481,25 @@
       </div>
       <div class="prog-bar"><div class="prog-fill" id="progFill"></div></div>
       <button class="btn-ghost" id="progCancelBtn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Video / GIF Player Modal -->
+  <div class="sheet-backdrop fullscreen" id="mediaPlayerModal">
+    <div class="sheet-panel">
+      <div class="sheet-header">
+        <button class="sheet-close" id="closeMediaPlayerBtn">✕</button>
+        <h3 class="sheet-title" id="mediaPlayerTitle">AI Video</h3>
+        <span style="width:32px"></span>
+      </div>
+      <div class="sheet-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;">
+        <video id="mediaPlayerVideo" controls playsinline loop style="max-width:100%;max-height:66vh;border-radius:14px;background:#000;display:none;"></video>
+        <img id="mediaPlayerImg" alt="AI Media" style="max-width:100%;max-height:66vh;border-radius:14px;background:#000;display:none;" />
+        <div style="display:flex;gap:10px;width:100%;max-width:340px;">
+          <button class="btn-blue" id="mediaDownloadBtn" style="flex:1;">Download</button>
+          <button class="btn-ghost" id="mediaShareBtn" style="flex:1;">Share</button>
+        </div>
+      </div>
     </div>
   </div>
 

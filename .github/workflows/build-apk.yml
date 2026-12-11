@@ -66,8 +66,8 @@ jobs:
 
       - name: Inject App Version, Install Dependencies & Sync Capacitor
         run: |
-          VER_CODE=$((40 + ${{ github.run_number }}))
-          VER_NAME="1.4.${{ github.run_number }}"
+          VER_CODE=$((200 + ${{ github.run_number }}))
+          VER_NAME="2.0.${{ github.run_number }}"
           echo "VER_CODE=${VER_CODE}" >> $GITHUB_ENV
           echo "VER_NAME=${VER_NAME}" >> $GITHUB_ENV
           echo "RELEASE_TAG=v${VER_NAME}" >> $GITHUB_ENV
