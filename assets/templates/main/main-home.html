@@ -148,30 +148,48 @@
       <h2 class="sec-h2">Start free. Go Pro when you need speed.</h2>
       <div class="price-grid" style="text-align:left;">
         <div class="p-card">
-          <h3>Free</h3>
-          <div class="p-price">₹0 <span>/ forever</span></div>
-          <ul class="p-list">
-            <li>Full Desktop Web Studio &amp; CeloraPRO Mobile v2.0</li>
-            <li>Tone Curves, 8-Color Mix, 3-Wheel Grading &amp; Presets</li>
-            <li>Instant Photo Styles &amp; HD JPG/PNG Export</li>
-            <li>Private Cloud Gallery sync</li>
-          </ul>
-          <a class="btn-outline" href="/studio/">Open Free Studio</a>
+          <div class="p-card-hero">
+            <img src="/static/celora-pro-hero.jpg" alt="Celora Free" />
+            <div class="p-card-hero-inner">
+              <span id="priceFreeMascot" style="width:32px;height:32px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(255,255,255,0.16);display:inline-flex;align-items:center;justify-content:center;"></span>
+              <h3 style="margin:0;font-size:20px;">Celora Free</h3>
+            </div>
+            <span class="p-tier-pill">FREE FOREVER</span>
+          </div>
+          <div class="p-card-body">
+            <div class="p-price">₹0 <span>/ forever</span></div>
+            <ul class="p-list">
+              <li>Celora AI Photo Styles in Web Studio (with free account)</li>
+              <li>Full Darkroom Editor on CeloraPRO Mobile v2.0</li>
+              <li>HD JPG &amp; PNG exports with zero watermarks</li>
+              <li>Private Cloud Gallery sync across Web &amp; Mobile</li>
+            </ul>
+            <a class="btn-outline" href="/studio/" style="width:100%;justify-content:center;">Start Free in Studio</a>
+          </div>
         </div>
         <div class="p-card pro">
-          <h3>CeloraPRO</h3>
-          <div class="p-price">Early Access <span>/ Priority AI</span></div>
-          <ul class="p-list">
-            <li>Everything in Free, unlimited HD exports</li>
-            <li>Priority Signature HD AI Photo, Video &amp; GIF renders</li>
-            <li>7-day high-speed Cloud Gallery across Web &amp; Mobile</li>
-            <li>Early access to AI Masking, Retouch &amp; Remove</li>
-          </ul>
-          <div style="display:flex;gap:8px;">
-            <input id="waitlistEmail" type="email" placeholder="you@email.com" style="flex:1;padding:10px 14px;border-radius:999px;background:#101014;border:1px solid var(--border-hi);color:#fff;font-size:13.5px;outline:none;" />
-            <button class="btn-blue" id="waitlistBtn" type="button">Join Pro</button>
+          <div class="p-card-hero">
+            <img src="/static/celora-pricing-showcase.jpg" alt="CeloraPRO" />
+            <div class="p-card-hero-inner">
+              <span id="priceProMascot" style="width:32px;height:32px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(59,130,246,0.55);display:inline-flex;align-items:center;justify-content:center;"></span>
+              <h3 style="margin:0;font-size:20px;">CeloraPRO</h3>
+            </div>
+            <span class="p-tier-pill">PRO STUDIO</span>
           </div>
-          <div id="waitlistMsg" style="font-size:12.5px;color:var(--blue-hi);margin-top:8px;"></div>
+          <div class="p-card-body">
+            <div class="p-price">Early Access <span>/ Priority AI</span></div>
+            <ul class="p-list">
+              <li>Full Web Studio Darkroom (Light, Curves, 8-Color HSL, 3-Wheel Grading)</li>
+              <li>AI Video Generation &amp; Cinematic AI GIF Studio (Web + Mobile)</li>
+              <li>Custom Presets, Split Wipe &amp; 7-Day High-Speed Cloud Gallery</li>
+              <li>Early access to AI Masking, Retouch &amp; Object Remove</li>
+            </ul>
+            <div style="display:flex;gap:8px;">
+              <input id="waitlistEmail" type="email" placeholder="you@email.com" style="flex:1;padding:10px 14px;border-radius:999px;background:#101014;border:1px solid var(--border-hi);color:#fff;font-size:13.5px;outline:none;" />
+              <button class="btn-blue" id="waitlistBtn" type="button">Join Pro</button>
+            </div>
+            <div id="waitlistMsg" style="font-size:12.5px;color:var(--blue-hi);margin-top:8px;"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -184,6 +202,19 @@
         <div class="sec-eyebrow">FAQ</div>
         <h2 class="sec-h2">Questions? We have answers.</h2>
       </div>
+      <div class="faq-split">
+        <div class="faq-visual-card">
+          <img src="/static/celora-faq-darkroom.jpg" alt="CeloraPRO Darkroom" />
+          <div class="faq-visual-body">
+            <div class="celora-card-badge">
+              <span id="faqMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
+              <span>CeloraPRO Help</span>
+            </div>
+            <div style="font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.15;margin-bottom:8px;">Built for creators who care about every pixel.</div>
+            <div style="font-size:12.5px;color:#C7C7D1;margin-bottom:14px;">Non-destructive edits, private cloud sync, and instant AI styles—all under one Celora account.</div>
+            <a class="btn-blue" href="/studio/" style="padding:9px 18px;font-size:13px;">Launch Studio →</a>
+          </div>
+        </div>
       <div class="faq-list">
         <div class="faq-item">
           <button class="faq-q"><span>Do I need to install anything to use CeloraPRO on desktop?</span><span class="faq-plus">+</span></button>
@@ -201,6 +232,7 @@
           <button class="faq-q"><span>Are my original photos modified when I edit?</span><span class="faq-plus">+</span></button>
           <div class="faq-a">Never. Every adjustment is non-destructive, with full Undo/Redo, Reset, and before/after comparison until you choose to export.</div>
         </div>
+      </div>
       </div>
     </div>
   </section>
@@ -284,7 +316,15 @@
     (function () {
       // Mount live Studio Mascot in navbar
       const lm = document.getElementById('landMascot');
-      if (window.CeloraUI && lm) {
+      ['priceFreeMascot', 'priceProMascot', 'faqMascot'].forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (window.CeloraUI && el) {
+          const types = ['star', 'droid', 'cloud'];
+          const t = idx === 0 ? window.CeloraUI.getSavedBotType() : types[idx];
+          window.CeloraUI.mountBot(el, { type: t, size: 22, color: idx === 1 ? '#3B82F6' : null, interactive: false });
+        }
+      });
+            if (window.CeloraUI && lm) {
         const col = localStorage.getItem('celora_bot_avatar_color') || null;
         window.CeloraUI.mountBot(lm, { type: window.CeloraUI.getSavedBotType(), size: 28, color: col });
       }
