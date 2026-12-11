@@ -1132,3 +1132,29 @@ class Picks7And8UpscaleAndBgStudioTests(TestCase):
         data = res.json()
         self.assertEqual(data.get("width"), 320)
         self.assertEqual(data.get("height"), 320)
+
+    def test_bg_studio_and_retouch_offload_to_16gb_space(self):
+        import base64, cv2, json, numpy as np
+        from unittest.mock import patch
+        fake = np.full((80, 80, 3), 90, dtype=np.uint8)
+        _, enc = cv2.imencode(".jpg", fake)
+        b64 = base64.b64encode(enc.tobytes()).decode("ascii")
+
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=b64) as m_bg:
+            r1 = self.client.post(
+                "/api/bg-remove",
+                {"image": self._make_img(), "bg_mode": "bokeh"},
+                HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+            )
+        self.assertEqual(r1.status_code, 200)
+        m_bg.assert_called_once()
+
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=json.dumps({"image_b64": b64, "faces": 1})) as m_rt:
+            r2 = self.client.post(
+                "/api/retouch",
+                {"image": self._make_img(), "smooth": "40"},
+                HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+            )
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.json().get("faces_detected"), 1)
+        m_rt.assert_called_once()

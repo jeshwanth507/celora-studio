@@ -25,4 +25,4 @@ USER appuser
 
 EXPOSE 10000
 
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn cartoonify.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 180"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn cartoonify.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 180 --max-requests 200 --max-requests-jitter 25"]

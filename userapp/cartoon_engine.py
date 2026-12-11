@@ -1376,6 +1376,7 @@ def retouch_portrait_bgr(
     brighten: int = 15,
     eyes: int = 25,
     teeth: int = 15,
+    use_worker: bool = True,
 ) -> Tuple[np.ndarray, int]:
     """
     Phase 3 Skin & Face-Aware Portrait Retouch:
@@ -1390,6 +1391,25 @@ def retouch_portrait_bgr(
     brighten = max(0, min(100, int(brighten)))
     eyes = max(0, min(100, int(eyes)))
     teeth = max(0, min(100, int(teeth)))
+
+    # Try 16GB Hugging Face Space offload first (zero Render RAM, zero API quota)
+    if use_worker:
+        try:
+            import base64 as _b64
+            ok_e, enc_in = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 93])
+            if ok_e:
+                b64_in = _b64.b64encode(enc_in.tobytes()).decode("ascii")
+                raw_res = _call_hf_space_fn("retouch", [b64_in, smooth, blemish, brighten, eyes, teeth], timeout_sec=60)
+                if raw_res:
+                    parsed = json.loads(raw_res) if raw_res.strip().startswith("{") else {"image_b64": raw_res, "faces": 0}
+                    img_b64 = parsed.get("image_b64", "")
+                    if "," in img_b64:
+                        img_b64 = img_b64.split(",", 1)[1]
+                    dec = cv2.imdecode(np.frombuffer(_b64.b64decode(img_b64), dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if dec is not None and dec.size > 0:
+                        return dec, int(parsed.get("faces", 0))
+        except Exception as exc:
+            logger.warning("16GB Space retouch offload unavailable (%s); using local fallback.", exc)
 
     h, w = img_bgr.shape[:2]
     out = img_bgr.astype(np.float32)
@@ -1770,6 +1790,7 @@ def background_studio_bgr(
     img_bgr: np.ndarray,
     bg_mode: str = "bokeh",
     blur_strength: int = 28,
+    use_worker: bool = True,
 ) -> Tuple[bytes, str]:
     """
     Pick #8: One-Tap Background Remove & Studio Backdrop Studio.
@@ -1781,6 +1802,24 @@ def background_studio_bgr(
     if bg_mode not in ("transparent", "bokeh", "white", "obsidian", "gradient"):
         bg_mode = "bokeh"
     blur_strength = max(5, min(65, int(blur_strength)))
+
+    # Try 16GB Hugging Face Space offload first (zero Render RAM, zero API quota)
+    if use_worker:
+        try:
+            import base64 as _b64
+            ok_e, enc_in = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 93])
+            if ok_e:
+                b64_in = _b64.b64encode(enc_in.tobytes()).decode("ascii")
+                res_b64 = _call_hf_space_fn("bg_studio", [b64_in, bg_mode, int(blur_strength)], timeout_sec=60)
+                if res_b64:
+                    mime = "image/png" if bg_mode == "transparent" else "image/jpeg"
+                    if "," in res_b64:
+                        res_b64 = res_b64.split(",", 1)[1]
+                    raw_bytes = _b64.b64decode(res_b64)
+                    if len(raw_bytes) > 64:
+                        return raw_bytes, mime
+        except Exception as exc:
+            logger.warning("16GB Space bg_studio offload unavailable (%s); using local fallback.", exc)
 
     h, w = img_bgr.shape[:2]
     mask_png = generate_auto_mask_png(img_bgr, target="subject")
