@@ -61,6 +61,7 @@ urlpatterns = [
     path("api/styles", user_views.api_styles, name="api_styles"),
     path("api/image", user_views.api_image_convert, name="api_image_convert"),
     path("api/inpaint", user_views.api_inpaint_remove, name="api_inpaint_remove"),
+    path("api/mask/auto", user_views.api_auto_mask, name="api_auto_mask"),
     path("api/video", user_views.api_video_convert, name="api_video_convert"),
     path("api/gif", user_views.api_gif_convert, name="api_gif_convert"),
     # Retired legacy routes -> redirect cleanly to Celora Studio

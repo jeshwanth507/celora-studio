@@ -2124,15 +2124,95 @@ def api_inpaint_remove(request):
         except ValueError:
             radius = 7
         method = (request.POST.get("method") or "telea").strip().lower()
-        flag = cv2.INPAINT_NS if method == "ns" else cv2.INPAINT_TELEA
+        mode = (request.POST.get("mode") or "quick").strip().lower()
+        prompt_hint = (request.POST.get("prompt") or "").strip()
+        if prompt_hint:
+            p_err = _validate_safe_prompt(prompt_hint)
+            if p_err:
+                return _cors(JsonResponse({"ok": False, "error": p_err}, status=400))
 
-        healed = cv2.inpaint(img_bgr, mask_bin, radius, flag)
+        from .cartoon_engine import generative_remove_bgr, seamless_heal_bgr
+
+        if mode == "ai":
+            hf_token = _resolve_hf_token(request, user)
+            healed, engine_used = generative_remove_bgr(
+                img_bgr, mask_bin, prompt_hint=prompt_hint, hf_token_override=hf_token
+            )
+        else:
+            healed = seamless_heal_bgr(img_bgr, mask_bin, radius=radius, method=method)
+            engine_used = "quick"
+
         ok_enc, enc = cv2.imencode(".jpg", healed, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
         if not ok_enc:
             return _cors(JsonResponse({"ok": False, "error": "Failed to encode healed image."}, status=500))
 
         b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
-        _audit("inpaint_remove", request, user=user, detail=f"Object remove ({w}x{h})")
-        return _cors(JsonResponse({"ok": True, "image_data": f"data:image/jpeg;base64,{b64}"}))
+        _audit("inpaint_remove", request, user=user, detail=f"Object remove ({w}x{h}, mode={mode}, engine={engine_used})")
+        return _cors(JsonResponse({
+            "ok": True,
+            "image_data": f"data:image/jpeg;base64,{b64}",
+            "engine_used": engine_used,
+        }))
     except Exception:
         return _cors(JsonResponse({"ok": False, "error": "Object remove failed. Please try a smaller brush area."}, status=500))
+
+
+@csrf_exempt
+def api_auto_mask(request):
+    """Phase 2 Smart Auto-Masking (Subject, Sky, Background) returning feathered alpha PNG."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"automask:{user.id}",
+        max_hits=30,
+        window_sec=600,
+        msg="Too many auto-mask requests in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    up_img = request.FILES.get("image")
+    if not up_img:
+        return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
+
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+
+    target = (request.POST.get("target") or "subject").strip().lower()
+    if target not in ("subject", "sky", "background"):
+        return _cors(JsonResponse({"ok": False, "error": "Target must be subject, sky, or background."}, status=400))
+
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+        from .cartoon_engine import generate_auto_mask_png
+
+        img_arr = np.frombuffer(up_img.read(), dtype=np.uint8)
+        img_bgr = cv2.imdecode(img_arr, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image payload."}, status=400))
+
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+
+        png_bytes = generate_auto_mask_png(img_bgr, target=target)
+        b64 = _b64.b64encode(png_bytes).decode("ascii")
+        _audit("auto_mask", request, user=user, detail=f"Auto-mask ({target}, {w}x{h})")
+        return _cors(JsonResponse({
+            "ok": True,
+            "target": target,
+            "mask_data": f"data:image/png;base64,{b64}",
+        }))
+    except Exception as exc:
+        logger.exception("Auto-mask failed")
+        return _cors(JsonResponse({"ok": False, "error": f"Auto-mask failed: {exc}"}, status=500))

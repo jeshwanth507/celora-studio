@@ -82,7 +82,12 @@
     hslChannel: 'red',
     wbEyedropper: false,
     maskBrushSize: 0.06,
+    maskErase: false,
+    maskBusy: false,
     removeBrushSize: 0.05,
+    removeErase: false,
+    removeMode: 'quick',
+    removePrompt: '',
     removeStrokes: [],
     removeBusy: false,
     healUndoStack: [],
@@ -573,16 +578,18 @@
       Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal });
       if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
         const cv = $('editorCanvas');
-        const rctx = cv.getContext('2d');
-        rctx.save();
-        rctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+        const rc = document.createElement('canvas');
+        rc.width = cv.width; rc.height = cv.height;
+        const rctx = rc.getContext('2d');
         for (let i = 0; i < ed.removeStrokes.length; i++) {
           const s = ed.removeStrokes[i];
+          rctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+          rctx.fillStyle = s.erase ? 'rgba(0,0,0,1)' : 'rgba(239, 68, 68, 0.58)';
           rctx.beginPath();
-          rctx.arc(s.x * cv.width, s.y * cv.height, Math.max(5, s.r * Math.min(cv.width, cv.height)), 0, Math.PI * 2);
+          rctx.arc(s.x * rc.width, s.y * rc.height, Math.max(5, s.r * Math.min(rc.width, rc.height)), 0, Math.PI * 2);
           rctx.fill();
         }
-        rctx.restore();
+        cv.getContext('2d').drawImage(rc, 0, 0);
       }
       if (ed.splitWipe) {
         Engine.renderToCanvas(ed.img, $('splitBeforeCanvas'), ed.state, { maxDim, showOriginal: true });
@@ -602,35 +609,133 @@
   }
 
 
+  function ensureMobileMaskLayers() {
+    if (!Array.isArray(ed.state.masks) || !ed.state.masks.length) {
+      const seed = ed.state.mask
+        ? Object.assign(Engine.createMaskLayer(ed.state.mask.type || 'radial', 'Mask 1'), ed.state.mask)
+        : Engine.createMaskLayer('radial', 'Mask 1');
+      seed.enabled = true;
+      ed.state.masks = [seed];
+      ed.state.activeMaskIndex = 0;
+    }
+    const idx = Math.max(0, Math.min(ed.state.masks.length - 1, ed.state.activeMaskIndex || 0));
+    ed.state.activeMaskIndex = idx;
+    return ed.state.masks[idx];
+  }
+
+  async function runMobileAutoMask(target) {
+    if (ed.maskBusy || !ed.img) return;
+    ed.maskBusy = true;
+    renderEditorDrawer();
+    try {
+      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.9, maxDim: 1200 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'photo.jpg');
+      fd.append('target', target);
+      const r = await fetch(app.serverUrl + '/api/mask/auto', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.mask_data) throw new Error(d.error || 'Auto-mask failed');
+
+      pushUndo();
+      const labelMap = { subject: 'AI Subject', sky: 'AI Sky', background: 'AI Background' };
+      const layer = Engine.createMaskLayer(target, labelMap[target] || 'AI Mask');
+      layer.alphaData = d.mask_data;
+      layer.overlay = true;
+      if (!Array.isArray(ed.state.masks)) ed.state.masks = [];
+      ed.state.masks.push(layer);
+      ed.state.activeMaskIndex = ed.state.masks.length - 1;
+      Engine.preloadMaskAlpha(d.mask_data, () => {
+        renderEditorDrawer();
+        scheduleRender(true);
+      });
+      haptic('LIGHT');
+      showToast(layer.name + ' mask ready');
+    } catch (err) {
+      showToast(err.message || 'Auto-mask failed');
+    } finally {
+      ed.maskBusy = false;
+      renderEditorDrawer();
+    }
+  }
+
   function renderMaskingDrawer(body) {
-    const m = ed.state.mask;
+    const m = ensureMobileMaskLayers();
     m.enabled = true;
+    const isAiMask = m.type === 'subject' || m.type === 'sky' || m.type === 'background';
+    const layerChips = ed.state.masks.map((l, idx) => {
+      const act = idx === ed.state.activeMaskIndex;
+      return `<button class="ed-chip-btn ${act ? 'active' : ''}" data-mlayer="${idx}" style="font-size:11.5px;padding:5px 9px;">${l.enabled ? '● ' : '○ '}${escapeHtml(l.name || ('Mask ' + (idx + 1)))}</button>`;
+    }).join('');
+
     body.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <div style="display:flex;gap:6px;">
-          <button class="ed-chip-btn ${m.type === 'radial' ? 'active' : ''}" data-mm="radial">Radial</button>
-          <button class="ed-chip-btn ${m.type === 'linear' ? 'active' : ''}" data-mm="linear">Linear</button>
-          <button class="ed-chip-btn ${m.type === 'brush' ? 'active' : ''}" data-mm="brush">Brush</button>
-        </div>
-        <button class="ed-chip-btn" id="mobResetMaskBtn">Reset</button>
+      <div style="font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-bottom:6px;">${ed.maskBusy ? 'DETECTING AI MASK...' : 'ADD AI AUTO-MASK'}</div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <button class="ed-chip-btn" data-mauto="subject" style="flex:1;" ${ed.maskBusy ? 'disabled' : ''}>Subject</button>
+        <button class="ed-chip-btn" data-mauto="sky" style="flex:1;" ${ed.maskBusy ? 'disabled' : ''}>Sky</button>
+        <button class="ed-chip-btn" data-mauto="background" style="flex:1;" ${ed.maskBusy ? 'disabled' : ''}>Background</button>
       </div>
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;">
+        ${layerChips}
+        <button class="ed-chip-btn" id="mobAddMaskBtn" style="font-size:11.5px;padding:5px 9px;">+ New</button>
+        ${ed.state.masks.length > 1 ? '<button class="ed-chip-btn" id="mobDelMaskBtn" style="font-size:11.5px;padding:5px 9px;color:#f87171;">Delete</button>' : ''}
+        <button class="ed-chip-btn" id="mobResetMaskBtn" style="font-size:11.5px;padding:5px 9px;">Reset</button>
+      </div>
+      ${!isAiMask ? `
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button class="ed-chip-btn ${m.type === 'radial' ? 'active' : ''}" data-mm="radial" style="flex:1;">Radial</button>
+        <button class="ed-chip-btn ${m.type === 'linear' ? 'active' : ''}" data-mm="linear" style="flex:1;">Linear</button>
+        <button class="ed-chip-btn ${m.type === 'brush' ? 'active' : ''}" data-mm="brush" style="flex:1;">Brush</button>
+      </div>` : ''}
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
         <button class="ed-chip-btn ${m.overlay ? 'active' : ''}" id="mobMaskOvBtn" style="flex:1;">Red Overlay</button>
-        <button class="ed-chip-btn ${m.invert ? 'active' : ''}" id="mobMaskInvBtn" style="flex:1;">Invert Mask</button>
+        <button class="ed-chip-btn ${m.invert ? 'active' : ''}" id="mobMaskInvBtn" style="flex:1;">Invert</button>
+        ${(m.type === 'brush' || isAiMask) ? `<button class="ed-chip-btn ${ed.maskErase ? 'active' : ''}" id="mobMaskEraseBtn" style="flex:1;">${ed.maskErase ? 'Erase (-)' : 'Brush (+)'}</button>` : ''}
       </div>
       <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">${
-        m.type === 'brush' ? 'Touch & drag on the photo to paint your mask.' : (m.type === 'linear' ? 'Drag across the photo to set gradient.' : 'Tap or drag on the photo to move spotlight.')
+        isAiMask ? 'Touch & drag on the photo to refine this AI mask.' : (m.type === 'brush' ? 'Touch & drag on the photo to paint or erase.' : (m.type === 'linear' ? 'Drag across the photo to set gradient.' : 'Tap or drag on the photo to move spotlight.'))
       }</div>
       <div id="mobMaskSliders"></div>
     `;
+    body.querySelectorAll('[data-mauto]').forEach((b) => {
+      b.addEventListener('click', () => runMobileAutoMask(b.dataset.mauto));
+    });
+    body.querySelectorAll('[data-mlayer]').forEach((b) => {
+      b.addEventListener('click', () => {
+        ed.state.activeMaskIndex = parseInt(b.dataset.mlayer, 10) || 0;
+        renderEditorDrawer();
+        scheduleRender(true);
+      });
+    });
+    $('mobAddMaskBtn').addEventListener('click', () => {
+      pushUndo();
+      ed.state.masks.push(Engine.createMaskLayer('radial', 'Mask ' + (ed.state.masks.length + 1)));
+      ed.state.activeMaskIndex = ed.state.masks.length - 1;
+      renderEditorDrawer();
+      scheduleRender(true);
+    });
+    if ($('mobDelMaskBtn')) {
+      $('mobDelMaskBtn').addEventListener('click', () => {
+        pushUndo();
+        ed.state.masks.splice(ed.state.activeMaskIndex, 1);
+        ed.state.activeMaskIndex = Math.max(0, Math.min(ed.state.activeMaskIndex, ed.state.masks.length - 1));
+        renderEditorDrawer();
+        scheduleRender(true);
+      });
+    }
     body.querySelectorAll('[data-mm]').forEach((b) => {
       b.addEventListener('click', () => { pushUndo(); m.type = b.dataset.mm; renderEditorDrawer(); scheduleRender(true); });
     });
     $('mobResetMaskBtn').addEventListener('click', () => {
-      pushUndo(); ed.state.mask = Engine.createDefaultState().mask; ed.state.mask.enabled = true; renderEditorDrawer(); scheduleRender(true); showToast('Mask reset');
+      pushUndo(); ed.state.masks = [Engine.createMaskLayer('radial', 'Mask 1')]; ed.state.activeMaskIndex = 0; renderEditorDrawer(); scheduleRender(true); showToast('Masks reset');
     });
     $('mobMaskOvBtn').addEventListener('click', () => { m.overlay = !m.overlay; renderEditorDrawer(); scheduleRender(true); });
     $('mobMaskInvBtn').addEventListener('click', () => { pushUndo(); m.invert = !m.invert; renderEditorDrawer(); scheduleRender(true); });
+    if ($('mobMaskEraseBtn')) {
+      $('mobMaskEraseBtn').addEventListener('click', () => { ed.maskErase = !ed.maskErase; renderEditorDrawer(); });
+    }
 
     const sl = $('mobMaskSliders');
     const addSl = (lbl, val, min, max, step, onCh) => {
@@ -643,28 +748,51 @@
       inp.addEventListener('change', () => onCh(parseFloat(inp.value), true));
       sl.appendChild(row);
     };
-    if (m.type === 'brush') addSl('Brush Size', Math.round(ed.maskBrushSize * 100), 2, 20, 1, (v) => { ed.maskBrushSize = v / 100; });
+    if (m.type === 'brush' || isAiMask) addSl('Brush Size', Math.round(ed.maskBrushSize * 100), 2, 20, 1, (v) => { ed.maskBrushSize = v / 100; });
     else if (m.type === 'radial') addSl('Radius', Math.round((m.rx || 0.34) * 100), 10, 80, 1, (v, f) => { m.rx = v / 100; m.ry = v / 100; scheduleRender(f); });
+    addSl('Opacity', m.opacity != null ? m.opacity : 100, 0, 100, 1, (v, f) => { m.opacity = v; scheduleRender(f); });
     addSl('Feather', m.feather, 5, 100, 1, (v, f) => { m.feather = v; scheduleRender(f); });
-    addSl('Exposure', m.adj.exposure, -2.5, 2.5, 0.05, (v, f) => { m.adj.exposure = v; scheduleRender(f); });
-    addSl('Contrast', m.adj.contrast, -100, 100, 1, (v, f) => { m.adj.contrast = v; scheduleRender(f); });
-    addSl('Temp', m.adj.temp, -100, 100, 1, (v, f) => { m.adj.temp = v; scheduleRender(f); });
-    addSl('Saturation', m.adj.saturation, -100, 100, 1, (v, f) => { m.adj.saturation = v; scheduleRender(f); });
+    addSl('Exposure', m.adj.exposure || 0, -2.5, 2.5, 0.05, (v, f) => { m.adj.exposure = v; scheduleRender(f); });
+    addSl('Contrast', m.adj.contrast || 0, -100, 100, 1, (v, f) => { m.adj.contrast = v; scheduleRender(f); });
+    addSl('Highlights', m.adj.highlights || 0, -100, 100, 1, (v, f) => { m.adj.highlights = v; scheduleRender(f); });
+    addSl('Shadows', m.adj.shadows || 0, -100, 100, 1, (v, f) => { m.adj.shadows = v; scheduleRender(f); });
+    addSl('Temp', m.adj.temp || 0, -100, 100, 1, (v, f) => { m.adj.temp = v; scheduleRender(f); });
+    addSl('Saturation', m.adj.saturation || 0, -100, 100, 1, (v, f) => { m.adj.saturation = v; scheduleRender(f); });
   }
 
   function renderRemoveDrawer(body) {
     body.innerHTML = `
-      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Paint over blemishes, wires, or small objects directly on the photo, then tap Remove.</div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <button class="ed-chip-btn ${ed.removeMode === 'quick' ? 'active' : ''}" id="mobRemQuickBtn" style="flex:1;">Instant Heal</button>
+        <button class="ed-chip-btn ${ed.removeMode === 'ai' ? 'active' : ''}" id="mobRemAiBtn" style="flex:1;">AI Remove (Pro)</button>
+      </div>
+      ${ed.removeMode === 'ai' ? `
+      <div style="margin-bottom:10px;">
+        <input id="mobRemPrompt" type="text" placeholder="Optional: background hint (e.g. clean grass)" value="${escapeHtml(ed.removePrompt || '')}" style="width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#fff;font-size:12.5px;" />
+      </div>` : ''}
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <button class="ed-chip-btn ${!ed.removeErase ? 'active' : ''}" id="mobRemPaintBtn" style="flex:1;">Paint (+)</button>
+        <button class="ed-chip-btn ${ed.removeErase ? 'active' : ''}" id="mobRemEraseBtn" style="flex:1;">Eraser (-)</button>
+      </div>
       <div style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Brush Size</span><span id="mobRemSizeVal">${Math.round(ed.removeBrushSize * 100)}</span></div>
         <input id="mobRemSize" type="range" min="2" max="16" step="1" value="${Math.round(ed.removeBrushSize * 100)}" style="width:100%;" />
       </div>
-      <button class="btn-blue" id="mobRemRunBtn" ${ed.removeBusy || !ed.removeStrokes.length ? 'disabled' : ''}>${ed.removeBusy ? 'Removing...' : (ed.removeStrokes.length ? 'Remove Object' : 'Paint on photo first')}</button>
+      <button class="btn-blue" id="mobRemRunBtn" ${ed.removeBusy || !ed.removeStrokes.length ? 'disabled' : ''}>${
+        ed.removeBusy
+          ? (ed.removeMode === 'ai' ? 'AI Removing...' : 'Healing...')
+          : (ed.removeStrokes.length ? (ed.removeMode === 'ai' ? 'AI Remove Object' : 'Remove Object') : 'Paint on photo first')
+      }</button>
       <div style="display:flex;gap:8px;margin-top:8px;">
         <button class="ed-chip-btn" id="mobRemClearBtn" style="flex:1;">Clear Paint</button>
         <button class="ed-chip-btn" id="mobRemUndoBtn" style="flex:1;" ${!ed.healUndoStack.length ? 'disabled' : ''}>Undo Heal</button>
       </div>
     `;
+    $('mobRemQuickBtn').addEventListener('click', () => { ed.removeMode = 'quick'; renderEditorDrawer(); });
+    $('mobRemAiBtn').addEventListener('click', () => { ed.removeMode = 'ai'; renderEditorDrawer(); });
+    if ($('mobRemPrompt')) $('mobRemPrompt').addEventListener('input', (e) => { ed.removePrompt = e.target.value; });
+    $('mobRemPaintBtn').addEventListener('click', () => { ed.removeErase = false; renderEditorDrawer(); });
+    $('mobRemEraseBtn').addEventListener('click', () => { ed.removeErase = true; renderEditorDrawer(); });
     $('mobRemSize').addEventListener('input', (e) => { ed.removeBrushSize = parseFloat(e.target.value) / 100; $('mobRemSizeVal').textContent = e.target.value; });
     $('mobRemClearBtn').addEventListener('click', () => { ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); });
     $('mobRemUndoBtn').addEventListener('click', () => {
@@ -686,31 +814,53 @@
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
       const imgBlob = await (await fetch(baseDataUrl)).blob();
       const cv = $('editorCanvas');
+      const alphaC = document.createElement('canvas');
+      alphaC.width = cv.width; alphaC.height = cv.height;
+      const actx = alphaC.getContext('2d');
+      for (let i = 0; i < ed.removeStrokes.length; i++) {
+        const s = ed.removeStrokes[i];
+        actx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+        actx.fillStyle = '#FFFFFF';
+        actx.beginPath();
+        actx.arc(s.x * alphaC.width, s.y * alphaC.height, Math.max(5, s.r * Math.min(alphaC.width, alphaC.height)), 0, Math.PI * 2);
+        actx.fill();
+      }
       const mCanvas = document.createElement('canvas');
       mCanvas.width = cv.width; mCanvas.height = cv.height;
       const mctx = mCanvas.getContext('2d');
       mctx.fillStyle = '#000000'; mctx.fillRect(0, 0, mCanvas.width, mCanvas.height);
-      mctx.fillStyle = '#FFFFFF';
-      for (let i = 0; i < ed.removeStrokes.length; i++) {
-        const s = ed.removeStrokes[i];
-        mctx.beginPath();
-        mctx.arc(s.x * mCanvas.width, s.y * mCanvas.height, Math.max(5, s.r * Math.min(mCanvas.width, mCanvas.height)), 0, Math.PI * 2);
-        mctx.fill();
-      }
+      mctx.drawImage(alphaC, 0, 0);
       const maskBlob = await new Promise((res) => mCanvas.toBlob(res, 'image/png'));
+
       const fd = new FormData();
       fd.append('image', imgBlob, 'photo.jpg');
       fd.append('mask', maskBlob, 'mask.png');
       fd.append('radius', '7');
+      fd.append('mode', ed.removeMode || 'quick');
+      if (ed.removeMode === 'ai' && (ed.removePrompt || '').trim()) {
+        fd.append('prompt', ed.removePrompt.trim());
+      }
+      fd.append('use_pro_token', getProEngineFlag());
+
       const r = await fetch(app.serverUrl + '/api/inpaint', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + app.token, 'X-Pro-Engine': getProEngineFlag() },
+        body: fd,
       });
       const d = await r.json();
       if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || d.message || 'Removal failed');
       ed.healUndoStack.push(ed.img.src);
       const healed = new Image();
       healed.crossOrigin = 'anonymous';
-      healed.onload = () => { ed.img = healed; ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); showToast('Object removed cleanly'); };
+      healed.onload = () => {
+        ed.img = healed;
+        ed.removeStrokes = [];
+        renderEditorDrawer();
+        scheduleRender(true);
+        if (d.engine_used === 'ai') showToast('Object removed with CeloraPRO AI');
+        else if (d.engine_used === 'heal_fallback') showToast('Cloud AI busy — healed with Seamless Heal');
+        else showToast('Object removed cleanly');
+      };
       healed.src = d.image_data;
     } catch (err) {
       showToast(err.message || 'Could not remove object');
@@ -2541,13 +2691,15 @@
         const nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
         const ny = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
         if (ed.tier1 === 'remove') {
-          ed.removeStrokes.push({ x: nx, y: ny, r: ed.removeBrushSize });
+          ed.removeStrokes.push({ x: nx, y: ny, r: ed.removeBrushSize, erase: !!ed.removeErase });
           scheduleRender(false);
         } else if (ed.tier1 === 'masking') {
-          const m = ed.state.mask;
+          const m = ensureMobileMaskLayers();
           m.enabled = true;
-          if (m.type === 'brush') m.strokes.push({ x: nx, y: ny, r: ed.maskBrushSize });
-          else if (m.type === 'radial') { m.cx = nx; m.cy = ny; }
+          if (m.type === 'brush' || m.type === 'subject' || m.type === 'sky' || m.type === 'background') {
+            if (!Array.isArray(m.strokes)) m.strokes = [];
+            m.strokes.push({ x: nx, y: ny, r: ed.maskBrushSize, erase: !!ed.maskErase });
+          } else if (m.type === 'radial') { m.cx = nx; m.cy = ny; }
           else if (m.type === 'linear') {
             if (isStart) { m.x1 = nx; m.y1 = ny; m.x2 = nx; m.y2 = Math.min(1, ny + 0.25); }
             else { m.x2 = nx; m.y2 = ny; }

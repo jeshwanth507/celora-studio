@@ -896,3 +896,77 @@ class Phase1InpaintTests(TestCase):
         data = res.json()
         self.assertTrue(data.get("ok"))
         self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))
+
+
+class Phase2SmartMaskAndAIRemoveTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.free_user = MyUser.objects.create_user(email="free_p2@example.com", password="StrongPassword!123")
+        self.pro_user = MyUser.objects.create_user(email="pro_p2@example.com", password="StrongPassword!123")
+        self.pro_user.is_pro = True
+        self.pro_user.save()
+        from userapp.views import _issue_token
+        self.free_tok = _issue_token(self.free_user, "Test")
+        self.pro_tok = _issue_token(self.pro_user, "Test")
+
+    def _make_photo(self, name="scene.png"):
+        import io
+        from PIL import Image, ImageDraw
+        img = Image.new("RGB", (96, 96), (135, 195, 245))  # Sky top
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([0, 48, 96, 96], fill=(55, 110, 50))  # Ground bottom
+        draw.ellipse([30, 28, 66, 84], fill=(180, 90, 70))   # Center subject
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        buf.seek(0)
+        buf.name = name
+        return buf
+
+    def test_auto_mask_requires_auth(self):
+        res = self.client.post("/api/mask/auto", {"image": self._make_photo(), "target": "subject"})
+        self.assertEqual(res.status_code, 401)
+
+    def test_auto_mask_subject_sky_background(self):
+        for target in ("subject", "sky", "background"):
+            res = self.client.post(
+                "/api/mask/auto",
+                {"image": self._make_photo(), "target": target},
+                HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+            )
+            self.assertEqual(res.status_code, 200, f"Failed for target={target}: {res.content}")
+            data = res.json()
+            self.assertTrue(data.get("ok"))
+            self.assertEqual(data.get("target"), target)
+            self.assertTrue(str(data.get("mask_data", "")).startswith("data:image/png;base64,"))
+
+    def test_auto_mask_rejects_invalid_target(self):
+        res = self.client.post(
+            "/api/mask/auto",
+            {"image": self._make_photo(), "target": "invalid_mode"},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(res.status_code, 400)
+
+    def test_ai_remove_mode_graceful_fallback(self):
+        import io
+        from unittest.mock import patch
+        from PIL import Image, ImageDraw
+        mask_img = Image.new("L", (96, 96), 0)
+        ImageDraw.Draw(mask_img).ellipse([36, 36, 60, 60], fill=255)
+        mbuf = io.BytesIO()
+        mask_img.save(mbuf, format="PNG")
+        mbuf.seek(0)
+        mbuf.name = "mask.png"
+
+        with patch("userapp.cartoon_engine._run_qwen_official_bgr", side_effect=RuntimeError("GPU busy")),              patch("userapp.cartoon_engine._run_flux_kontext_bgr", side_effect=RuntimeError("GPU busy")):
+            res = self.client.post(
+                "/api/inpaint",
+                {"image": self._make_photo(), "mask": mbuf, "mode": "ai", "prompt": "clean grass", "use_pro_token": "1"},
+                HTTP_AUTHORIZATION=f"Bearer {self.pro_tok}",
+                HTTP_X_PRO_ENGINE="1",
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("ok"))
+        self.assertEqual(data.get("engine_used"), "heal_fallback")
+        self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))

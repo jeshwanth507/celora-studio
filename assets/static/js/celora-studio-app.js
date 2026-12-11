@@ -86,7 +86,12 @@
     aiStyle: 'cloud_ghibli',
     aiPrompt: '',
     maskBrushSize: 0.06,
+    maskErase: false,
+    maskBusy: false,
     removeBrushSize: 0.045,
+    removeErase: false,
+    removeMode: 'quick',
+    removePrompt: '',
     removeStrokes: [],
     removeBusy: false,
     healUndoStack: [],
@@ -634,16 +639,18 @@
       const maxDim = highRes ? 1280 : 760;
       E.renderToCanvas(app.sourceImg, canvas, app.state, { maxDim });
       if (app.tool === 'remove' && app.removeStrokes.length) {
-        const rctx = canvas.getContext('2d');
-        rctx.save();
-        rctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+        const rc = document.createElement('canvas');
+        rc.width = canvas.width; rc.height = canvas.height;
+        const rctx = rc.getContext('2d');
         for (let i = 0; i < app.removeStrokes.length; i++) {
           const s = app.removeStrokes[i];
+          rctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+          rctx.fillStyle = s.erase ? 'rgba(0,0,0,1)' : 'rgba(239, 68, 68, 0.58)';
           rctx.beginPath();
-          rctx.arc(s.x * canvas.width, s.y * canvas.height, Math.max(4, s.r * Math.min(canvas.width, canvas.height)), 0, Math.PI * 2);
+          rctx.arc(s.x * rc.width, s.y * rc.height, Math.max(4, s.r * Math.min(rc.width, rc.height)), 0, Math.PI * 2);
           rctx.fill();
         }
-        rctx.restore();
+        canvas.getContext('2d').drawImage(rc, 0, 0);
       }
       updateSplitClip();
       drawHistogram(canvas);
@@ -1344,45 +1351,174 @@
     }
   }
 
+  function ensureMaskLayers() {
+    if (!Array.isArray(app.state.masks) || !app.state.masks.length) {
+      const seed = app.state.mask ? Object.assign(E.createMaskLayer(app.state.mask.type || 'radial', 'Mask 1'), app.state.mask) : E.createMaskLayer('radial', 'Mask 1');
+      seed.enabled = true;
+      app.state.masks = [seed];
+      app.state.activeMaskIndex = 0;
+    }
+    const idx = Math.max(0, Math.min(app.state.masks.length - 1, app.state.activeMaskIndex || 0));
+    app.state.activeMaskIndex = idx;
+    return app.state.masks[idx];
+  }
+
+  async function runSmartAutoMask(target) {
+    if (app.maskBusy || !app.sourceImg) return;
+    app.maskBusy = true;
+    renderInspector();
+    try {
+      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.9, maxDim: 1200 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'photo.jpg');
+      fd.append('target', target);
+      const res = await fetch('/api/mask/auto', {
+        method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.mask_data) throw new Error(data.error || 'Auto-mask failed');
+
+      pushUndo();
+      const labelMap = { subject: 'AI Subject', sky: 'AI Sky', background: 'AI Background' };
+      const layer = E.createMaskLayer(target, labelMap[target] || 'AI Mask');
+      layer.alphaData = data.mask_data;
+      layer.overlay = true;
+      if (!Array.isArray(app.state.masks)) app.state.masks = [];
+      app.state.masks.push(layer);
+      app.state.activeMaskIndex = app.state.masks.length - 1;
+      E.preloadMaskAlpha(data.mask_data, () => {
+        renderInspector();
+        scheduleRender(true);
+      });
+      showToast(layer.name + ' mask ready');
+    } catch (err) {
+      showToast(err.message || 'Auto-mask failed');
+    } finally {
+      app.maskBusy = false;
+      renderInspector();
+    }
+  }
+
   function renderMaskingInspector(root) {
-    const m = app.state.mask;
+    const m = ensureMaskLayers();
     if (!m.enabled) { m.enabled = true; scheduleRender(true); }
+
     const head = document.createElement('div');
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;';
-    head.innerHTML = '<strong style="font-size:14px;">Local Masking</strong><button class="acc-reset" id="stResetMaskBtn" type="button">Reset</button>';
+    head.innerHTML = '<strong style="font-size:14px;">Smart Masking</strong><button class="acc-reset" id="stResetMaskBtn" type="button">Reset All</button>';
     root.appendChild(head);
     qs('#stResetMaskBtn', head).addEventListener('click', () => {
       pushUndo();
-      app.state.mask = E.createDefaultState().mask;
-      app.state.mask.enabled = true;
+      app.state.masks = [E.createMaskLayer('radial', 'Mask 1')];
+      app.state.activeMaskIndex = 0;
       renderInspector();
       scheduleRender(true);
-      showToast('Mask reset');
+      showToast('Masks reset');
     });
 
-    const modes = document.createElement('div');
-    modes.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
-    [['radial', 'Radial'], ['linear', 'Linear'], ['brush', 'Brush']].forEach(([id, lbl]) => {
+    const aiLabel = document.createElement('div');
+    aiLabel.style.cssText = 'font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px;letter-spacing:0.04em;';
+    aiLabel.textContent = app.maskBusy ? 'DETECTING AI MASK...' : 'ADD AI AUTO-MASK';
+    root.appendChild(aiLabel);
+
+    const aiRow = document.createElement('div');
+    aiRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
+    [['subject', 'Subject'], ['sky', 'Sky'], ['background', 'Background']].forEach(([t, lbl]) => {
       const b = document.createElement('button');
-      b.className = 'pill-btn ' + (m.type === id ? '' : 'ghost');
-      b.style.justifyContent = 'center';
+      b.className = 'pill-btn ghost';
+      b.style.cssText = 'justify-content:center;font-size:12px;padding:7px 6px;';
+      b.disabled = app.maskBusy;
       b.textContent = lbl;
-      b.addEventListener('click', () => {
-        pushUndo(); m.type = id; m.enabled = true; renderInspector(); scheduleRender(true);
-      });
-      modes.appendChild(b);
+      b.addEventListener('click', () => runSmartAutoMask(t));
+      aiRow.appendChild(b);
     });
-    root.appendChild(modes);
+    root.appendChild(aiRow);
+
+    const layerBox = document.createElement('div');
+    layerBox.style.cssText = 'display:flex;flex-direction:column;gap:5px;margin-bottom:10px;padding:8px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--border);';
+    const lHead = document.createElement('div');
+    lHead.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:2px;';
+    lHead.innerHTML = '<span>MASK LAYERS (' + app.state.masks.length + ')</span><button id="stAddManualMaskBtn" type="button" style="background:none;border:none;color:var(--accent);font-size:11.5px;font-weight:600;cursor:pointer;">+ New Mask</button>';
+    layerBox.appendChild(lHead);
+    qs('#stAddManualMaskBtn', lHead).addEventListener('click', () => {
+      pushUndo();
+      const next = E.createMaskLayer('radial', 'Mask ' + (app.state.masks.length + 1));
+      app.state.masks.push(next);
+      app.state.activeMaskIndex = app.state.masks.length - 1;
+      renderInspector();
+      scheduleRender(true);
+    });
+
+    app.state.masks.forEach((layer, idx) => {
+      const row = document.createElement('div');
+      const isAct = idx === app.state.activeMaskIndex;
+      row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;cursor:pointer;' +
+        (isAct ? 'background:rgba(59,130,246,0.18);border:1px solid rgba(59,130,246,0.45);' : 'background:rgba(255,255,255,0.02);border:1px solid transparent;');
+      const vis = document.createElement('input');
+      vis.type = 'checkbox';
+      vis.checked = !!layer.enabled;
+      vis.title = 'Toggle mask visibility';
+      vis.addEventListener('click', (ev) => ev.stopPropagation());
+      vis.addEventListener('change', () => { layer.enabled = vis.checked; scheduleRender(true); });
+      const title = document.createElement('span');
+      title.style.cssText = 'flex:1;font-size:12px;font-weight:' + (isAct ? '600' : '400') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      title.textContent = layer.name || ('Mask ' + (idx + 1));
+      row.appendChild(vis);
+      row.appendChild(title);
+      if (app.state.masks.length > 1) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '×';
+        del.title = 'Delete mask';
+        del.style.cssText = 'background:none;border:none;color:var(--muted);font-size:15px;cursor:pointer;padding:0 4px;';
+        del.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          pushUndo();
+          app.state.masks.splice(idx, 1);
+          app.state.activeMaskIndex = Math.max(0, Math.min(app.state.activeMaskIndex, app.state.masks.length - 1));
+          renderInspector();
+          scheduleRender(true);
+        });
+        row.appendChild(del);
+      }
+      row.addEventListener('click', () => {
+        app.state.activeMaskIndex = idx;
+        renderInspector();
+        scheduleRender(true);
+      });
+      layerBox.appendChild(row);
+    });
+    root.appendChild(layerBox);
+
+    const isAiMask = m.type === 'subject' || m.type === 'sky' || m.type === 'background';
+    if (!isAiMask) {
+      const modes = document.createElement('div');
+      modes.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
+      [['radial', 'Radial'], ['linear', 'Linear'], ['brush', 'Brush']].forEach(([id, lbl]) => {
+        const b = document.createElement('button');
+        b.className = 'pill-btn ' + (m.type === id ? '' : 'ghost');
+        b.style.justifyContent = 'center';
+        b.textContent = lbl;
+        b.addEventListener('click', () => {
+          pushUndo(); m.type = id; m.enabled = true; renderInspector(); scheduleRender(true);
+        });
+        modes.appendChild(b);
+      });
+      root.appendChild(modes);
+    }
 
     const hint = document.createElement('div');
     hint.style.cssText = 'font-size:11.5px;color:var(--muted);margin-bottom:10px;';
-    hint.textContent = m.type === 'brush'
-      ? 'Drag directly on the photo to paint your mask.'
-      : (m.type === 'linear' ? 'Drag across the photo to place the gradient.' : 'Click or drag on the photo to move the radial spotlight.');
+    hint.textContent = isAiMask
+      ? 'Paint or erase directly on the photo to refine this AI mask.'
+      : (m.type === 'brush'
+        ? 'Drag directly on the photo to paint or erase your mask.'
+        : (m.type === 'linear' ? 'Drag across the photo to place the gradient.' : 'Click or drag on the photo to move the radial spotlight.'));
     root.appendChild(hint);
 
     const togRow = document.createElement('div');
-    togRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;';
+    togRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
     const mkTog = (lbl, active, fn) => {
       const b = document.createElement('button');
       b.className = 'pill-btn ' + (active ? '' : 'ghost');
@@ -1395,11 +1531,17 @@
     togRow.appendChild(mkTog('Invert Mask', !!m.invert, () => { pushUndo(); m.invert = !m.invert; renderInspector(); scheduleRender(true); }));
     root.appendChild(togRow);
 
-    if (m.type === 'brush') {
+    if (m.type === 'brush' || isAiMask) {
+      const refineRow = document.createElement('div');
+      refineRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+      refineRow.appendChild(mkTog('Brush (+)', !app.maskErase, () => { app.maskErase = false; renderInspector(); }));
+      refineRow.appendChild(mkTog('Erase (-)', !!app.maskErase, () => { app.maskErase = true; renderInspector(); }));
+      root.appendChild(refineRow);
       root.appendChild(makeSlider('Brush Size', Math.round(app.maskBrushSize * 100), 2, 20, 1, 6, '', (v) => { app.maskBrushSize = v / 100; }));
     } else if (m.type === 'radial') {
       root.appendChild(makeSlider('Radius', Math.round((m.rx || 0.34) * 100), 10, 80, 1, 34, '', (v, f) => { m.rx = v / 100; m.ry = v / 100; scheduleRender(f); }));
     }
+    root.appendChild(makeSlider('Opacity', m.opacity != null ? m.opacity : 100, 0, 100, 1, 100, '', (v, f) => { m.opacity = v; scheduleRender(f); }));
     root.appendChild(makeSlider('Feather', m.feather, 5, 100, 1, 50, '', (v, f) => { m.feather = v; scheduleRender(f); }));
 
     const sep = document.createElement('div');
@@ -1407,19 +1549,54 @@
     sep.textContent = 'MASK ADJUSTMENTS';
     root.appendChild(sep);
 
-    root.appendChild(makeSlider('Exposure', m.adj.exposure, -2.5, 2.5, 0.05, 0, '', (v, f) => { m.adj.exposure = v; scheduleRender(f); }));
-    root.appendChild(makeSlider('Contrast', m.adj.contrast, -100, 100, 1, 0, '', (v, f) => { m.adj.contrast = v; scheduleRender(f); }));
-    root.appendChild(makeSlider('Temp', m.adj.temp, -100, 100, 1, 0, 'grad-temp', (v, f) => { m.adj.temp = v; scheduleRender(f); }));
-    root.appendChild(makeSlider('Saturation', m.adj.saturation, -100, 100, 1, 0, 'grad-sat', (v, f) => { m.adj.saturation = v; scheduleRender(f); }));
-    root.appendChild(makeSlider('Clarity', m.adj.clarity, -100, 100, 1, 0, '', (v, f) => { m.adj.clarity = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Exposure', m.adj.exposure || 0, -2.5, 2.5, 0.05, 0, '', (v, f) => { m.adj.exposure = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Contrast', m.adj.contrast || 0, -100, 100, 1, 0, '', (v, f) => { m.adj.contrast = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Highlights', m.adj.highlights || 0, -100, 100, 1, 0, '', (v, f) => { m.adj.highlights = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Shadows', m.adj.shadows || 0, -100, 100, 1, 0, '', (v, f) => { m.adj.shadows = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Temp', m.adj.temp || 0, -100, 100, 1, 0, 'grad-temp', (v, f) => { m.adj.temp = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Saturation', m.adj.saturation || 0, -100, 100, 1, 0, 'grad-sat', (v, f) => { m.adj.saturation = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Clarity', m.adj.clarity || 0, -100, 100, 1, 0, '', (v, f) => { m.adj.clarity = v; scheduleRender(f); }));
   }
 
   function renderRemoveInspector(root) {
     const head = document.createElement('div');
     head.style.cssText = 'margin-bottom:10px;';
     head.innerHTML = '<strong style="font-size:14px;">Object Remove &amp; Heal</strong>' +
-      '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45;">Paint over blemishes, wires, text, or small objects directly on the photo, then click Remove.</div>';
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45;">Paint over blemishes, wires, or unwanted objects directly on the photo, then choose Instant Heal or AI Remove.</div>';
     root.appendChild(head);
+
+    const modeRow = document.createElement('div');
+    modeRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    [['quick', 'Instant Heal'], ['ai', 'AI Remove (Pro)']].forEach(([id, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (app.removeMode === id ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => { app.removeMode = id; renderInspector(); });
+      modeRow.appendChild(b);
+    });
+    root.appendChild(modeRow);
+
+    if (app.removeMode === 'ai') {
+      const pWrap = document.createElement('div');
+      pWrap.style.cssText = 'margin-bottom:10px;';
+      pWrap.innerHTML = '<input id="stRemPrompt" type="text" placeholder="Optional: background hint (e.g. clean sky)" value="' + escapeHtml(app.removePrompt || '') + '" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:#fff;font-size:12px;" />' +
+        '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Uses your active ' + (getProEngineFlag() === '1' ? 'Priority Pro' : 'Standard') + ' Render Engine.</div>';
+      qs('#stRemPrompt', pWrap).addEventListener('input', (e) => { app.removePrompt = e.target.value; });
+      root.appendChild(pWrap);
+    }
+
+    const brushRow = document.createElement('div');
+    brushRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
+    [['paint', 'Paint (+)', false], ['erase', 'Eraser (-)', true]].forEach(([, lbl, isEr]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (app.removeErase === isEr ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => { app.removeErase = isEr; renderInspector(); });
+      brushRow.appendChild(b);
+    });
+    root.appendChild(brushRow);
 
     root.appendChild(makeSlider('Brush Size', Math.round(app.removeBrushSize * 100), 1, 16, 1, 5, '', (v) => { app.removeBrushSize = v / 100; }));
 
@@ -1427,7 +1604,9 @@
     runBtn.className = 'pill-btn';
     runBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;margin-top:8px;';
     runBtn.disabled = app.removeBusy || !app.removeStrokes.length;
-    runBtn.textContent = app.removeBusy ? 'Removing...' : ('Remove Object' + (app.removeStrokes.length ? '' : ' (Paint first)'));
+    runBtn.textContent = app.removeBusy
+      ? (app.removeMode === 'ai' ? 'AI Removing...' : 'Healing...')
+      : ((app.removeMode === 'ai' ? 'AI Remove Object' : 'Remove Object') + (app.removeStrokes.length ? '' : ' (Paint first)'));
     runBtn.addEventListener('click', runObjectRemove);
     root.appendChild(runBtn);
 
@@ -1470,30 +1649,38 @@
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
       const imgBlob = await (await fetch(baseDataUrl)).blob();
 
-      // Build binary white-on-black mask canvas matching rendered aspect
       const cv = $('stEditorCanvas');
+      const alphaC = document.createElement('canvas');
+      alphaC.width = cv.width; alphaC.height = cv.height;
+      const actx = alphaC.getContext('2d');
+      for (let i = 0; i < app.removeStrokes.length; i++) {
+        const s = app.removeStrokes[i];
+        actx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+        actx.fillStyle = '#FFFFFF';
+        actx.beginPath();
+        actx.arc(s.x * alphaC.width, s.y * alphaC.height, Math.max(5, s.r * Math.min(alphaC.width, alphaC.height)), 0, Math.PI * 2);
+        actx.fill();
+      }
       const mCanvas = document.createElement('canvas');
-      mCanvas.width = cv.width;
-      mCanvas.height = cv.height;
+      mCanvas.width = cv.width; mCanvas.height = cv.height;
       const mctx = mCanvas.getContext('2d');
       mctx.fillStyle = '#000000';
       mctx.fillRect(0, 0, mCanvas.width, mCanvas.height);
-      mctx.fillStyle = '#FFFFFF';
-      for (let i = 0; i < app.removeStrokes.length; i++) {
-        const s = app.removeStrokes[i];
-        mctx.beginPath();
-        mctx.arc(s.x * mCanvas.width, s.y * mCanvas.height, Math.max(5, s.r * Math.min(mCanvas.width, mCanvas.height)), 0, Math.PI * 2);
-        mctx.fill();
-      }
+      mctx.drawImage(alphaC, 0, 0);
       const maskBlob = await new Promise((resolve) => mCanvas.toBlob(resolve, 'image/png'));
 
       const fd = new FormData();
       fd.append('image', imgBlob, 'photo.jpg');
       fd.append('mask', maskBlob, 'mask.png');
       fd.append('radius', '7');
+      fd.append('mode', app.removeMode || 'quick');
+      if (app.removeMode === 'ai' && (app.removePrompt || '').trim()) {
+        fd.append('prompt', app.removePrompt.trim());
+      }
+      fd.append('use_pro_token', getProEngineFlag());
 
       const res = await fetch('/api/inpaint', {
-        method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
+        method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Removal failed');
@@ -1508,7 +1695,9 @@
         E.renderToCanvas(healedImg, bc, E.createDefaultState(), { maxDim: 1280 });
         renderInspector();
         scheduleRender(true);
-        showToast('Object removed cleanly');
+        if (data.engine_used === 'ai') showToast('Object removed with CeloraPRO AI');
+        else if (data.engine_used === 'heal_fallback') showToast('Cloud AI busy — healed with Seamless Heal');
+        else showToast('Object removed cleanly');
       };
       healedImg.src = data.image_data;
     } catch (err) {
@@ -1927,15 +2116,16 @@
     const applyCanvasPaint = (ev, isStart) => {
       const [nx, ny] = canvasNormPos(ev);
       if (app.tool === 'remove') {
-        app.removeStrokes.push({ x: nx, y: ny, r: app.removeBrushSize });
+        app.removeStrokes.push({ x: nx, y: ny, r: app.removeBrushSize, erase: !!app.removeErase });
         scheduleRender(false);
         return;
       }
       if (app.tool === 'masking') {
-        const m = app.state.mask;
+        const m = ensureMaskLayers();
         m.enabled = true;
-        if (m.type === 'brush') {
-          m.strokes.push({ x: nx, y: ny, r: app.maskBrushSize });
+        if (m.type === 'brush' || m.type === 'subject' || m.type === 'sky' || m.type === 'background') {
+          if (!Array.isArray(m.strokes)) m.strokes = [];
+          m.strokes.push({ x: nx, y: ny, r: app.maskBrushSize, erase: !!app.maskErase });
         } else if (m.type === 'radial') {
           m.cx = nx; m.cy = ny;
         } else if (m.type === 'linear') {

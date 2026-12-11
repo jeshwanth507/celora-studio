@@ -1146,3 +1146,195 @@ def check_video_duration(input_path: Path, max_seconds: float = 12.0) -> Tuple[f
             f"Video is {dur:.1f}s long. Max allowed length on free hosting is {int(max_seconds)}s."
         )
     return dur, frames
+
+
+# =============================================================================
+# Phase 2: Smart Auto-Masks (Subject / Sky / Background) & Generative Remove
+# =============================================================================
+
+def generate_auto_mask_png(img_bgr: np.ndarray, target: str = "subject") -> bytes:
+    """
+    Fast CPU-friendly Smart Auto-Masking (Subject, Sky, Background).
+    Returns grayscale PNG bytes (255 = masked region, 0 = excluded) with feathered edges.
+    """
+    target = (target or "subject").strip().lower()
+    if target not in ("subject", "sky", "background"):
+        target = "subject"
+
+    orig_h, orig_w = img_bgr.shape[:2]
+    max_work = 480
+    scale = min(1.0, max_work / float(max(orig_h, orig_w)))
+    work_w = max(32, int(round(orig_w * scale)))
+    work_h = max(32, int(round(orig_h * scale)))
+    work = cv2.resize(img_bgr, (work_w, work_h), interpolation=cv2.INTER_AREA) if scale < 1.0 else img_bgr.copy()
+
+    if target == "sky":
+        hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
+        gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
+        gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+        gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+        grad = cv2.magnitude(gx, gy)
+        low_grad = grad < 38.0
+
+        h_ch, s_ch, v_ch = cv2.split(hsv)
+        # Blue/cyan sky, bright overcast sky, or warm sunset sky in upper region
+        blue_sky = (h_ch >= 85) & (h_ch <= 135) & (s_ch >= 22) & (v_ch >= 75)
+        overcast_sky = (s_ch <= 55) & (v_ch >= 145)
+        sunset_sky = ((h_ch <= 30) | (h_ch >= 155)) & (v_ch >= 120) & (s_ch >= 25)
+        cand = ((blue_sky | overcast_sky | sunset_sky) & low_grad).astype(np.uint8) * 255
+
+        # Restrict primarily to upper 78% of frame
+        cand[int(work_h * 0.78):, :] = 0
+        k_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+        cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, k_close)
+
+        # Keep connected components that touch the top 10% of the image
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        sky_mask = np.zeros((work_h, work_w), dtype=np.uint8)
+        top_band = max(4, int(work_h * 0.10))
+        top_labels = set(np.unique(labels[:top_band, :])) - {0}
+        min_area = int(work_h * work_w * 0.015)
+        for lbl in top_labels:
+            if stats[lbl, cv2.CC_STAT_AREA] >= min_area:
+                sky_mask[labels == lbl] = 255
+
+        if not np.any(sky_mask):
+            # Graceful fallback: soft upper-third sky gradient
+            yy = np.linspace(1.0, 0.0, work_h, dtype=np.float32)[:, None]
+            grad_mask = np.clip((yy - 0.55) / 0.45, 0.0, 1.0)
+            alpha = (grad_mask * 255.0).astype(np.uint8)
+            alpha = np.repeat(alpha, work_w, axis=1)
+        else:
+            alpha = cv2.GaussianBlur(sky_mask, (11, 11), 0)
+    else:
+        # Subject / Background via GrabCut initialized with center + border prior
+        gc_mask = np.full((work_h, work_w), cv2.GC_PR_BGD, dtype=np.uint8)
+        bx = max(4, int(work_w * 0.07))
+        by = max(4, int(work_h * 0.07))
+        gc_mask[:by, :] = cv2.GC_BGD
+        gc_mask[-by:, :] = cv2.GC_BGD
+        gc_mask[:, :bx] = cv2.GC_BGD
+        gc_mask[:, -bx:] = cv2.GC_BGD
+
+        fx1, fx2 = int(work_w * 0.20), int(work_w * 0.80)
+        fy1, fy2 = int(work_h * 0.15), int(work_h * 0.88)
+        gc_mask[fy1:fy2, fx1:fx2] = cv2.GC_PR_FGD
+
+        bgd_model = np.zeros((1, 65), np.float64)
+        fgd_model = np.zeros((1, 65), np.float64)
+        try:
+            cv2.grabCut(work, gc_mask, None, bgd_model, fgd_model, 3, cv2.GC_INIT_WITH_MASK)
+            fg = np.where((gc_mask == cv2.GC_FGD) | (gc_mask == cv2.GC_PR_FGD), 255, 0).astype(np.uint8)
+        except Exception:
+            fg = np.zeros((work_h, work_w), dtype=np.uint8)
+            cv2.ellipse(fg, (work_w // 2, work_h // 2), (int(work_w * 0.32), int(work_h * 0.38)), 0, 0, 360, 255, -1)
+
+        if np.count_nonzero(fg) < int(work_h * work_w * 0.02):
+            fg = np.zeros((work_h, work_w), dtype=np.uint8)
+            cv2.ellipse(fg, (work_w // 2, work_h // 2), (int(work_w * 0.32), int(work_h * 0.38)), 0, 0, 360, 255, -1)
+
+        k_clean = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+        fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, k_clean)
+        fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+        alpha = cv2.GaussianBlur(fg, (9, 9), 0)
+        if target == "background":
+            alpha = 255 - alpha
+
+    # Output mask sized cleanly up to 768px for fast client compositing
+    out_scale = min(1.0, 768.0 / float(max(orig_h, orig_w)))
+    out_w = max(32, int(round(orig_w * out_scale)))
+    out_h = max(32, int(round(orig_h * out_scale)))
+    if (out_w, out_h) != (work_w, work_h):
+        alpha = cv2.resize(alpha, (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+
+    ok_enc, enc = cv2.imencode(".png", alpha)
+    if not ok_enc:
+        raise RuntimeError("Failed to encode auto-mask PNG.")
+    return enc.tobytes()
+
+
+def seamless_heal_bgr(
+    img_bgr: np.ndarray,
+    mask_bin: np.ndarray,
+    radius: int = 7,
+    method: str = "telea",
+) -> np.ndarray:
+    """Enhanced OpenCV inpainting with feathered mask boundary blending."""
+    flag = cv2.INPAINT_NS if (method or "").strip().lower() == "ns" else cv2.INPAINT_TELEA
+    healed = cv2.inpaint(img_bgr, mask_bin, max(3, min(15, int(radius))), flag)
+    # Feathered edge blend so unmasked pixels stay 100% untouched
+    feather = cv2.GaussianBlur(mask_bin.astype(np.float32) / 255.0, (9, 9), 0)
+    feather = np.clip(feather * 1.15, 0.0, 1.0)[..., None]
+    blended = (healed.astype(np.float32) * feather + img_bgr.astype(np.float32) * (1.0 - feather))
+    return np.clip(blended, 0, 255).astype(np.uint8)
+
+
+def generative_remove_bgr(
+    img_bgr: np.ndarray,
+    mask_bin: np.ndarray,
+    prompt_hint: str = "",
+    hf_token_override: Optional[str] = None,
+) -> Tuple[np.ndarray, str]:
+    """
+    Phase 2 Generative AI Object Remove:
+    1. Marks the masked area on a temp guide image and calls the Cloud HD edit pipeline
+       (respecting hf_token_override from the user's Pro Render Engine Switch).
+    2. Composites ONLY the feathered masked pixels back onto the original full-res image.
+    3. Gracefully falls back to seamless_heal_bgr if cloud capacity is temporarily busy.
+    Returns (result_bgr, engine_used) where engine_used is 'ai' or 'heal_fallback'.
+    """
+    h, w = img_bgr.shape[:2]
+    hint_clean = (prompt_hint or "").strip()
+    prompt = (
+        "Seamlessly remove the bright magenta highlighted region and reconstruct the natural "
+        "background texture, lighting, shadows, and perspective to match the surrounding photo. "
+        "Keep every other part of the image completely identical and unchanged."
+    )
+    if hint_clean:
+        prompt += f" Fill context: {hint_clean}."
+
+    guide = img_bgr.copy()
+    guide[mask_bin > 0] = (255, 0, 255)  # Bright magenta BGR guide
+
+    tmp_in = None
+    clean_path = None
+    try:
+        if requests is None:
+            raise RuntimeError("requests unavailable")
+        fd_tmp, tmp_name = tempfile.mkstemp(prefix="celora_rem_", suffix=".jpg")
+        os.close(fd_tmp)
+        tmp_in = Path(tmp_name)
+        cv2.imwrite(str(tmp_in), guide, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        _, clean_path = _prepare_cloud_input_image(tmp_in, max_dim=1024)
+        style_dict = {"prompt": prompt}
+
+        gen_bgr = None
+        for runner in (
+            lambda: _run_qwen_official_bgr(clean_path, style_dict, hf_token_override, None),
+            lambda: _run_flux_kontext_bgr(clean_path, style_dict, hf_token_override, None),
+        ):
+            try:
+                gen_bgr = runner()
+                if gen_bgr is not None and gen_bgr.size > 0:
+                    break
+            except Exception as exc:
+                logger.warning("Generative remove tier failed: %s", exc)
+
+        if gen_bgr is None:
+            raise RuntimeError("Cloud generative remove unavailable")
+
+        if gen_bgr.shape[:2] != (h, w):
+            gen_bgr = cv2.resize(gen_bgr, (w, h), interpolation=cv2.INTER_LANCZOS4)
+
+        feather = cv2.GaussianBlur(mask_bin.astype(np.float32) / 255.0, (13, 13), 0)
+        feather = np.clip(feather * 1.2, 0.0, 1.0)[..., None]
+        blended = (gen_bgr.astype(np.float32) * feather + img_bgr.astype(np.float32) * (1.0 - feather))
+        return np.clip(blended, 0, 255).astype(np.uint8), "ai"
+    except Exception as exc:
+        logger.warning("Generative remove falling back to seamless heal: %s", exc)
+        return seamless_heal_bgr(img_bgr, mask_bin, radius=9, method="telea"), "heal_fallback"
+    finally:
+        if tmp_in is not None:
+            tmp_in.unlink(missing_ok=True)
+        if clean_path is not None:
+            clean_path.unlink(missing_ok=True)

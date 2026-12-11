@@ -42,6 +42,63 @@
     { id: 'pr_cobalt',    name: 'Cobalt Night',   cat: 'Cool',    group: 'Creative',  adj: { exposure: -0.14, contrast: 20, temp: -28, tint: 8, vibrance: 22, dehaze: 16, vignette: -22 } },
   ];
 
+
+  const _alphaMaskCache = new Map();
+
+  function createMaskLayer(type, name) {
+    const t = type || 'radial';
+    const labelMap = {
+      radial: 'Radial Mask',
+      linear: 'Linear Gradient',
+      brush: 'Brush Mask',
+      subject: 'AI Subject',
+      sky: 'AI Sky',
+      background: 'AI Background',
+    };
+    return {
+      id: 'm_' + Math.random().toString(36).slice(2, 9),
+      name: name || labelMap[t] || 'Mask',
+      enabled: true,
+      type: t,
+      cx: 0.5, cy: 0.5, rx: 0.34, ry: 0.34,
+      x1: 0.5, y1: 0.0, x2: 0.5, y2: 0.65,
+      feather: 50,
+      opacity: 100,
+      invert: false,
+      overlay: false,
+      alphaData: null,
+      strokes: [],
+      adj: { exposure: 0, contrast: 0, highlights: 0, shadows: 0, temp: 0, saturation: 0, clarity: 0 },
+    };
+  }
+
+  function preloadMaskAlpha(dataUrl, onReady) {
+    if (!dataUrl) return;
+    if (_alphaMaskCache.has(dataUrl)) {
+      if (onReady) onReady(_alphaMaskCache.get(dataUrl));
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const id = g.getImageData(0, 0, c.width, c.height);
+      const d = id.data;
+      // Convert grayscale luminance into white-with-alpha for crisp destination-in compositing
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i];
+        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = a;
+      }
+      g.putImageData(id, 0, 0);
+      _alphaMaskCache.set(dataUrl, c);
+      if (onReady) onReady(c);
+    };
+    img.src = dataUrl;
+  }
+
   function createDefaultState() {
     const hsl = {};
     HSL_CHANNELS.forEach((c) => { hsl[c.id] = { h: 0, s: 0, l: 0 }; });
@@ -114,18 +171,24 @@
       rotate90: 0,      // 0, 90, 180, 270
       flipH: false,
       flipV: false,
-      // Phase 1 Local Masking (Radial, Linear, Brush)
+      // Phase 2 Multi-Mask + Smart Auto-Masking (backwards-compatible with state.mask)
       mask: {
+        id: 'm_primary',
+        name: 'Mask 1',
         enabled: false,
         type: 'radial',
         cx: 0.5, cy: 0.5, rx: 0.34, ry: 0.34,
         x1: 0.5, y1: 0.0, x2: 0.5, y2: 0.65,
         feather: 50,
+        opacity: 100,
         invert: false,
         overlay: false,
+        alphaData: null,
         strokes: [],
-        adj: { exposure: 0, contrast: 0, temp: 0, saturation: 0, clarity: 0 },
+        adj: { exposure: 0, contrast: 0, highlights: 0, shadows: 0, temp: 0, saturation: 0, clarity: 0 },
       },
+      masks: [],
+      activeMaskIndex: 0,
     };
   }
 
@@ -699,16 +762,30 @@
 
       ctx.drawImage(maskCanvas, 0, 0);
     }
-    // 14. Phase 1 Local Masking (Radial, Linear, Brush)
-    const m = state && state.mask;
-    if (m && m.enabled) {
+    // 14. Phase 2 Multi-Mask & Smart Auto-Masking (Radial, Linear, Brush, AI Subject/Sky/Background)
+    const maskList = (state && Array.isArray(state.masks) && state.masks.length)
+      ? state.masks
+      : (state && state.mask ? [state.mask] : []);
+
+    for (let mi = 0; mi < maskList.length; mi++) {
+      const m = maskList[mi];
+      if (!m || !m.enabled) continue;
+
       const mCanvas = document.createElement('canvas');
       mCanvas.width = w;
       mCanvas.height = h;
       const mctx = mCanvas.getContext('2d');
       const featherFrac = clamp((m.feather != null ? m.feather : 50) / 100, 0.05, 0.98);
+      const opacityFrac = clamp((m.opacity != null ? m.opacity : 100) / 100, 0, 1);
 
-      if (m.type === 'linear') {
+      if ((m.type === 'subject' || m.type === 'sky' || m.type === 'background') && m.alphaData) {
+        const cached = _alphaMaskCache.get(m.alphaData);
+        if (cached) {
+          mctx.drawImage(cached, 0, 0, w, h);
+        } else {
+          preloadMaskAlpha(m.alphaData);
+        }
+      } else if (m.type === 'linear') {
         const gx1 = (m.x1 != null ? m.x1 : 0.5) * w;
         const gy1 = (m.y1 != null ? m.y1 : 0.0) * h;
         const gx2 = (m.x2 != null ? m.x2 : 0.5) * w;
@@ -720,24 +797,7 @@
         g.addColorStop(1, 'rgba(255,255,255,0)');
         mctx.fillStyle = g;
         mctx.fillRect(0, 0, w, h);
-      } else if (m.type === 'brush') {
-        const strokes = m.strokes || [];
-        for (let i = 0; i < strokes.length; i++) {
-          const s = strokes[i];
-          const sx = s.x * w;
-          const sy = s.y * h;
-          const sr = Math.max(4, (s.r || 0.06) * Math.min(w, h));
-          const inner = sr * clamp(1 - featherFrac * 0.85, 0.05, 0.92);
-          const g = mctx.createRadialGradient(sx, sy, inner, sx, sy, sr);
-          g.addColorStop(0, 'rgba(255,255,255,0.85)');
-          g.addColorStop(1, 'rgba(255,255,255,0)');
-          mctx.fillStyle = g;
-          mctx.beginPath();
-          mctx.arc(sx, sy, sr, 0, Math.PI * 2);
-          mctx.fill();
-        }
-      } else {
-        // Radial
+      } else if (m.type === 'radial') {
         const cx = (m.cx != null ? m.cx : 0.5) * w;
         const cy = (m.cy != null ? m.cy : 0.5) * h;
         const rad = Math.max(12, Math.min(w, h) * (m.rx != null ? m.rx : 0.34));
@@ -749,6 +809,27 @@
         mctx.fillRect(0, 0, w, h);
       }
 
+      // Apply brush add/erase refinement strokes (works on Brush masks AND AI Auto-Masks!)
+      const strokes = m.strokes || [];
+      if (strokes.length && (m.type === 'brush' || m.type === 'subject' || m.type === 'sky' || m.type === 'background')) {
+        for (let si = 0; si < strokes.length; si++) {
+          const s = strokes[si];
+          const sx = s.x * w;
+          const sy = s.y * h;
+          const sr = Math.max(4, (s.r || 0.06) * Math.min(w, h));
+          const inner = sr * clamp(1 - featherFrac * 0.85, 0.05, 0.92);
+          mctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+          const g = mctx.createRadialGradient(sx, sy, inner, sx, sy, sr);
+          g.addColorStop(0, s.erase ? 'rgba(0,0,0,0.95)' : 'rgba(255,255,255,0.88)');
+          g.addColorStop(1, s.erase ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,0)');
+          mctx.fillStyle = g;
+          mctx.beginPath();
+          mctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          mctx.fill();
+        }
+        mctx.globalCompositeOperation = 'source-over';
+      }
+
       if (m.invert) {
         mctx.globalCompositeOperation = 'source-out';
         mctx.fillStyle = '#FFFFFF';
@@ -758,9 +839,10 @@
 
       const adj = m.adj || {};
       const hasAdj = Math.abs(adj.exposure || 0) > 0.01 || Math.abs(adj.contrast || 0) > 0.5 ||
+        Math.abs(adj.highlights || 0) > 0.5 || Math.abs(adj.shadows || 0) > 0.5 ||
         Math.abs(adj.temp || 0) > 0.5 || Math.abs(adj.saturation || 0) > 0.5 || Math.abs(adj.clarity || 0) > 0.5;
 
-      if (hasAdj) {
+      if (hasAdj && opacityFrac > 0.005) {
         const adjCanvas = document.createElement('canvas');
         adjCanvas.width = w;
         adjCanvas.height = h;
@@ -772,10 +854,19 @@
         const cFac = 1 + (adj.contrast || 0) / 100 + (adj.clarity || 0) / 260;
         const tShift = (adj.temp || 0) * 0.45;
         const satFac = 1 + (adj.saturation || 0) / 100;
+        const hlShift = (adj.highlights || 0) * 0.55;
+        const shShift = (adj.shadows || 0) * 0.55;
         for (let i = 0; i < d.length; i += 4) {
           let r = d[i] * expMul + tShift;
           let g = d[i + 1] * expMul;
           let b = d[i + 2] * expMul - tShift;
+          if (hlShift !== 0 || shShift !== 0) {
+            const lum0 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            const hlW = Math.max(0, (lum0 - 0.5) * 2);
+            const shW = Math.max(0, (0.5 - lum0) * 2);
+            const delta = hlShift * hlW + shShift * shW;
+            r += delta; g += delta; b += delta;
+          }
           r = (r - 128) * cFac + 128;
           g = (g - 128) * cFac + 128;
           b = (b - 128) * cFac + 128;
@@ -793,7 +884,10 @@
         actx.globalCompositeOperation = 'destination-in';
         actx.drawImage(mCanvas, 0, 0);
         actx.globalCompositeOperation = 'source-over';
+        ctx.save();
+        ctx.globalAlpha = opacityFrac;
         ctx.drawImage(adjCanvas, 0, 0);
+        ctx.restore();
       }
 
       // Red overlay preview (never baked into exports)
@@ -890,6 +984,8 @@
     PROFILES,
     BUILTIN_PRESETS,
     createDefaultState,
+    createMaskLayer,
+    preloadMaskAlpha,
     cloneState,
     mergePreset,
     renderToCanvas,
