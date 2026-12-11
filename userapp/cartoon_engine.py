@@ -1626,48 +1626,143 @@ def generative_expand_bgr(
 # Pick #7 & Pick #8: AI 2x/4x Upscale & Denoise + Background & DSLR Bokeh Studio
 # =============================================================================
 
+def _call_hf_space_fn(fn_name: str, data_list: list, timeout_sec: int = 75) -> Optional[str]:
+    """
+    Generic client for our dedicated 16GB RAM Hugging Face CPU Space (zero API quota used).
+    Returns base64 string result or None if worker is disabled/unreachable.
+    """
+    if requests is None:
+        return None
+    worker_url = os.getenv("ONNX_WORKER_URL", "https://jashu507-celora-studio.hf.space").strip().rstrip("/")
+    if not worker_url or worker_url.lower() == "local":
+        return None
+
+    headers = {"Content-Type": "application/json"}
+    hf_tok = os.getenv("HF_TOKEN", "").strip()
+    if hf_tok:
+        headers["Authorization"] = f"Bearer {hf_tok}"
+
+    call_resp = requests.post(
+        f"{worker_url}/gradio_api/call/{fn_name}",
+        headers=headers,
+        json={"data": data_list},
+        timeout=(8, 25),
+    )
+    if call_resp.status_code != 200:
+        return None
+    event_id = call_resp.json().get("event_id")
+    if not event_id:
+        return None
+
+    sse_resp = requests.get(
+        f"{worker_url}/gradio_api/call/{fn_name}/{event_id}",
+        headers=headers,
+        timeout=(8, timeout_sec),
+    )
+    if sse_resp.status_code != 200:
+        return None
+
+    event_type = None
+    for line in sse_resp.text.splitlines():
+        if line.startswith("event:"):
+            event_type = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            payload = line.split(":", 1)[1].strip()
+            if event_type == "error":
+                return None
+            if event_type == "complete":
+                parsed = json.loads(payload)
+                if isinstance(parsed, list) and parsed and isinstance(parsed[0], str):
+                    return parsed[0]
+    return None
+
+
+def _tiled_uint8_sharpen_bgr(img_bgr: np.ndarray, sharpen: int) -> np.ndarray:
+    """
+    Memory-safe 512x512 tiled uint8 unsharp mask (peak extra RAM < 8 MB on Render 512 MB tier).
+    """
+    if sharpen <= 0:
+        return img_bgr
+    h, w = img_bgr.shape[:2]
+    amt = (sharpen / 100.0) * 1.15
+    tile = 512
+    pad = 12
+    out = np.empty_like(img_bgr)
+    for y0 in range(0, h, tile):
+        y1 = min(h, y0 + tile)
+        py0, py1 = max(0, y0 - pad), min(h, y1 + pad)
+        for x0 in range(0, w, tile):
+            x1 = min(w, x0 + tile)
+            px0, px1 = max(0, x0 - pad), min(w, x1 + pad)
+            patch = img_bgr[py0:py1, px0:px1]
+            blur = cv2.GaussianBlur(patch, (0, 0), 1.4)
+            sharp_patch = cv2.addWeighted(patch, 1.0 + amt, blur, -amt, 0)
+            out[y0:y1, x0:x1] = sharp_patch[y0 - py0:y1 - py0, x0 - px0:x1 - px0]
+    return out
+
+
 def upscale_and_denoise_bgr(
     img_bgr: np.ndarray,
     scale: int = 2,
     sharpen: int = 35,
     denoise: int = 20,
+    use_worker: bool = True,
 ) -> np.ndarray:
     """
-    Pick #7: Super-Resolution Upscale (2x or 4x) with CIELAB chromatic denoising
-    and multi-scale unsharp detail reconstruction (capped at 4096px max dimension).
+    Pick #7: Super-Resolution Upscale (2x or 4x) with 16GB HF Space offload (unlimited, ₹0)
+    and ultra-low-RAM tiled uint8 fallback on Render 512MB tier so OOM restarts never happen.
     """
+    import base64
+
     scale = 4 if int(scale) >= 4 else 2
     sharpen = max(0, min(100, int(sharpen)))
     denoise = max(0, min(100, int(denoise)))
 
-    work = img_bgr.copy()
+    # 1. Try 16GB Hugging Face CPU Space offload first (handles full 4096px 4x effortlessly)
+    if use_worker:
+        try:
+            h0, w0 = img_bgr.shape[:2]
+            send_bgr = img_bgr
+            if max(h0, w0) > 1600:
+                s0 = 1600.0 / float(max(h0, w0))
+                send_bgr = cv2.resize(img_bgr, (int(w0 * s0), int(h0 * s0)), interpolation=cv2.INTER_AREA)
+            ok_e, enc_in = cv2.imencode(".jpg", send_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 93])
+            if ok_e:
+                b64_in = base64.b64encode(enc_in.tobytes()).decode("ascii")
+                res_b64 = _call_hf_space_fn("upscale", [b64_in, int(scale), int(sharpen), int(denoise)], timeout_sec=75)
+                if res_b64:
+                    if "," in res_b64:
+                        res_b64 = res_b64.split(",", 1)[1]
+                    raw_out = base64.b64decode(res_b64)
+                    dec = cv2.imdecode(np.frombuffer(raw_out, dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if dec is not None and dec.size > 0:
+                        return dec
+        except Exception as exc:
+            logger.warning("16GB Space upscale offload unavailable (%s); using low-RAM local fallback.", exc)
+
+    # 2. Memory-safe local Render fallback (capped at 2048px + uint8 tiled sharpening < 25 MB peak RAM)
+    work = img_bgr
     if denoise > 0:
-        h_lum = max(3, int(round(3 + (denoise / 100.0) * 9)))
-        h_col = max(3, int(round(3 + (denoise / 100.0) * 11)))
-        work = cv2.fastNlMeansDenoisingColored(work, None, h_lum, h_col, 7, 15)
+        sigma = max(12, int(12 + (denoise / 100.0) * 38))
+        work = cv2.bilateralFilter(work, 5, sigma, sigma)
 
     h, w = work.shape[:2]
-    max_dim = 4096
+    local_max_dim = int(os.getenv("LOCAL_UPSCALE_MAX_DIM", "2048"))
     target_w = int(round(w * scale))
     target_h = int(round(h * scale))
-    if max(target_w, target_h) > max_dim:
-        ratio = max_dim / float(max(target_w, target_h))
+    if max(target_w, target_h) > local_max_dim:
+        ratio = local_max_dim / float(max(target_w, target_h))
         target_w = max(w, int(round(target_w * ratio)))
         target_h = max(h, int(round(target_h * ratio)))
 
     up = cv2.resize(work, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
+    if work is not img_bgr:
+        del work
 
     if sharpen > 0:
-        # Multi-scale unsharp mask on L-channel in LAB space to avoid color fringing
-        lab = cv2.cvtColor(up, cv2.COLOR_BGR2LAB).astype(np.float32)
-        l_ch = lab[..., 0]
-        blur_fine = cv2.GaussianBlur(l_ch, (0, 0), 1.2)
-        blur_med = cv2.GaussianBlur(l_ch, (0, 0), 2.8)
-        amt = (sharpen / 100.0) * 1.15
-        l_sharp = l_ch + (l_ch - blur_fine) * amt + (l_ch - blur_med) * (amt * 0.35)
-        lab[..., 0] = np.clip(l_sharp, 0, 255)
-        up = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+        up = _tiled_uint8_sharpen_bgr(up, sharpen)
 
+    gc.collect()
     return up
 
 

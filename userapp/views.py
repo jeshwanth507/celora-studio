@@ -2443,6 +2443,8 @@ def api_upscale(request):
             return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
 
         out_bgr = upscale_and_denoise_bgr(img_bgr, scale=scale, sharpen=sharpen, denoise=denoise)
+        del img_bgr, img_arr
+        import gc as _gc; _gc.collect()
         oh, ow = out_bgr.shape[:2]
         ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
         if not ok_enc:

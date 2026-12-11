@@ -1114,3 +1114,21 @@ class Picks7And8UpscaleAndBgStudioTests(TestCase):
         self.assertTrue(d2.get("ok"))
         self.assertEqual(d2.get("mime"), "image/jpeg")
         self.assertTrue(str(d2.get("image_data", "")).startswith("data:image/jpeg;base64,"))
+
+    def test_upscale_uses_16gb_space_offload_when_available(self):
+        import base64, cv2, numpy as np
+        from unittest.mock import patch
+        fake_4x = np.full((320, 320, 3), 120, dtype=np.uint8)
+        _, enc = cv2.imencode(".jpg", fake_4x)
+        b64_4x = base64.b64encode(enc.tobytes()).decode("ascii")
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=b64_4x) as mocked:
+            res = self.client.post(
+                "/api/upscale",
+                {"image": self._make_img(), "scale": "4", "sharpen": "45", "denoise": "20"},
+                HTTP_AUTHORIZATION=f"Bearer {self.pro_tok}",
+            )
+        self.assertEqual(res.status_code, 200)
+        mocked.assert_called_once()
+        data = res.json()
+        self.assertEqual(data.get("width"), 320)
+        self.assertEqual(data.get("height"), 320)
