@@ -505,3 +505,219 @@ body.studio-locked .studio-shell {
   .celora-card-visual { min-height: 155px; }
   .celora-card-form { padding: 20px; }
 }
+
+
+/* =========================================================================
+   DROP 1: DYNAMIC GOLD PRO BRANDING, ANIMATED ROYAL CROWN & USAGE PILL
+   ========================================================================= */
+.celora-brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #F8FAFC;
+  line-height: 1;
+}
+.celora-tier-free {
+  font-size: 0.78em;
+  font-weight: 500;
+  color: #94A3B8;
+  letter-spacing: 0.01em;
+}
+.celora-tier-pro {
+  font-size: 0.86em;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: linear-gradient(125deg, #FEF3C7 0%, #FDE68A 26%, #F59E0B 62%, #B45309 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.35));
+}
+
+/* Animated Royal Gold Crown (Modeled with Gold Body + Sapphire Gems) */
+.celora-crown-host {
+  position: relative !important;
+  overflow: visible !important;
+}
+.celora-royal-crown {
+  position: absolute;
+  top: -11px;
+  left: -5px;
+  width: 22px;
+  height: 15px;
+  pointer-events: none;
+  z-index: 6;
+  transform-origin: center bottom;
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 5px rgba(245, 158, 11, 0.52));
+  animation: celoraCrownFloat 3.2s ease-in-out infinite;
+}
+.celora-royal-crown.sm {
+  top: -9px;
+  left: -4px;
+  width: 19px;
+  height: 13px;
+}
+.celora-royal-crown.lg {
+  top: -14px;
+  left: -4px;
+  width: 28px;
+  height: 19px;
+}
+.celora-royal-crown .crown-shine {
+  opacity: 0;
+  animation: celoraCrownShine 4.5s ease-in-out infinite;
+}
+.celora-crown-host:hover .celora-royal-crown,
+.celora-crown-host:active .celora-royal-crown {
+  filter: drop-shadow(0 0 9px rgba(253, 230, 138, 0.88));
+}
+@keyframes celoraCrownFloat {
+  0%, 100% { transform: rotate(-12deg) translateY(0px); }
+  50% { transform: rotate(-10deg) translateY(-2.2px); }
+}
+@keyframes celoraCrownShine {
+  0%, 72%, 100% { opacity: 0; }
+  82% { opacity: 0.92; }
+  92% { opacity: 0.15; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celora-royal-crown,
+  .celora-royal-crown .crown-shine {
+    animation: none !important;
+  }
+}
+
+/* Gold Pro Avatar Ring & Membership Card */
+.celora-pro-avatar-ring {
+  border: 1.5px solid #F59E0B !important;
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.25), 0 0 14px rgba(245, 158, 11, 0.28) !important;
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.18), rgba(18, 18, 26, 0.94)) !important;
+  color: #FEF3C7 !important;
+}
+.celora-pro-gold-card {
+  margin: 6px 0 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(180, 83, 9, 0.08) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.celora-pro-gold-card .cpg-title {
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(120deg, #FEF3C7, #F59E0B);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.celora-pro-gold-card .cpg-sub {
+  font-size: 11px;
+  color: rgba(253, 230, 138, 0.8);
+  margin-top: 1px;
+}
+.celora-free-upgrade-cta {
+  width: 100%;
+  margin: 6px 0 8px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(217, 119, 6, 0.1));
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #FDE68A;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.celora-free-upgrade-cta:hover {
+  border-color: #FBBF24;
+  transform: translateY(-1px);
+}
+
+/* Gold PRO Micro-Badge on Locked Tools (Hidden for Pro/Owner Users) */
+.celora-pro-micro-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  background: linear-gradient(135deg, #FDE68A, #F59E0B);
+  color: #1A1202;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+body.celora-is-pro .celora-pro-micro-badge {
+  display: none !important;
+}
+
+/* Live Plan & Daily AI Usage Pill */
+.celora-usage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #CBD5E1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.celora-usage-pill:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.celora-usage-pill.is-pro {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(180, 83, 9, 0.08));
+  color: #FDE68A;
+}
+.celora-usage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #60A5FA;
+}
+.celora-usage-pill.is-pro .celora-usage-dot {
+  background: #FBBF24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+}
+
+/* Pro-Exclusive Mascot Aura & Lock */
+.celora-mascot-pro-aura {
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.55), 0 0 10px rgba(245, 158, 11, 0.25) !important;
+}
+.celora-mascot-locked {
+  opacity: 0.72;
+}
+.celora-mascot-lock-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #FDE68A, #D97706);
+  color: #1A1202;
+  font-size: 8px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}

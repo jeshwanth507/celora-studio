@@ -40,6 +40,15 @@
     { id: 'pr_editorial', name: 'Editorial Crisp',cat: 'Strong',  group: 'Portraits', adj: { contrast: 20, highlights: -18, shadows: 12, whites: 10, blacks: -12, clarity: 16, sharpening: 24 } },
     { id: 'pr_dreamy',    name: 'Dreamy Bloom',   cat: 'Warm',    group: 'Creative',  adj: { exposure: 0.12, contrast: -8, highlights: 14, shadows: 20, temp: 14, glow: 42, glowStyle: 'Bloom', glowSpread: 65, glowWarmth: 20 } },
     { id: 'pr_cobalt',    name: 'Cobalt Night',   cat: 'Cool',    group: 'Creative',  adj: { exposure: -0.14, contrast: 20, temp: -28, tint: 8, vibrance: 22, dehaze: 16, vignette: -22 } },
+    // Analog Film & Cinema LUT Collection (Drop 1)
+    { id: 'pr_portra_warm',   name: 'Portra Warm',        cat: 'Film', group: 'Film', adj: { exposure: 0.14, contrast: -6, highlights: -16, shadows: 22, blacks: 12, temp: 16, tint: 6, vibrance: 10, saturation: -4, grain: 22, grainSize: 28, grading: { highlights: { h: 40, s: 18, l: 2 }, shadows: { h: 205, s: 10, l: 2 } } } },
+    { id: 'pr_velvia_vivid',  name: 'Velvia Vivid',       cat: 'Film', group: 'Film', adj: { exposure: 0.04, contrast: 22, highlights: -10, shadows: 8, blacks: -12, temp: 4, tint: 8, vibrance: 32, saturation: 18, clarity: 14, grain: 12, vignette: -12 } },
+    { id: 'pr_cinestill_800', name: 'CineStill 800T',     cat: 'Film', group: 'Film', adj: { exposure: 0.06, contrast: 16, highlights: -12, shadows: 14, blacks: -10, temp: -20, tint: 10, vibrance: 18, glow: 20, glowWarmth: 26, grain: 28, grainSize: 34, grading: { shadows: { h: 196, s: 36, l: -4 }, highlights: { h: 16, s: 24, l: 4 } } } },
+    { id: 'pr_ilford_hp5',    name: 'Ilford HP5 Noir',    cat: 'B&W',  group: 'Film', adj: { bw: 1, exposure: 0.05, contrast: 28, highlights: -8, shadows: 10, blacks: -16, clarity: 16, grain: 38, grainSize: 36, vignette: -22 } },
+    { id: 'pr_golden_35mm',   name: 'Golden Hour 35mm',   cat: 'Film', group: 'Film', adj: { exposure: 0.16, contrast: 6, highlights: -20, shadows: 24, blacks: 10, temp: 26, tint: 8, vibrance: 16, glow: 22, glowWarmth: 30, grain: 24, grainSize: 30, vignette: -10 } },
+    { id: 'pr_moody_ta',      name: 'Moody Teal & Amber', cat: 'Film', group: 'Film', adj: { exposure: -0.14, contrast: 22, highlights: -18, shadows: 10, blacks: -14, temp: 6, vibrance: 14, saturation: -6, clarity: 14, grain: 20, vignette: -24, grading: { shadows: { h: 192, s: 38, l: -5 }, highlights: { h: 34, s: 30, l: 2 } } } },
+    { id: 'pr_kodachrome',    name: 'Kodachrome Classic', cat: 'Film', group: 'Film', adj: { exposure: 0.06, contrast: 18, highlights: -14, shadows: 12, blacks: -8, temp: 12, tint: -2, vibrance: 20, saturation: 8, clarity: 12, grain: 18, grainSize: 24, grading: { midtones: { h: 32, s: 14, l: 0 }, shadows: { h: 215, s: 14, l: -2 } } } },
+    { id: 'pr_tokyo_night',   name: 'Tokyo Night Glow',   cat: 'Film', group: 'Film', adj: { exposure: -0.06, contrast: 20, highlights: -14, shadows: 18, blacks: -14, temp: -18, tint: 18, vibrance: 26, glow: 26, glowWarmth: -10, clarity: 10, grain: 22, vignette: -20, grading: { shadows: { h: 220, s: 34, l: -4 }, highlights: { h: 315, s: 24, l: 4 } } } },
   ];
 
 
@@ -979,6 +988,116 @@
     return framed.toDataURL(format, quality);
   }
 
+
+  // Drop 1: Side-by-side or Split Before / After Share Card Exporter
+  function exportBeforeAfterCard(img, state, opts) {
+    const o = opts || {};
+    const format = o.format === 'image/png' ? 'image/png' : 'image/jpeg';
+    const quality = o.quality != null ? o.quality : 0.93;
+    const maxPane = o.maxDim || 1080;
+    const showTag = o.showTag !== false;
+    const brandText = o.isPro ? 'Edited in Celora PRO' : 'Edited in Celora';
+
+    // Render untouched BEFORE (respecting crop/rotation if set) and edited AFTER
+    const baseState = createDefaultState();
+    if (state && state.crop) baseState.crop = Object.assign({}, state.crop);
+    baseState.rotate = (state && state.rotate) || 0;
+    baseState.straighten = (state && state.straighten) || 0;
+    baseState.flipH = !!(state && state.flipH);
+    baseState.flipV = !!(state && state.flipV);
+
+    const beforeC = document.createElement('canvas');
+    const afterC = document.createElement('canvas');
+    renderToCanvas(img, beforeC, baseState, { maxDim: maxPane });
+    renderToCanvas(img, afterC, state, { maxDim: maxPane });
+
+    const pw = Math.max(1, afterC.width);
+    const ph = Math.max(1, afterC.height);
+    const pad = Math.round(Math.max(20, Math.min(pw, ph) * 0.035));
+    const gap = Math.round(Math.max(12, pad * 0.55));
+    const footerH = showTag ? Math.round(Math.max(44, pad * 1.9)) : 0;
+
+    const card = document.createElement('canvas');
+    card.width = pad * 2 + pw * 2 + gap;
+    card.height = pad * 2 + ph + footerH;
+    const ctx = card.getContext('2d');
+
+    // Deep obsidian studio backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, card.width, card.height);
+    bgGrad.addColorStop(0, '#090B11');
+    bgGrad.addColorStop(1, '#111520');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, card.width, card.height);
+
+    const drawPane = (srcCanvas, x, y, label, isAfter) => {
+      const r = Math.round(Math.max(10, Math.min(pw, ph) * 0.02));
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + pw, y, x + pw, y + ph, r);
+      ctx.arcTo(x + pw, y + ph, x, y + ph, r);
+      ctx.arcTo(x, y + ph, x, y, r);
+      ctx.arcTo(x, y, x + pw, y, r);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(srcCanvas, x, y, pw, ph);
+      ctx.restore();
+
+      // Subtle border
+      ctx.save();
+      ctx.strokeStyle = isAfter && o.isPro ? 'rgba(245,158,11,0.5)' : 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = Math.max(1.5, pad * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + pw, y, x + pw, y + ph, r);
+      ctx.arcTo(x + pw, y + ph, x, y + ph, r);
+      ctx.arcTo(x, y + ph, x, y, r);
+      ctx.arcTo(x, y, x + pw, y, r);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Clean BEFORE / AFTER pill badge
+      const fontSize = Math.round(Math.max(14, Math.min(pw, ph) * 0.026));
+      ctx.save();
+      ctx.font = '700 ' + fontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bx = x + Math.round(pad * 0.65);
+      const by = y + Math.round(pad * 0.65);
+      const bpx = Math.round(fontSize * 0.72);
+      const bpy = Math.round(fontSize * 0.38);
+      const bw = tw + bpx * 2;
+      const bh = fontSize + bpy * 2;
+      ctx.fillStyle = isAfter ? 'rgba(11,13,19,0.82)' : 'rgba(11,13,19,0.72)';
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, bh / 2) : ctx.rect(bx, by, bw, bh);
+      ctx.fill();
+      ctx.strokeStyle = isAfter && o.isPro ? 'rgba(245,158,11,0.7)' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.fillStyle = isAfter && o.isPro ? '#FDE68A' : '#F4F4F6';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + bpx, by + bh / 2 + 0.5);
+      ctx.restore();
+    };
+
+    drawPane(beforeC, pad, pad, 'BEFORE', false);
+    drawPane(afterC, pad + pw + gap, pad, 'AFTER', true);
+
+    if (showTag) {
+      const fSize = Math.round(Math.max(15, footerH * 0.36));
+      ctx.save();
+      ctx.font = '600 ' + fSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = o.isPro ? '#FBBF24' : 'rgba(255,255,255,0.72)';
+      ctx.fillText(brandText, card.width / 2, pad + ph + footerH * 0.58);
+      ctx.restore();
+    }
+
+    return card.toDataURL(format, quality);
+  }
+
   global.CeloraProEngine = {
     HSL_CHANNELS,
     PROFILES,
@@ -992,6 +1111,7 @@
     computeAutoAdjustments,
     computeWhiteBalanceFromPoint,
     exportImage,
+    exportBeforeAfterCard,
     buildCurveLUT,
   };
 })(window);

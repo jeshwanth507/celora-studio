@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CeloraPRO Studio</title>
+  <title>Celora Studio</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="stylesheet" href="/static/css/celora-studio.css" />
 </head>
@@ -15,8 +15,8 @@
     <!-- Top Utility Bar -->
     <header class="st-topbar">
       <a class="st-brand" href="/">
-        <span class="st-mascot" id="stTopMascot"></span>
-        <span>CeloraPRO</span>
+        <span class="st-mascot celora-crown-host" id="stTopMascot"></span>
+        <span class="celora-brand-wordmark" id="stBrandWordmark">Celora</span>
       </a>
       <div class="st-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -27,10 +27,11 @@
         <button class="icon-btn" id="stSyncBtn" title="Sync Cloud Gallery">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
         </button>
+        <button class="celora-usage-pill" id="stUsagePill" style="display:none;" title="Plan &amp; Daily AI Usage"><span class="celora-usage-dot"></span><span id="stUsagePillTxt">5/5 Free AI left</span></button>
         <button class="icon-btn" id="stShortcutsBtn" title="Keyboard Shortcuts (?)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
-        <button class="icon-btn" id="stAccBtn" style="border:1px solid var(--border-hi);border-radius:50%;font-weight:600;">U</button>
+        <button class="icon-btn celora-crown-host" id="stAccBtn" style="border:1px solid var(--border-hi);border-radius:50%;font-weight:600;"><span id="stAccInitial">U</span></button>
       </div>
     </header>
 
@@ -55,7 +56,7 @@
         <!-- VIEW 1: STUDIO HOME -->
         <section class="st-view active" id="viewHome">
           <div class="home-head">
-            <h1 id="stWelcomeTitle">Welcome to CeloraPRO</h1>
+            <h1 id="stWelcomeTitle">Welcome to Celora</h1>
             <button class="pill-btn ghost" id="stHideTopRowBtn">Hide</button>
           </div>
           <div class="home-cards" id="stTopCardsRow">
@@ -173,13 +174,13 @@
             <!-- Far-Right Tool Rail -->
             <aside class="ed-right-rail">
               <button class="icon-btn" data-tool="ai" title="AI Styles (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg></button>
-              <button class="icon-btn" data-tool="presets" title="Presets (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg></button>
-              <button class="icon-btn active" data-tool="edit" title="Edit (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg></button>
-              <button class="icon-btn" data-tool="crop" title="Crop & Straighten (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg></button>
-              <button class="icon-btn" data-tool="masking" title="Masking (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg></button>
-              <button class="icon-btn" data-tool="remove" title="Object Remove (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg></button>
-              <button class="icon-btn" data-tool="retouch" title="AI Portrait Retouch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="9" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M18 4l.6 1.4L20 6l-1.4.6L18 8l-.6-1.4L16 6l1.4-.6z"/></svg></button>
-              <button class="icon-btn" data-tool="enhance" title="AI Upscale &amp; Background Studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>
+              <button class="icon-btn" style="position:relative;" data-tool="presets" title="Presets (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn active" style="position:relative;" data-tool="edit" title="Edit (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="crop" title="Crop & Straighten (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="masking" title="Masking (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="remove" title="Object Remove (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="retouch" title="AI Portrait Retouch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="9" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M18 4l.6 1.4L20 6l-1.4.6L18 8l-.6-1.4L16 6l1.4-.6z"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="enhance" title="AI Upscale &amp; Background Studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
             </aside>
           </div>
         </div>
@@ -198,6 +199,7 @@
     <div style="padding:4px 6px 10px;border-bottom:1px solid var(--border);margin-bottom:6px;">
       <div style="font-weight:600;" id="stAccName">Guest</div>
       <div style="font-size:12px;color:var(--muted);" id="stAccEmail">Sign in to sync Cloud Gallery</div>
+      <div id="stProCardSlot"></div>
     </div>
     <div style="font-size:11px;color:var(--muted);padding:4px 6px;display:flex;justify-content:space-between;align-items:center;">
       <span>STUDIO MASCOT</span>
@@ -325,7 +327,7 @@
   <div class="modal-bg" id="stShortcutsModal">
     <div class="modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <div style="display:flex;align-items:center;gap:8px;"><span class="pro-pill-tag">CELORAPRO</span><strong style="font-size:16px;font-family:var(--font-display);">Keyboard Shortcuts</strong></div>
+        <div style="display:flex;align-items:center;gap:8px;"><span class="pro-pill-tag">SHORTCUTS</span><strong style="font-size:16px;font-family:var(--font-display);">Keyboard Shortcuts</strong></div>
         <button id="stShortcutsClose" style="color:var(--muted);">✕</button>
       </div>
       <div style="display:grid;grid-template-columns:1fr auto;gap:8px 16px;font-size:13px;color:#C7C7D1;">
@@ -333,8 +335,10 @@
         <span>Hold for Before / After</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">\</code>
         <span>Toggle Split Wipe</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Shift+S</code>
         <span>Edit / Presets / Crop / AI</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">E / P / C / A</code>
+        <span>Masking / Object Remove</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">M / R</code>
+        <span>Zoom In / Out / Reset</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">+ / - / 0</code>
         <span>Paste Photo from Clipboard</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+V</code>
-        <span>Export Full-Res JPG</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+E</code>
+        <span>Smart Export / Redo</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+E / Ctrl+Y</code>
         <span>Reset Any Slider</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Double-Click</code>
       </div>
     </div>

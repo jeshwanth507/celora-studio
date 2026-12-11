@@ -198,25 +198,121 @@
   // =========================================================================
   // MASCOT & ACCOUNT
   // =========================================================================
+  function buildRoyalCrownHtml(sizeCls) {
+    return '<svg class="celora-royal-crown ' + (sizeCls || '') + '" viewBox="0 0 48 32" fill="none" aria-hidden="true">' +
+      '<defs><linearGradient id="cgGoldS" x1="0" y1="0" x2="48" y2="32" gradientUnits="userSpaceOnUse">' +
+      '<stop offset="0%" stop-color="#FEF3C7"/><stop offset="35%" stop-color="#FDE68A"/>' +
+      '<stop offset="70%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient></defs>' +
+      '<path d="M5 24L2 9L14 17L24 5L34 17L46 9L43 24H5Z" fill="url(#cgGoldS)" stroke="#78350F" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<rect x="5" y="23.5" width="38" height="5.5" rx="2.2" fill="url(#cgGoldS)" stroke="#78350F" stroke-width="1.1"/>' +
+      '<circle cx="2" cy="8.5" r="2.1" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
+      '<circle cx="24" cy="4.2" r="2.5" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
+      '<circle cx="46" cy="8.5" r="2.1" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
+      '<circle cx="15" cy="26.2" r="1.9" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>' +
+      '<circle cx="24" cy="26.2" r="2.1" fill="#2563EB" stroke="#BFDBFE" stroke-width="0.6"/>' +
+      '<circle cx="33" cy="26.2" r="1.9" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>' +
+      '<path class="crown-shine" d="M10 23L20 7L24 7L14 23Z" fill="rgba(255,255,255,0.82)"/>' +
+      '</svg>';
+  }
+
+  function attachCrown(hostEl, show, sizeCls) {
+    if (!hostEl) return;
+    const old = hostEl.querySelector('.celora-royal-crown');
+    if (old) old.remove();
+    if (show) {
+      hostEl.classList.add('celora-crown-host');
+      hostEl.insertAdjacentHTML('beforeend', buildRoyalCrownHtml(sizeCls));
+    }
+  }
+
+  function syncDrop1BrandUI() {
+    const signedIn = Boolean(app.user);
+    const pro = isProUser();
+    document.body.classList.toggle('celora-is-pro', pro);
+
+    const wm = $('stBrandWordmark');
+    if (wm) {
+      if (!signedIn) wm.innerHTML = 'Celora';
+      else if (pro) wm.innerHTML = 'Celora<span class="celora-tier-pro">PRO</span>';
+      else wm.innerHTML = 'Celora<span class="celora-tier-free">Free</span>';
+    }
+    document.title = pro ? 'Celora PRO' : 'Celora Studio';
+
+    attachCrown($('stTopMascot'), pro, 'sm');
+    const accBtn = $('stAccBtn');
+    if (accBtn) {
+      accBtn.classList.toggle('celora-pro-avatar-ring', pro);
+      attachCrown(accBtn, pro, 'sm');
+    }
+
+    const proSlot = $('stProCardSlot');
+    if (proSlot) {
+      if (!signedIn) {
+        proSlot.innerHTML = '';
+      } else if (pro) {
+        const sub = app.user.is_owner ? 'Owner · Lifetime Priority' : (app.user.pro_expires_at ? ('Active until ' + app.user.pro_expires_at) : 'Priority AI Active');
+        proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + sub + '</div></div><span style="font-size:15px;">👑</span></div>';
+      } else {
+        proSlot.innerHTML = '<button class="celora-free-upgrade-cta" id="stAccUpgradeBtn" type="button"><span>Upgrade to Gold PRO</span><span>→</span></button>';
+        const upBtn = $('stAccUpgradeBtn');
+        if (upBtn) upBtn.addEventListener('click', (ev) => { ev.stopPropagation(); closeAllPopovers(); openProGate('Celora PRO'); });
+      }
+    }
+
+    const pill = $('stUsagePill');
+    const pillTxt = $('stUsagePillTxt');
+    if (pill && pillTxt) {
+      if (!signedIn) {
+        pill.style.display = 'none';
+      } else {
+        pill.style.display = 'inline-flex';
+        pill.classList.toggle('is-pro', pro);
+        if (pro) {
+          pillTxt.textContent = 'Priority Pro';
+        } else {
+          const lim = Number(app.user.daily_ai_limit || 5);
+          const used = Number(app.user.daily_ai_used || 0);
+          const left = Math.max(0, lim - used);
+          pillTxt.textContent = left + '/' + lim + ' Free AI left';
+        }
+      }
+    }
+  }
+
   function mountMascots() {
     if (!window.CeloraUI) return;
     const topEl = $('stTopMascot');
-    const saved = window.CeloraUI.getSavedBotType ? window.CeloraUI.getSavedBotType() : 'celora';
+    const pro = isProUser();
+    const types = window.CeloraUI.BOT_TYPES || ['celora', 'orb', 'pixel', 'cat', 'star', 'ghost'];
+    let saved = window.CeloraUI.getSavedBotType ? window.CeloraUI.getSavedBotType() : types[0];
+    const savedIdx = types.indexOf(saved);
+    if (!pro && savedIdx >= 3) {
+      saved = types[0];
+      if (window.CeloraUI.setSavedBotType) window.CeloraUI.setSavedBotType(saved);
+    }
     if (topEl && window.CeloraUI.mountBot) {
       topEl.innerHTML = '';
       window.CeloraUI.mountBot(topEl, { type: saved, size: 26, interactive: true });
+      attachCrown(topEl, pro, 'sm');
     }
     const picker = $('stMascotPicker');
     if (!picker) return;
     picker.innerHTML = '';
-    const types = window.CeloraUI.BOT_TYPES || ['celora', 'orb', 'pixel', 'cat', 'star', 'ghost'];
-    types.forEach((t) => {
+    types.forEach((t, idx) => {
+      const isProMascot = idx >= 3;
+      const locked = isProMascot && !pro;
       const btn = document.createElement('button');
-      btn.style.cssText = 'width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid ' +
-        (t === saved ? 'var(--blue-hi)' : 'var(--border)') + ';background:rgba(255,255,255,0.05);';
-      btn.title = t;
+      btn.className = (locked ? 'celora-mascot-locked' : '') + (isProMascot && pro ? ' celora-mascot-pro-aura' : '');
+      btn.style.cssText = 'position:relative;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid ' +
+        (t === saved ? (pro ? '#F59E0B' : 'var(--blue-hi)') : 'var(--border)') + ';background:rgba(255,255,255,0.05);';
+      btn.title = locked ? (t + ' (Celora PRO Exclusive)') : t;
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        if (locked) {
+          closeAllPopovers();
+          openProGate('Pro Exclusive Mascots');
+          return;
+        }
         if (window.CeloraUI.setSavedBotType) window.CeloraUI.setSavedBotType(t);
         mountMascots();
         showToast('Mascot updated');
@@ -224,6 +320,9 @@
       picker.appendChild(btn);
       if (window.CeloraUI.mountBot) {
         window.CeloraUI.mountBot(btn, { type: t, size: 24, interactive: false });
+      }
+      if (locked) {
+        btn.insertAdjacentHTML('beforeend', '<span class="celora-mascot-lock-dot" title="Celora PRO">👑</span>');
       }
     });
   }
@@ -259,13 +358,18 @@
         if ($('stPresetModal')) $('stPresetModal').classList.remove('open');
         const fullName = (data.user.fullname || data.user.name || '').trim();
         const initial = (fullName || data.user.email || 'U').charAt(0).toUpperCase();
-        $('stAccBtn').textContent = initial;
+        if ($('stAccInitial')) $('stAccInitial').textContent = initial;
+        else $('stAccBtn').textContent = initial;
         $('stAccName').textContent = (fullName || 'Creator') + (isProUser() ? ' · PRO' : ' · Free');
         $('stAccEmail').textContent = data.user.email || '';
         $('stSignInOutLbl').textContent = 'Sign Out';
-        $('stWelcomeTitle').textContent = 'Welcome back, ' + (fullName ? fullName.split(' ')[0] : 'Creator');
+        $('stWelcomeTitle').textContent = fullName
+          ? ('Welcome back, ' + fullName.split(' ')[0])
+          : (isProUser() ? 'Welcome to Celora PRO' : 'Welcome to Celora');
         $('stOwnerLink').style.display = (data.user.is_owner || data.user.is_admin) ? 'flex' : 'none';
         syncProEngineUI();
+        syncDrop1BrandUI();
+        mountMascots();
         renderWorkflows();
         await syncCloudGallery(true);
       } else {
@@ -273,12 +377,16 @@
         app.token = '';
         localStorage.removeItem('celora_token');
         localStorage.removeItem('cs_auth_token');
-        $('stAccBtn').textContent = 'U';
+        if ($('stAccInitial')) $('stAccInitial').textContent = 'U';
+        else $('stAccBtn').textContent = 'U';
         $('stAccName').textContent = 'Guest';
         $('stAccEmail').textContent = 'Sign in required';
         $('stSignInOutLbl').textContent = 'Sign In';
+        $('stWelcomeTitle').textContent = 'Welcome to Celora';
         $('stOwnerLink').style.display = 'none';
         syncProEngineUI();
+        syncDrop1BrandUI();
+        mountMascots();
         document.body.classList.add('studio-locked');
         mergePhotos([]);
         openAuthModal('login', true);
@@ -1268,7 +1376,7 @@
     }));
     root.appendChild(recipeBar);
 
-    const cats = ['All', 'Color', 'Creative', 'Portraits', 'B&W', 'Yours'];
+    const cats = ['All', 'Film', 'Color', 'Creative', 'Portraits', 'B&W', 'Yours'];
     const bar = document.createElement('div');
     bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;';
     cats.forEach((c) => {
@@ -2173,7 +2281,7 @@
       <div style="width:100%;max-width:440px;background:#11131a;border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:22px;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <div>
-            <div style="font-size:16px;font-weight:700;">CeloraPRO Smart Export</div>
+            <div style="font-size:16px;font-weight:700;">Celora Smart Export</div>
             <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">EXIF/GPS stripped automatically · Zero default watermarks</div>
           </div>
           <button id="stExpClose" type="button" style="background:none;border:none;color:rgba(255,255,255,0.65);font-size:20px;cursor:pointer;">×</button>
@@ -2201,7 +2309,16 @@
           </label>
           <input id="stExpSigTxt" type="text" placeholder="e.g. © Your Name" value="${escapeHtml(ex.signatureText || '')}" style="display:${ex.signatureOn ? 'block' : 'none'};width:100%;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.35);color:#fff;font-size:12px;" />
         </div>
-        <button id="stExpGoBtn" class="pill-btn" style="width:100%;justify-content:center;padding:11px;font-weight:600;">Export Photo Now</button>
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;font-size:12px;cursor:pointer;color:rgba(255,255,255,0.82);">
+            <span>Include "Edited in Celora" footer on Share Card</span>
+            <input id="stExpBaTag" type="checkbox" checked />
+          </label>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button id="stExpGoBtn" class="pill-btn" style="justify-content:center;padding:11px;font-weight:600;">Export Photo</button>
+          <button id="stExpBaBtn" class="pill-btn ghost" style="justify-content:center;padding:11px;font-weight:600;">Before / After Card</button>
+        </div>
       </div>`;
     document.body.appendChild(modal);
     const closeM = () => modal.remove();
@@ -2220,6 +2337,29 @@
         quality: ex.quality,
         signature: ex.signatureOn ? (ex.signatureText || '').trim() : '',
       });
+    });
+    qs('#stExpBaBtn', modal).addEventListener('click', () => {
+      const showTag = qs('#stExpBaTag', modal) ? qs('#stExpBaTag', modal).checked : true;
+      closeM();
+      try {
+        const dataUrl = E.exportBeforeAfterCard(app.sourceImg, app.state, {
+          format: ex.format === 'image/png' ? 'image/png' : 'image/jpeg',
+          quality: ex.quality,
+          maxDim: Math.min(ex.maxDim || 1440, 1440),
+          showTag,
+          isPro: isProUser(),
+        });
+        const ext = ex.format === 'image/png' ? 'png' : 'jpg';
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'celora_before_after_' + Date.now() + '.' + ext;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('Before / After Share Card exported');
+      } catch (err) {
+        showToast('Share card export failed');
+      }
     });
   }
 
@@ -2460,6 +2600,13 @@
     // Top bar
     $('stSyncBtn').addEventListener('click', () => syncCloudGallery(false));
     $('stShortcutsBtn').addEventListener('click', () => $('stShortcutsModal').classList.add('open'));
+    if ($('stUsagePill')) {
+      $('stUsagePill').addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (isProUser()) togglePopover('stAccPop');
+        else openProGate('Priority AI Access');
+      });
+    }
     $('stShortcutsClose').addEventListener('click', () => $('stShortcutsModal').classList.remove('open'));
     $('stAccBtn').addEventListener('click', (ev) => { ev.stopPropagation(); togglePopover('stAccPop'); });
     $('stMascotTintBtn').addEventListener('click', (ev) => {
@@ -2803,9 +2950,12 @@
       if (mod && ev.key.toLowerCase() === 'z') {
         ev.preventDefault();
         if (ev.shiftKey) doRedo(); else doUndo();
+      } else if (mod && ev.key.toLowerCase() === 'y') {
+        ev.preventDefault();
+        doRedo();
       } else if (mod && ev.key.toLowerCase() === 'e') {
         ev.preventDefault();
-        exportCurrent();
+        openSmartExportModal();
       } else if (ev.key === '\\') {
         if (!app.beforeHeld) {
           app.beforeHeld = true;
@@ -2820,7 +2970,12 @@
         if (k === 'e') { if (!isProUser()) { openProGate('Web Darkroom Editor'); return; } app.tool = 'edit'; updateToolRailUI(); renderInspector(); }
         else if (k === 'p') { if (!isProUser()) { openProGate('Pro Presets'); return; } app.tool = 'presets'; updateToolRailUI(); renderInspector(); }
         else if (k === 'c') { if (!isProUser()) { openProGate('Crop & Straighten'); return; } app.tool = 'crop'; updateToolRailUI(); renderInspector(); }
+        else if (k === 'm') { if (!isProUser()) { openProGate('Masking Studio'); return; } app.tool = 'masking'; updateToolRailUI(); renderInspector(); }
+        else if (k === 'r') { if (!isProUser()) { openProGate('Object Remove'); return; } app.tool = 'remove'; updateToolRailUI(); renderInspector(); }
         else if (k === 'a') { app.tool = 'ai'; updateToolRailUI(); renderInspector(); }
+        else if (ev.key === '+' || ev.key === '=') { app.zoom = Math.min(4, (app.zoom || 1) + 0.25); if ($('stCanvasWrap')) $('stCanvasWrap').style.transform = 'scale(' + app.zoom + ')'; }
+        else if (ev.key === '-') { app.zoom = Math.max(0.5, (app.zoom || 1) - 0.25); if ($('stCanvasWrap')) $('stCanvasWrap').style.transform = 'scale(' + app.zoom + ')'; }
+        else if (ev.key === '0') { app.zoom = 1; if ($('stCanvasWrap')) $('stCanvasWrap').style.transform = 'scale(1)'; }
       }
     });
 

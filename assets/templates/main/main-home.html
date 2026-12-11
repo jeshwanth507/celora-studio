@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CeloraPRO — AI Stylization &amp; Pro Photo Darkroom</title>
+  <title>Celora — AI Stylization &amp; Photo Darkroom</title>
   <meta name="description" content="Transform photos, videos, and GIFs with CeloraPRO AI Styles and a precision non-destructive darkroom across web and Mobile." />
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
@@ -14,9 +14,8 @@
   <header class="nav">
     <div class="wrap nav-inner">
       <a class="brand" href="/">
-        <span class="brand-mascot" id="landMascot"></span>
-        <span>CeloraPRO</span>
-        <span class="brand-tag">v2.0</span>
+        <span class="brand-mascot celora-crown-host" id="landMascot"></span>
+        <span class="celora-brand-wordmark" id="landBrandWordmark">Celora</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
@@ -29,11 +28,12 @@
       </nav>
       <div class="nav-actions">
         <a class="btn-blue" href="/studio/">Open Studio</a>
-        <button class="acc-btn" id="landAccBtn" aria-label="Account">U</button>
+        <button class="acc-btn celora-crown-host" id="landAccBtn" aria-label="Account"><span id="landAccInitial">U</span></button>
         <div class="acc-pop" id="landAccPop">
           <div style="padding:4px 8px 10px;border-bottom:1px solid var(--border);margin-bottom:6px;">
             <div style="font-weight:600;font-size:14px;" id="landAccName">Guest</div>
             <div style="font-size:12px;color:var(--muted);" id="landAccEmail">Not signed in</div>
+            <div id="landProCardSlot"></div>
           </div>
           <button class="acc-pop-row" id="landSignInBtn" style="color:var(--blue-hi);font-weight:600;"><span>Sign In</span><span>→</span></button>
           <button class="acc-pop-row" id="landSignUpBtn"><span>Create Account</span><span>+</span></button>
@@ -49,7 +49,7 @@
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <div class="hero-kicker"><span class="dot"></span><span>CeloraPRO v2.0 · Web Studio + Mobile App</span></div>
+        <div class="hero-kicker"><span class="dot"></span><span>Celora · Web Studio + Mobile App</span></div>
         <h1>Make every frame tell your story.</h1>
         <p class="lead">One darkroom for AI Photo, Video &amp; GIF stylization and precision color grading—with live RGB histograms, 3-wheel color grading, tone curves, and 7-day Cloud Gallery sync.</p>
         <div class="hero-ctas">
@@ -338,26 +338,81 @@
       const authModal = document.getElementById('landAuthModal');
       let authMode = 'login';
 
+      function buildRoyalCrownHtml(sizeCls) {
+        return '<svg class="celora-royal-crown ' + (sizeCls || '') + '" viewBox="0 0 48 32" fill="none" aria-hidden="true">' +
+          '<defs><linearGradient id="cgGoldL" x1="0" y1="0" x2="48" y2="32" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#FEF3C7"/><stop offset="35%" stop-color="#FDE68A"/>' +
+          '<stop offset="70%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient></defs>' +
+          '<path d="M5 24L2 9L14 17L24 5L34 17L46 9L43 24H5Z" fill="url(#cgGoldL)" stroke="#78350F" stroke-width="1.2" stroke-linejoin="round"/>' +
+          '<rect x="5" y="23.5" width="38" height="5.5" rx="2.2" fill="url(#cgGoldL)" stroke="#78350F" stroke-width="1.1"/>' +
+          '<circle cx="2" cy="8.5" r="2.1" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
+          '<circle cx="24" cy="4.2" r="2.5" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
+          '<circle cx="46" cy="8.5" r="2.1" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
+          '<circle cx="15" cy="26.2" r="1.9" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>' +
+          '<circle cx="24" cy="26.2" r="2.1" fill="#2563EB" stroke="#BFDBFE" stroke-width="0.6"/>' +
+          '<circle cx="33" cy="26.2" r="1.9" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>' +
+          '<path class="crown-shine" d="M10 23L20 7L24 7L14 23Z" fill="rgba(255,255,255,0.82)"/>' +
+          '</svg>';
+      }
+
+      function attachCrown(hostEl, show, sizeCls) {
+        if (!hostEl) return;
+        const existing = hostEl.querySelector('.celora-royal-crown');
+        if (existing) existing.remove();
+        if (show) {
+          hostEl.classList.add('celora-crown-host');
+          hostEl.insertAdjacentHTML('beforeend', buildRoyalCrownHtml(sizeCls));
+        }
+      }
+
       function syncAccountUI(u) {
         const signedIn = Boolean(u && token);
+        const isPro = Boolean(signedIn && (u.is_pro || u.is_owner));
+        const wordmark = document.getElementById('landBrandWordmark');
+        const initialEl = document.getElementById('landAccInitial');
+        const proSlot = document.getElementById('landProCardSlot');
+        document.body.classList.toggle('celora-is-pro', isPro);
+
+        if (wordmark) {
+          if (!signedIn) wordmark.innerHTML = 'Celora';
+          else if (isPro) wordmark.innerHTML = 'Celora<span class="celora-tier-pro">PRO</span>';
+          else wordmark.innerHTML = 'Celora<span class="celora-tier-free">Free</span>';
+        }
+        document.title = isPro
+          ? 'Celora PRO — AI Stylization & Pro Photo Darkroom'
+          : (signedIn ? 'Celora Studio — AI Stylization & Photo Darkroom' : 'Celora — AI Stylization & Photo Darkroom');
+
+        attachCrown(document.getElementById('landMascot'), isPro, 'sm');
+        attachCrown(accBtn, isPro, 'sm');
+        accBtn.classList.toggle('celora-pro-avatar-ring', isPro);
+
         if (signedIn) {
           const nm = (u.fullname || u.name || u.email || 'U').trim();
-          const tier = (u.is_pro || u.is_owner) ? ' · PRO' : ' · Free';
-          accBtn.textContent = nm.charAt(0).toUpperCase();
+          const tier = isPro ? ' · PRO' : ' · Free';
+          if (initialEl) initialEl.textContent = nm.charAt(0).toUpperCase();
           document.getElementById('landAccName').textContent = nm + tier;
           document.getElementById('landAccEmail').textContent = u.email || '';
           document.getElementById('landSignInBtn').style.display = 'none';
           document.getElementById('landSignUpBtn').style.display = 'none';
           document.getElementById('landSignOutBtn').style.display = 'flex';
           document.getElementById('landOwnerLink').style.display = (u.is_owner || u.is_admin) ? 'flex' : 'none';
+          if (proSlot) {
+            if (isPro) {
+              const sub = u.is_owner ? 'Owner · Lifetime Priority' : (u.pro_expires_at ? ('Active until ' + u.pro_expires_at) : 'Priority AI Active');
+              proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + sub + '</div></div><span style="font-size:15px;">👑</span></div>';
+            } else {
+              proSlot.innerHTML = '<a class="celora-free-upgrade-cta" href="#pricing"><span>Upgrade to Gold PRO</span><span>→</span></a>';
+            }
+          }
         } else {
-          accBtn.textContent = 'U';
+          if (initialEl) initialEl.textContent = 'U';
           document.getElementById('landAccName').textContent = 'Guest';
           document.getElementById('landAccEmail').textContent = 'Not signed in';
           document.getElementById('landSignInBtn').style.display = 'flex';
           document.getElementById('landSignUpBtn').style.display = 'flex';
           document.getElementById('landSignOutBtn').style.display = 'none';
           document.getElementById('landOwnerLink').style.display = 'none';
+          if (proSlot) proSlot.innerHTML = '';
         }
       }
       syncAccountUI(user);

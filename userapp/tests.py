@@ -1169,3 +1169,25 @@ class Picks7And8UpscaleAndBgStudioTests(TestCase):
         self.assertEqual(res.status_code, 204)
         self.assertEqual(res.get("Access-Control-Allow-Origin"), "https://localhost")
         self.assertIn("X-Pro-Engine", res.get("Access-Control-Allow-Headers", ""))
+
+class Drop1DailyUsagePayloadTests(TestCase):
+    def test_auth_payload_includes_daily_ai_usage_and_limit(self):
+        from userapp.models import MyUser, ConversionJob
+        from userapp.views import _user_auth_payload
+
+        free_user = MyUser.objects.create_user(
+            email="drop1free@example.com",
+            password="Password123!",
+        )
+        ConversionJob.objects.create(job_id="d1_ok_1", owner=free_user, status="completed")
+        ConversionJob.objects.create(job_id="d1_fail_1", owner=free_user, status="failed")
+
+        payload = _user_auth_payload(free_user)
+        self.assertEqual(payload["daily_ai_used"], 1)
+        self.assertEqual(payload["daily_ai_limit"], 5)
+
+        free_user.is_pro = True
+        free_user.save(update_fields=["is_pro"])
+        pro_payload = _user_auth_payload(free_user)
+        self.assertEqual(pro_payload["daily_ai_used"], 1)
+        self.assertIsNone(pro_payload["daily_ai_limit"])

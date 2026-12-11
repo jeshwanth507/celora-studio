@@ -437,15 +437,32 @@ def _audit(event_type: str, request=None, user=None, email: str = "", device_nam
         pass
 
 
+def _get_daily_ai_usage(user: MyUser) -> int:
+    try:
+        day_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        return ConversionJob.objects.filter(
+            owner=user,
+            created_at__gte=day_start,
+        ).exclude(status="failed").count()
+    except Exception:
+        return 0
+
+
 def _user_auth_payload(user: MyUser) -> dict:
     from userapp.owner_views import is_owner_user
+    owner = is_owner_user(user)
+    is_pro = bool(user.has_active_pro)
+    free_limit = max(1, int(os.getenv("CELORA_FREE_DAILY_AI_LIMIT", "5")))
+    daily_used = _get_daily_ai_usage(user)
     data = {
         "email": user.email,
         "fullname": user.fullname,
-        "is_pro": bool(user.has_active_pro),
+        "is_pro": is_pro,
         "pro_expires_at": user.pro_expires_at.strftime("%b %d, %Y") if user.pro_expires_at else None,
+        "daily_ai_used": daily_used,
+        "daily_ai_limit": None if (is_pro or owner) else free_limit,
     }
-    if is_owner_user(user):
+    if owner:
         data["is_owner"] = True
         data["owner_dashboard_url"] = "/" + getattr(settings, "OWNER_DASHBOARD_PATH", "celora-command/").lstrip("/")
     return data
