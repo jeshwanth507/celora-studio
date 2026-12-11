@@ -1,0 +1,779 @@
+/**
+ * CeloraPRO — Real-Time Non-Destructive Photo Engine
+ * Fast proxy-canvas preview during scrubbing + full-res export pipeline.
+ */
+(function (global) {
+  'use strict';
+
+  const HSL_CHANNELS = [
+    { id: 'red',     label: 'Red',     hex: '#EF4444', center: 0,   width: 32 },
+    { id: 'orange',  label: 'Orange',  hex: '#F97316', center: 30,  width: 28 },
+    { id: 'yellow',  label: 'Yellow',  hex: '#EAB308', center: 60,  width: 30 },
+    { id: 'green',   label: 'Green',   hex: '#22C55E', center: 120, width: 42 },
+    { id: 'aqua',    label: 'Aqua',    hex: '#06B6D4', center: 180, width: 34 },
+    { id: 'blue',    label: 'Blue',    hex: '#3B82F6', center: 230, width: 38 },
+    { id: 'purple',  label: 'Purple',  hex: '#A855F7', center: 278, width: 32 },
+    { id: 'magenta', label: 'Magenta', hex: '#EC4899', center: 322, width: 34 },
+  ];
+
+  const PROFILES = [
+    { id: 'color',      name: 'Color',      desc: 'Balanced natural color',       adj: {} },
+    { id: 'monochrome', name: 'Monochrome', desc: 'Crisp high-contrast B&W',      adj: { bw: 1, contrast: 18, blacks: -10 } },
+    { id: 'cinema',     name: 'Cinema',     desc: 'Teal shadows & warm highlights', adj: { contrast: 14, shadows: 12, highlights: -14, temp: 6, vibrance: 10, grading: { shadows: { h: 205, s: 24, l: -4 }, highlights: { h: 38, s: 20, l: 2 } } } },
+    { id: 'vintage',    name: 'Vintage',    desc: 'Lifted matte film fade',       adj: { contrast: -8, blacks: 22, temp: 14, saturation: -14, grain: 22, vignette: -18 } },
+    { id: 'vivid',      name: 'Vivid',      desc: 'Rich punchy color & clarity',  adj: { contrast: 16, vibrance: 28, saturation: 10, clarity: 14 } },
+    { id: 'matte',      name: 'Matte',      desc: 'Soft editorial low-contrast',  adj: { contrast: -12, highlights: -16, shadows: 18, blacks: 26, saturation: -8 } },
+    { id: 'portrait',   name: 'Portrait',   desc: 'Warm flattering skin tones',   adj: { exposure: 0.12, highlights: -12, shadows: 16, temp: 8, vibrance: 10, glow: 14 } },
+    { id: 'noir',       name: 'Noir',       desc: 'Deep dramatic silver gelatin', adj: { bw: 1, contrast: 36, blacks: -28, highlights: 12, grain: 28, vignette: -32 } },
+  ];
+
+  const BUILTIN_PRESETS = [
+    { id: 'pr_natural',   name: 'Natural Pop',    cat: 'Subtle',  group: 'Color',     adj: { exposure: 0.1, contrast: 10, highlights: -14, shadows: 18, vibrance: 16, clarity: 8 } },
+    { id: 'pr_golden',    name: 'Golden Hour',    cat: 'Warm',    group: 'Color',     adj: { exposure: 0.15, contrast: 8, highlights: -18, shadows: 22, temp: 24, tint: 6, vibrance: 18, glow: 18, glowWarmth: 24 } },
+    { id: 'pr_nordic',    name: 'Nordic Cool',    cat: 'Cool',    group: 'Color',     adj: { contrast: 14, highlights: -12, shadows: 10, temp: -22, tint: -4, saturation: -10, clarity: 12 } },
+    { id: 'pr_moody',     name: 'Moody Dark',     cat: 'Strong',  group: 'Creative',  adj: { exposure: -0.22, contrast: 24, highlights: -24, shadows: -12, blacks: -18, vibrance: -8, clarity: 18, vignette: -28 } },
+    { id: 'pr_cinema_ts', name: 'Teal & Amber',   cat: 'Strong',  group: 'Creative',  adj: { contrast: 18, highlights: -16, shadows: 14, temp: 8, vibrance: 16, grading: { shadows: { h: 198, s: 32, l: -4 }, highlights: { h: 36, s: 28, l: 2 } } } },
+    { id: 'pr_film35',    name: '35mm Film',      cat: 'Warm',    group: 'Creative',  adj: { contrast: -6, highlights: -10, shadows: 14, blacks: 20, temp: 12, saturation: -10, grain: 30, grainSize: 32, vignette: -14 } },
+    { id: 'pr_clean_bw',  name: 'Clean Silver',   cat: 'B&W',     group: 'B&W',       adj: { bw: 1, contrast: 22, highlights: -10, shadows: 14, blacks: -14, clarity: 14 } },
+    { id: 'pr_noir_bw',   name: 'Dramatic Noir',  cat: 'B&W',     group: 'B&W',       adj: { bw: 1, contrast: 42, highlights: 10, shadows: -16, blacks: -26, grain: 26, vignette: -34 } },
+    { id: 'pr_soft_port', name: 'Soft Portrait',  cat: 'Subtle',  group: 'Portraits', adj: { exposure: 0.16, contrast: -4, highlights: -16, shadows: 24, temp: 8, vibrance: 12, texture: -10, glow: 16 } },
+    { id: 'pr_editorial', name: 'Editorial Crisp',cat: 'Strong',  group: 'Portraits', adj: { contrast: 20, highlights: -18, shadows: 12, whites: 10, blacks: -12, clarity: 16, sharpening: 24 } },
+    { id: 'pr_dreamy',    name: 'Dreamy Bloom',   cat: 'Warm',    group: 'Creative',  adj: { exposure: 0.12, contrast: -8, highlights: 14, shadows: 20, temp: 14, glow: 42, glowStyle: 'Bloom', glowSpread: 65, glowWarmth: 20 } },
+    { id: 'pr_cobalt',    name: 'Cobalt Night',   cat: 'Cool',    group: 'Creative',  adj: { exposure: -0.14, contrast: 20, temp: -28, tint: 8, vibrance: 22, dehaze: 16, vignette: -22 } },
+  ];
+
+  function createDefaultState() {
+    const hsl = {};
+    HSL_CHANNELS.forEach((c) => { hsl[c.id] = { h: 0, s: 0, l: 0 }; });
+    return {
+      // Light
+      hdr: 0,
+      exposure: 0,      // -3.00 .. +3.00
+      contrast: 0,      // -100 .. +100
+      highlights: 0,    // -100 .. +100
+      shadows: 0,       // -100 .. +100
+      whites: 0,        // -100 .. +100
+      blacks: 0,        // -100 .. +100
+      curves: {
+        rgb: [[0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]],
+        r:   [[0, 0], [0.5, 0.5], [1, 1]],
+        g:   [[0, 0], [0.5, 0.5], [1, 1]],
+        b:   [[0, 0], [0.5, 0.5], [1, 1]],
+      },
+      // Color
+      bw: 0,
+      wbMode: 'As shot',
+      temp: 0,          // -100 .. +100
+      tint: 0,          // -100 .. +100
+      vibrance: 0,      // -100 .. +100
+      saturation: 0,    // -100 .. +100
+      grading: {
+        shadows:    { h: 0, s: 0, l: 0 },
+        midtones:   { h: 0, s: 0, l: 0 },
+        highlights: { h: 0, s: 0, l: 0 },
+        global:     { h: 0, s: 0, l: 0 },
+      },
+      hsl,
+      // Blur
+      blur: 0,          // 0 .. 100
+      blurFeather: 50,  // 0 .. 100
+      // Effects
+      texture: 0,       // -100 .. +100
+      clarity: 0,       // -100 .. +100
+      dehaze: 0,        // -100 .. +100
+      vignette: 0,      // -100 .. +100
+      vigMidpoint: 50,  // 0 .. 100
+      vigFeather: 50,   // 0 .. 100
+      grain: 0,         // 0 .. 100
+      grainSize: 25,    // 0 .. 100
+      grainRoughness: 50, // 0 .. 100
+      glow: 0,          // 0 .. 100
+      glowStyle: 'Bloom', // Bloom | Diffusion | Halation | Motion | Streak
+      glowRange: 50,    // 0 .. 100
+      glowSpread: 50,   // 0 .. 100
+      glowWarmth: 0,    // -100 .. +100
+      // Detail
+      sharpening: 0,    // 0 .. 100
+      sharpRadius: 1.0, // 0.5 .. 3.0
+      sharpDetail: 25,  // 0 .. 100
+      sharpMasking: 0,  // 0 .. 100
+      noiseLum: 0,      // 0 .. 100
+      noiseDetail: 50,  // 0 .. 100
+      noiseContrast: 0, // 0 .. 100
+      colorNoise: 0,    // 0 .. 100
+      colorNoiseDetail: 50, // 0 .. 100
+      colorNoiseSmooth: 50, // 0 .. 100
+      // Optics
+      opticCA: 0,
+      opticLens: 0,
+      // Profile
+      profile: 'color',
+      // Crop & Geometry
+      crop: { x: 0, y: 0, w: 1, h: 1 },
+      straighten: 0,    // -45 .. +45 deg
+      rotate90: 0,      // 0, 90, 180, 270
+      flipH: false,
+      flipV: false,
+    };
+  }
+
+  function cloneState(st) {
+    return JSON.parse(JSON.stringify(st));
+  }
+
+  function mergePreset(base, adj) {
+    const out = cloneState(base);
+    if (!adj) return out;
+    Object.keys(adj).forEach((k) => {
+      if (k === 'grading' && adj.grading) {
+        Object.keys(adj.grading).forEach((w) => {
+          out.grading[w] = Object.assign({}, out.grading[w], adj.grading[w]);
+        });
+      } else if (k === 'hsl' && adj.hsl) {
+        Object.keys(adj.hsl).forEach((c) => {
+          out.hsl[c] = Object.assign({}, out.hsl[c], adj.hsl[c]);
+        });
+      } else if (k === 'curves' && adj.curves) {
+        out.curves = Object.assign({}, out.curves, adj.curves);
+      } else {
+        out[k] = adj[k];
+      }
+    });
+    return out;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  // Monotone cubic Hermite / piecewise linear spline LUT (256 entries)
+  function buildCurveLUT(points) {
+    const lut = new Uint8Array(256);
+    if (!points || points.length < 2) {
+      for (let i = 0; i < 256; i++) lut[i] = i;
+      return lut;
+    }
+    const pts = points.slice().sort((a, b) => a[0] - b[0]);
+    const n = pts.length;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const d = [];
+    for (let i = 0; i < n - 1; i++) {
+      const dx = Math.max(1e-5, xs[i + 1] - xs[i]);
+      d.push((ys[i + 1] - ys[i]) / dx);
+    }
+    const m = new Array(n).fill(0);
+    m[0] = d[0];
+    m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) {
+      if (d[i - 1] * d[i] <= 0) m[i] = 0;
+      else m[i] = (d[i - 1] + d[i]) * 0.5;
+    }
+    for (let i = 0; i < n - 1; i++) {
+      if (Math.abs(d[i]) < 1e-6) {
+        m[i] = 0; m[i + 1] = 0;
+      } else {
+        const a = m[i] / d[i];
+        const b = m[i + 1] / d[i];
+        const s = a * a + b * b;
+        if (s > 9) {
+          const t = 3 / Math.sqrt(s);
+          m[i] = t * a * d[i];
+          m[i + 1] = t * b * d[i];
+        }
+      }
+    }
+    let seg = 0;
+    for (let i = 0; i < 256; i++) {
+      const x = i / 255;
+      if (x <= xs[0]) { lut[i] = Math.round(clamp(ys[0], 0, 1) * 255); continue; }
+      if (x >= xs[n - 1]) { lut[i] = Math.round(clamp(ys[n - 1], 0, 1) * 255); continue; }
+      while (seg < n - 2 && x > xs[seg + 1]) seg++;
+      const h = Math.max(1e-5, xs[seg + 1] - xs[seg]);
+      const t = (x - xs[seg]) / h;
+      const t2 = t * t, t3 = t2 * t;
+      const y = (2 * t3 - 3 * t2 + 1) * ys[seg]
+              + (t3 - 2 * t2 + t) * h * m[seg]
+              + (-2 * t3 + 3 * t2) * ys[seg + 1]
+              + (t3 - t2) * h * m[seg + 1];
+      lut[i] = Math.round(clamp(y, 0, 1) * 255);
+    }
+    return lut;
+  }
+
+  function hslToRgbUnit(hDeg, sUnit) {
+    const h = ((hDeg % 360) + 360) % 360;
+    const c = sUnit;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    let r = 0, g = 0, b = 0;
+    if (h < 60)      { r = c; g = x; }
+    else if (h < 120){ r = x; g = c; }
+    else if (h < 180){ g = c; b = x; }
+    else if (h < 240){ g = x; b = c; }
+    else if (h < 300){ r = x; b = c; }
+    else             { r = c; b = x; }
+    const avg = (r + g + b) / 3;
+    return [r - avg, g - avg, b - avg];
+  }
+
+  function rgbToHsl(r, g, b) {
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const l = (max + min) * 0.5;
+    if (max === min) return [0, 0, l];
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+
+  function hslToRgb(h, s, l) {
+    if (s <= 0) return [l, l, l];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hk = (((h % 360) + 360) % 360) / 360;
+    const tc = (t) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return [tc(hk + 1 / 3), tc(hk), tc(hk - 1 / 3)];
+  }
+
+  function hasActiveHsl(hsl) {
+    if (!hsl) return false;
+    for (let i = 0; i < HSL_CHANNELS.length; i++) {
+      const ch = hsl[HSL_CHANNELS[i].id];
+      if (ch && (ch.h !== 0 || ch.s !== 0 || ch.l !== 0)) return true;
+    }
+    return false;
+  }
+
+  function hasActiveGrading(g) {
+    if (!g) return false;
+    const keys = ['shadows', 'midtones', 'highlights', 'global'];
+    for (let i = 0; i < keys.length; i++) {
+      const w = g[keys[i]];
+      if (w && (w.s > 0 || w.l !== 0)) return true;
+    }
+    return false;
+  }
+
+  // Build effective state combining selected Profile + user adjustments
+  function resolveEffectiveState(st) {
+    const prof = PROFILES.find((p) => p.id === st.profile);
+    if (!prof || !prof.adj || Object.keys(prof.adj).length === 0) return st;
+    const eff = cloneState(st);
+    const a = prof.adj;
+    ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'vibrance', 'saturation', 'clarity', 'vignette', 'grain', 'glow'].forEach((k) => {
+      if (typeof a[k] === 'number') eff[k] = (eff[k] || 0) + a[k];
+    });
+    if (a.bw) eff.bw = 1;
+    if (a.grading) {
+      Object.keys(a.grading).forEach((w) => {
+        if (eff.grading[w].s === 0 && a.grading[w].s > 0) {
+          eff.grading[w] = Object.assign({}, a.grading[w]);
+        }
+      });
+    }
+    return eff;
+  }
+
+  // Render source image with crop/straighten/rotate/flip onto target canvas
+  function drawGeometryToCanvas(img, canvas, st, maxDim) {
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const rot = ((st.rotate90 || 0) % 360 + 360) % 360;
+    const swap = rot === 90 || rot === 270;
+    const baseW = swap ? ih : iw;
+    const baseH = swap ? iw : ih;
+
+    const crop = st.crop || { x: 0, y: 0, w: 1, h: 1 };
+    let outW = Math.max(1, Math.round(baseW * crop.w));
+    let outH = Math.max(1, Math.round(baseH * crop.h));
+    if (maxDim && Math.max(outW, outH) > maxDim) {
+      const sc = maxDim / Math.max(outW, outH);
+      outW = Math.max(1, Math.round(outW * sc));
+      outH = Math.max(1, Math.round(outH * sc));
+    }
+
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.save();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, outW, outH);
+
+    // Scale factor from full baseW/H to cropped canvas
+    const sx = outW / (baseW * crop.w);
+    const sy = outH / (baseH * crop.h);
+    const cxCrop = (crop.x + crop.w * 0.5) * baseW;
+    const cyCrop = (crop.y + crop.h * 0.5) * baseH;
+
+    ctx.translate(outW * 0.5, outH * 0.5);
+    ctx.scale(sx, sy);
+    ctx.translate(baseW * 0.5 - cxCrop, baseH * 0.5 - cyCrop);
+
+    // Straighten angle auto-zoom so no black corners appear
+    const angleDeg = st.straighten || 0;
+    if (Math.abs(angleDeg) > 0.01) {
+      const rad = (angleDeg * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(rad));
+      const sin = Math.abs(Math.sin(rad));
+      const zoom = Math.max(
+        (baseW * cos + baseH * sin) / baseW,
+        (baseW * sin + baseH * cos) / baseH
+      );
+      ctx.scale(zoom, zoom);
+      ctx.rotate(rad);
+    }
+
+    if (st.flipH) ctx.scale(-1, 1);
+    if (st.flipV) ctx.scale(1, -1);
+    if (rot) ctx.rotate((rot * Math.PI) / 180);
+
+    ctx.drawImage(img, -iw * 0.5, -ih * 0.5, iw, ih);
+    ctx.restore();
+    return ctx;
+  }
+
+  // Fast 3x3 unsharp mask / detail / noise blend
+  function applySpatialPass(imgData, eff) {
+    const sharpAmt = (eff.sharpening || 0) / 100;
+    const texAmt = (eff.texture || 0) / 100;
+    const clarityAmt = (eff.clarity || 0) / 100;
+    const noiseAmt = (eff.noiseLum || 0) / 100;
+    const colorNoiseAmt = (eff.colorNoise || 0) / 100;
+    const caFix = !!eff.opticCA;
+
+    const totalDetail = sharpAmt * 0.95 + texAmt * 0.55 + clarityAmt * 0.45;
+    if (Math.abs(totalDetail) < 0.02 && noiseAmt < 0.02 && colorNoiseAmt < 0.02 && !caFix) return;
+
+    const w = imgData.width, h = imgData.height;
+    const src = new Uint8ClampedArray(imgData.data);
+    const dst = imgData.data;
+    const maskThresh = ((eff.sharpMasking || 0) / 100) * 36;
+
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const i = (row + x) * 4;
+        const up = ((y - 1) * w + x) * 4;
+        const dn = ((y + 1) * w + x) * 4;
+        const lt = (row + x - 1) * 4;
+        const rt = (row + x + 1) * 4;
+
+        let r = src[i], g = src[i + 1], b = src[i + 2];
+        const avgR = (src[up] + src[dn] + src[lt] + src[rt]) * 0.25;
+        const avgG = (src[up + 1] + src[dn + 1] + src[lt + 1] + src[rt + 1]) * 0.25;
+        const avgB = (src[up + 2] + src[dn + 2] + src[lt + 2] + src[rt + 2]) * 0.25;
+
+        if (Math.abs(totalDetail) >= 0.02) {
+          const edge = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+          if (edge >= maskThresh || totalDetail < 0) {
+            r = r + (r - avgR) * totalDetail;
+            g = g + (g - avgG) * totalDetail;
+            b = b + (b - avgB) * totalDetail;
+          }
+        }
+
+        if (noiseAmt >= 0.02) {
+          const diff = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+          if (diff < 60) {
+            const k = noiseAmt * 0.65 * (1 - diff / 60);
+            r = r * (1 - k) + avgR * k;
+            g = g * (1 - k) + avgG * k;
+            b = b * (1 - k) + avgB * k;
+          }
+        }
+
+        if (colorNoiseAmt >= 0.02 || caFix) {
+          const k = Math.max(colorNoiseAmt * 0.7, caFix ? 0.35 : 0);
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const avgLum = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB;
+          const nr = avgR + (lum - avgLum);
+          const ng = avgG + (lum - avgLum);
+          const nb = avgB + (lum - avgLum);
+          r = r * (1 - k) + nr * k;
+          g = g * (1 - k) + ng * k;
+          b = b * (1 - k) + nb * k;
+        }
+
+        dst[i]     = clamp(r, 0, 255);
+        dst[i + 1] = clamp(g, 0, 255);
+        dst[i + 2] = clamp(b, 0, 255);
+      }
+    }
+  }
+
+  // Main render function
+  function renderToCanvas(img, canvas, state, opts) {
+    if (!img || !canvas) return;
+    const options = opts || {};
+    const maxDim = options.maxDim || 760;
+    const showOriginal = !!options.showOriginal;
+
+    const ctx = drawGeometryToCanvas(img, canvas, state, maxDim);
+    if (showOriginal) return;
+
+    const eff = resolveEffectiveState(state);
+    const w = canvas.width, h = canvas.height;
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+
+    // Precompute tone params
+    const expMul = Math.pow(2, (eff.exposure || 0) * 0.85);
+    const contrastF = 1 + (eff.contrast || 0) / 100;
+    const dehaze = (eff.dehaze || 0) / 100;
+    const hdrBoost = eff.hdr ? 0.22 : 0;
+    const hi = (eff.highlights || 0) / 100 - hdrBoost * 0.5;
+    const sh = (eff.shadows || 0) / 100 + hdrBoost * 0.8;
+    const wh = (eff.whites || 0) / 100;
+    const bl = (eff.blacks || 0) / 100;
+
+    const tempR = (eff.temp || 0) * 0.42;
+    const tempB = -(eff.temp || 0) * 0.42;
+    const tintG = -(eff.tint || 0) * 0.34;
+    const tintRB = (eff.tint || 0) * 0.17;
+
+    const satMul = 1 + (eff.saturation || 0) / 100;
+    const vibAmt = (eff.vibrance || 0) / 100;
+    const isBW = !!eff.bw;
+
+    // Curve LUTs
+    const lutRGB = buildCurveLUT(eff.curves && eff.curves.rgb);
+    const lutR = buildCurveLUT(eff.curves && eff.curves.r);
+    const lutG = buildCurveLUT(eff.curves && eff.curves.g);
+    const lutB = buildCurveLUT(eff.curves && eff.curves.b);
+
+    // Color grading RGB tint vectors
+    const useGrading = hasActiveGrading(eff.grading);
+    const gSh = useGrading ? hslToRgbUnit(eff.grading.shadows.h, (eff.grading.shadows.s || 0) / 100) : [0, 0, 0];
+    const gMi = useGrading ? hslToRgbUnit(eff.grading.midtones.h, (eff.grading.midtones.s || 0) / 100) : [0, 0, 0];
+    const gHi = useGrading ? hslToRgbUnit(eff.grading.highlights.h, (eff.grading.highlights.s || 0) / 100) : [0, 0, 0];
+    const gGl = useGrading ? hslToRgbUnit(eff.grading.global.h, (eff.grading.global.s || 0) / 100) : [0, 0, 0];
+    const gShL = useGrading ? (eff.grading.shadows.l || 0) * 0.45 : 0;
+    const gMiL = useGrading ? (eff.grading.midtones.l || 0) * 0.45 : 0;
+    const gHiL = useGrading ? (eff.grading.highlights.l || 0) * 0.45 : 0;
+    const gGlL = useGrading ? (eff.grading.global.l || 0) * 0.45 : 0;
+
+    const useHsl = !isBW && hasActiveHsl(eff.hsl);
+    const vigAmt = ((eff.vignette || 0) / 100) + (eff.opticLens ? 0.14 : 0);
+    const vigMid = 0.25 + ((eff.vigMidpoint != null ? eff.vigMidpoint : 50) / 100) * 0.55;
+    const vigFea = Math.max(0.12, ((eff.vigFeather != null ? eff.vigFeather : 50) / 100) * 0.85);
+    const grainAmt = (eff.grain || 0) / 100;
+    const grainScale = 1 + ((eff.grainSize != null ? eff.grainSize : 25) / 100) * 2.2;
+    const grainRough = 0.55 + ((eff.grainRoughness != null ? eff.grainRoughness : 50) / 100) * 0.9;
+
+    const cx = w * 0.5, cy = h * 0.5;
+    const maxDist = Math.sqrt(cx * cx + cy * cy) || 1;
+    let seed = 1337;
+
+    for (let y = 0; y < h; y++) {
+      const dy = (y - cy) / cy;
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        let r = data[i];
+        let g = data[i + 1];
+        let b = data[i + 2];
+
+        // 1. White balance (Temp & Tint)
+        if (tempR !== 0 || tintG !== 0) {
+          r += tempR + tintRB;
+          g += tintG;
+          b += tempB + tintRB;
+        }
+
+        // 2. Exposure
+        if (expMul !== 1) {
+          r *= expMul; g *= expMul; b *= expMul;
+        }
+
+        // 3. Dehaze (dark channel lift/crush + contrast)
+        if (dehaze !== 0) {
+          const dFactor = 1 + dehaze * 0.35;
+          r = (r - 128) * dFactor + 128 - dehaze * 18;
+          g = (g - 128) * dFactor + 128 - dehaze * 18;
+          b = (b - 128) * dFactor + 128 - dehaze * 18;
+        }
+
+        // 4. Highlights, Shadows, Whites, Blacks
+        const lum0 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        const clum = clamp(lum0, 0, 1);
+        if (hi !== 0 || sh !== 0 || wh !== 0 || bl !== 0) {
+          const shW = (1 - clum) * (1 - clum);
+          const hiW = clum * clum;
+          const blW = Math.pow(1 - clum, 4);
+          const whW = Math.pow(clum, 4);
+          const delta = (sh * shW * 68) + (hi * hiW * 68) + (bl * blW * 58) + (wh * whW * 58);
+          r += delta; g += delta; b += delta;
+        }
+
+        // 5. Contrast
+        if (contrastF !== 1) {
+          r = (r - 128) * contrastF + 128;
+          g = (g - 128) * contrastF + 128;
+          b = (b - 128) * contrastF + 128;
+        }
+
+        // 6. Tone Curves (RGB + individual channels)
+        r = lutR[lutRGB[clamp(Math.round(r), 0, 255)]];
+        g = lutG[lutRGB[clamp(Math.round(g), 0, 255)]];
+        b = lutB[lutRGB[clamp(Math.round(b), 0, 255)]];
+
+        // 7. Color Grading (Shadows / Midtones / Highlights / Global)
+        if (useGrading) {
+          const l1 = clamp((0.299 * r + 0.587 * g + 0.114 * b) / 255, 0, 1);
+          const wS = Math.max(0, 1 - l1 * 2);
+          const wH = Math.max(0, l1 * 2 - 1);
+          const wM = 1 - Math.abs(l1 - 0.5) * 2;
+          const strength = 78;
+          r += (gSh[0] * wS + gMi[0] * wM + gHi[0] * wH + gGl[0]) * strength + gShL * wS + gMiL * wM + gHiL * wH + gGlL;
+          g += (gSh[1] * wS + gMi[1] * wM + gHi[1] * wH + gGl[1]) * strength + gShL * wS + gMiL * wM + gHiL * wH + gGlL;
+          b += (gSh[2] * wS + gMi[2] * wM + gHi[2] * wH + gGl[2]) * strength + gShL * wS + gMiL * wM + gHiL * wH + gGlL;
+        }
+
+        // 8. 8-Color Mix HSL
+        if (useHsl) {
+          const rn = clamp(r, 0, 255) / 255;
+          const gn = clamp(g, 0, 255) / 255;
+          const bn = clamp(b, 0, 255) / 255;
+          const hslv = rgbToHsl(rn, gn, bn);
+          if (hslv[1] > 0.03) {
+            let dh = 0, ds = 0, dl = 0;
+            for (let c = 0; c < HSL_CHANNELS.length; c++) {
+              const def = HSL_CHANNELS[c];
+              const adj = eff.hsl[def.id];
+              if (!adj || (adj.h === 0 && adj.s === 0 && adj.l === 0)) continue;
+              let dist = Math.abs(hslv[0] - def.center);
+              if (dist > 180) dist = 360 - dist;
+              if (dist < def.width) {
+                const wt = 1 - dist / def.width;
+                dh += (adj.h / 100) * 36 * wt;
+                ds += (adj.s / 100) * 0.65 * wt;
+                dl += (adj.l / 100) * 0.35 * wt;
+              }
+            }
+            if (dh !== 0 || ds !== 0 || dl !== 0) {
+              const rgbOut = hslToRgb(hslv[0] + dh, clamp(hslv[1] + ds, 0, 1), clamp(hslv[2] + dl, 0, 1));
+              r = rgbOut[0] * 255;
+              g = rgbOut[1] * 255;
+              b = rgbOut[2] * 255;
+            }
+          }
+        }
+
+        // 9. B&W / Vibrance / Saturation
+        if (isBW) {
+          const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+          r = g = b = gray;
+        } else {
+          if (vibAmt !== 0) {
+            const mx = Math.max(r, g, b);
+            const av = (r + g + b) / 3;
+            const amt = ((Math.abs(mx - av) * 2) / 255) * (-vibAmt);
+            const k = vibAmt + amt * 0.5;
+            r += (r - av) * k * 0.7;
+            g += (g - av) * k * 0.7;
+            b += (b - av) * k * 0.7;
+          }
+          if (satMul !== 1) {
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = lum + (r - lum) * satMul;
+            g = lum + (g - lum) * satMul;
+            b = lum + (b - lum) * satMul;
+          }
+        }
+
+        // 10. Vignette
+        if (Math.abs(vigAmt) > 0.01) {
+          const dx = (x - cx) / cx;
+          const dist = Math.sqrt(dx * dx + dy * dy) / 1.4142;
+          const edge = clamp((dist - vigMid * 0.7) / vigFea, 0, 1);
+          const vMask = edge * edge * vigAmt;
+          if (vMask < 0) {
+            const mult = 1 + vMask * 0.92;
+            r *= mult; g *= mult; b *= mult;
+          } else {
+            r += (255 - r) * vMask * 0.8;
+            g += (255 - g) * vMask * 0.8;
+            b += (255 - b) * vMask * 0.8;
+          }
+        }
+
+        // 11. Film Grain
+        if (grainAmt > 0.01) {
+          if (grainScale <= 1.2 || (x % Math.round(grainScale) === 0)) {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+          }
+          const n = ((seed / 4294967295) - 0.5) * 68 * grainAmt * grainRough;
+          r += n; g += n; b += n;
+        }
+
+        data[i]     = clamp(r, 0, 255);
+        data[i + 1] = clamp(g, 0, 255);
+        data[i + 2] = clamp(b, 0, 255);
+      }
+    }
+
+    // Spatial pass (Sharpening, Texture, Clarity, Noise, Color Noise, CA)
+    applySpatialPass(imgData, eff);
+    ctx.putImageData(imgData, 0, 0);
+
+    // 12. Glow (Bloom / Diffusion / Halation / Motion / Streak)
+    if ((eff.glow || 0) > 0.5) {
+      const glowCanvas = document.createElement('canvas');
+      glowCanvas.width = w;
+      glowCanvas.height = h;
+      const gctx = glowCanvas.getContext('2d');
+      const spreadPx = Math.max(2, ((eff.glowSpread != null ? eff.glowSpread : 50) / 100) * (Math.min(w, h) * 0.045));
+      const style = eff.glowStyle || 'Bloom';
+      gctx.save();
+      if (style === 'Halation') {
+        gctx.filter = `blur(${spreadPx.toFixed(1)}px) saturate(1.8) sepia(0.55) hue-rotate(-28deg)`;
+      } else if (style === 'Diffusion') {
+        gctx.filter = `blur(${(spreadPx * 1.4).toFixed(1)}px) brightness(1.08)`;
+      } else if (style === 'Streak') {
+        gctx.scale(1.06, 0.99);
+        gctx.filter = `blur(${(spreadPx * 1.2).toFixed(1)}px) brightness(1.15)`;
+      } else if (style === 'Motion') {
+        gctx.translate(spreadPx * 0.35, 0);
+        gctx.filter = `blur(${(spreadPx * 0.9).toFixed(1)}px)`;
+      } else {
+        // Bloom
+        const warm = (eff.glowWarmth || 0) / 100;
+        const sepia = warm > 0 ? warm * 0.45 : 0;
+        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(1.15) sepia(${sepia.toFixed(2)})`;
+      }
+      gctx.drawImage(canvas, 0, 0);
+      gctx.restore();
+
+      ctx.save();
+      ctx.globalCompositeOperation = style === 'Diffusion' ? 'lighten' : 'screen';
+      ctx.globalAlpha = clamp((eff.glow / 100) * 0.72, 0, 0.78);
+      ctx.drawImage(glowCanvas, 0, 0);
+      ctx.restore();
+    }
+
+    // 13. Depth / Radial Blur
+    if ((eff.blur || 0) > 0.5) {
+      const blurCanvas = document.createElement('canvas');
+      blurCanvas.width = w;
+      blurCanvas.height = h;
+      const bctx = blurCanvas.getContext('2d');
+      const px = ((eff.blur / 100) * (Math.min(w, h) * 0.025)).toFixed(1);
+      bctx.filter = `blur(${px}px)`;
+      bctx.drawImage(canvas, 0, 0);
+
+      // Mask center sharp, edges blurred
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = w;
+      maskCanvas.height = h;
+      const mctx = maskCanvas.getContext('2d');
+      mctx.drawImage(blurCanvas, 0, 0);
+      mctx.globalCompositeOperation = 'destination-out';
+      const innerR = Math.min(w, h) * (0.18 + ((eff.blurFeather || 50) / 100) * 0.14);
+      const outerR = Math.max(w, h) * 0.65;
+      const grad = mctx.createRadialGradient(w * 0.5, h * 0.46, innerR, w * 0.5, h * 0.46, outerR);
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = grad;
+      mctx.fillRect(0, 0, w, h);
+
+      ctx.drawImage(maskCanvas, 0, 0);
+    }
+  }
+
+  // Real histogram-based Auto-Enhance
+  function computeAutoAdjustments(img) {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 160;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 160, 160);
+    const d = ctx.getImageData(0, 0, 160, 160).data;
+    let sumL = 0, darkCount = 0, brightCount = 0, satSum = 0;
+    const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      sumL += l;
+      if (l < 45) darkCount++;
+      if (l > 215) brightCount++;
+      satSum += (Math.max(r, g, b) - Math.min(r, g, b));
+    }
+    const meanL = sumL / n;
+    const meanSat = satSum / n;
+    const exp = clamp((124 - meanL) / 140, -0.65, 0.75);
+    const shadows = darkCount / n > 0.22 ? 26 : 12;
+    const highlights = brightCount / n > 0.16 ? -24 : -10;
+    const contrast = meanL > 100 && meanL < 155 ? 14 : 8;
+    const vibrance = meanSat < 42 ? 22 : 12;
+    return {
+      exposure: Math.round(exp * 100) / 100,
+      contrast,
+      highlights,
+      shadows,
+      whites: 6,
+      blacks: -8,
+      vibrance,
+      clarity: 6,
+    };
+  }
+
+  // Sample pixel at normalized (nx, ny) for White Balance Eyedropper
+  function computeWhiteBalanceFromPoint(canvas, nx, ny) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const px = clamp(Math.round(nx * canvas.width), 2, Math.max(2, canvas.width - 3));
+    const py = clamp(Math.round(ny * canvas.height), 2, Math.max(2, canvas.height - 3));
+    const d = ctx.getImageData(px - 2, py - 2, 5, 5).data;
+    let r = 0, g = 0, b = 0;
+    const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    r /= n; g /= n; b /= n;
+    const temp = Math.round(clamp((b - r) * 0.65, -75, 75));
+    const tint = Math.round(clamp((g - (r + b) * 0.5) * 0.75, -60, 60));
+    return { temp, tint, wbMode: 'Custom' };
+  }
+
+  // Export full-res dataURL (with optional crisp white border)
+  function exportImage(img, state, opts) {
+    const o = opts || {};
+    const format = o.format === 'image/png' ? 'image/png' : 'image/jpeg';
+    const quality = o.quality != null ? o.quality : 0.92;
+    const maxDim = o.maxDim || 2048;
+    const addBorder = !!o.addBorder;
+
+    const work = document.createElement('canvas');
+    renderToCanvas(img, work, state, { maxDim });
+    if (!addBorder) return work.toDataURL(format, quality);
+
+    const pad = Math.round(Math.min(work.width, work.height) * 0.055);
+    const framed = document.createElement('canvas');
+    framed.width = work.width + pad * 2;
+    framed.height = work.height + pad * 2;
+    const fctx = framed.getContext('2d');
+    fctx.fillStyle = '#FFFFFF';
+    fctx.fillRect(0, 0, framed.width, framed.height);
+    fctx.drawImage(work, pad, pad);
+    return framed.toDataURL(format, quality);
+  }
+
+  global.CeloraProEngine = {
+    HSL_CHANNELS,
+    PROFILES,
+    BUILTIN_PRESETS,
+    createDefaultState,
+    cloneState,
+    mergePreset,
+    renderToCanvas,
+    computeAutoAdjustments,
+    computeWhiteBalanceFromPoint,
+    exportImage,
+    buildCurveLUT,
+  };
+})(window);

@@ -1,0 +1,1912 @@
+/**
+ * CeloraPRO — Mobile App Controller
+ * Connects the iOS Liquid Glass Dark UI to CeloraProEngine, Capacitor native APIs,
+ * and the Celora backend (https://celorastudio.qd.je).
+ */
+(function () {
+  'use strict';
+
+  const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
+  const APP_VERSION = window.CELORA_APP_VERSION || '1.4.37';
+  const Engine = window.CeloraProEngine;
+  const $ = (id) => document.getElementById(id);
+
+  // =========================================================
+  // PERSISTENT APP STATE
+  // =========================================================
+  const app = {
+    serverUrl: (localStorage.getItem('celora_server_url') || localStorage.getItem('cs_server_url') || DEFAULT_SERVER_URL).replace(/\/+$/, ''),
+    token: localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '',
+    user: (() => {
+      try { return JSON.parse(localStorage.getItem('celora_user') || localStorage.getItem('cs_user') || 'null'); } catch (_) { return null; }
+    })(),
+    activeTab: 'home',
+    gridMode: 'square', // square | justified
+    selectMode: false,
+    selectedIds: new Set(),
+    cloudAlbum: 'All photos',
+    stylesFilter: 'All',
+    devicePhotos: [],   // { id, src, name, date, isEdit, kind }
+    cloudItems: [],     // loaded from /api/history
+    aiStyles: [
+      { id: 'cloud_ghibli',     name: 'Pastoral Watercolor', tier: 'Signature', img: 'samples/sample_painted_anime.jpg' },
+      { id: 'cloud_3d',         name: '3D Cinema',           tier: 'Signature', img: 'samples/sample_stylized_3d.jpg' },
+      { id: 'cloud_anime_hd',   name: 'Celestial Anime',     tier: 'Signature', img: 'samples/sample_anime_cinema.jpg' },
+      { id: 'cloud_comic',      name: 'Graphic Novel',       tier: 'Signature', img: 'samples/sample_comic.jpg' },
+      { id: 'cloud_shinkai',    name: 'Sunlit Meadow',       tier: 'Signature', img: 'samples/sample_shinkai.jpg' },
+      { id: 'opencv_cel',       name: 'Cel Shaded',          tier: 'Instant',   img: 'samples/sample_cel.jpg' },
+      { id: 'opencv_comic',     name: 'Ink Comic',           tier: 'Instant',   img: 'samples/sample_comic.jpg' },
+    ],
+    customPresets: (() => {
+      try { return JSON.parse(localStorage.getItem('celora_custom_presets_v1') || '[]'); } catch (_) { return []; }
+    })(),
+    favProfiles: (() => {
+      try { return JSON.parse(localStorage.getItem('celora_fav_profiles_v1') || '["color","monochrome"]'); } catch (_) { return ['color', 'monochrome']; }
+    })(),
+    copiedSettings: null,
+    pendingUpdate: null,
+    lastUpdateCheckAt: 0,
+    authMode: 'login',
+  };
+
+  // Seed default sample photos so Home & Device are immediately rich even before first import
+  const SEED_SAMPLES = [
+    { id: 'seed_1', src: 'samples/sample_orig.jpg',          name: 'Portrait Sample',     date: 'Sample', isEdit: false, kind: 'photo' },
+    { id: 'seed_2', src: 'samples/sample_painted_anime.jpg', name: 'Pastoral Watercolor', date: 'Sample', isEdit: true,  kind: 'ai' },
+    { id: 'seed_3', src: 'samples/sample_stylized_3d.jpg',   name: '3D Cinema',           date: 'Sample', isEdit: true,  kind: 'ai' },
+    { id: 'seed_4', src: 'samples/sample_anime_cinema.jpg',  name: 'Celestial Anime',     date: 'Sample', isEdit: true,  kind: 'ai' },
+  ];
+
+  // =========================================================
+  // EDITOR STATE
+  // =========================================================
+  const ed = {
+    open: false,
+    img: null,
+    srcUrl: '',
+    sourceFile: null,
+    name: 'Photo',
+    state: Engine.createDefaultState(),
+    undoStack: [],
+    redoStack: [],
+    versions: [],
+    tier1: 'edit',      // ai | presets | crop | edit
+    tier2: 'light',     // auto | light | color | blur | effects | detail | optics | profiles
+    effectsTab: 'effects', // effects | vignette | grain | glow
+    detailTab: 'sharpening', // sharpening | noise | color_noise
+    presetTab: 'Recommended', // Recommended | Categories | Yours
+    presetChip: 'All',
+    subModal: null,     // null | 'curve' | 'grading' | 'colormix'
+    curveChannel: 'rgb',
+    gradingWheel: 'shadows',
+    hslChannel: 'red',
+    wbEyedropper: false,
+    aiMode: 'image',    // image | video | gif
+    aiSelectedStyle: 'cloud_ghibli',
+    snapshotBeforeModal: null,
+    renderRaf: 0,
+    isScrubbing: false,
+    jobCancelled: false,
+  };
+
+  // =========================================================
+  // HELPERS & TOAST / HAPTICS
+  // =========================================================
+  let _toastTimer = 0;
+  function showToast(msg) {
+    const el = $('toastPill');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function haptic(style) {
+    try {
+      const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+      if (H && H.impact) H.impact({ style: style || 'LIGHT' });
+    } catch (_) {}
+  }
+
+  function closeAllPopovers() {
+    document.querySelectorAll('.lg-popover.open').forEach((p) => p.classList.remove('open'));
+  }
+
+  function togglePopover(id) {
+    const el = $(id);
+    if (!el) return;
+    const wasOpen = el.classList.contains('open');
+    closeAllPopovers();
+    if (!wasOpen) el.classList.add('open');
+  }
+
+  function openSheet(id) {
+    closeAllPopovers();
+    const el = $(id);
+    if (el) el.classList.add('open');
+  }
+
+  function closeSheet(id) {
+    const el = $(id);
+    if (el) el.classList.remove('open');
+  }
+
+  function showComingSoon(title, desc) {
+    $('csTitle').textContent = title;
+    $('csDesc').textContent = desc;
+    openSheet('comingSoonSheet');
+  }
+
+  function showProgress(title, sub, pct) {
+    $('progTitle').textContent = title;
+    $('progSub').textContent = sub;
+    $('progPct').textContent = Math.round(pct) + '%';
+    $('progFill').style.width = Math.min(100, Math.max(0, pct)) + '%';
+    openSheet('progressModal');
+  }
+
+  function hideProgress() {
+    closeSheet('progressModal');
+  }
+
+  // =========================================================
+  // TAB NAVIGATION
+  // =========================================================
+  function switchTab(tab) {
+    app.activeTab = tab;
+    closeAllPopovers();
+    document.querySelectorAll('.dock-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    const map = { home: 'viewHome', device: 'viewDevice', cloud: 'viewCloud', styles: 'viewStyles' };
+    Object.keys(map).forEach((k) => {
+      const el = $(map[k]);
+      if (el) el.classList.toggle('active', k === tab);
+    });
+    const fab = $('splitFab');
+    if (fab) fab.classList.toggle('show', tab === 'device' || tab === 'cloud');
+    haptic('LIGHT');
+  }
+
+  // =========================================================
+  // RENDER HOME / DEVICE / CELORAPRO / STYLES
+  // =========================================================
+  function getAllEdits() {
+    const merged = [];
+    app.cloudItems.forEach((it) => merged.push(it));
+    app.devicePhotos.filter((p) => p.isEdit).forEach((p) => merged.push(p));
+    if (merged.length === 0) {
+      SEED_SAMPLES.filter((s) => s.isEdit).forEach((s) => merged.push(s));
+    }
+    return merged;
+  }
+
+  function getRecentPhotos() {
+    const list = app.devicePhotos.concat(SEED_SAMPLES);
+    const seen = new Set();
+    return list.filter((it) => {
+      if (seen.has(it.src)) return false;
+      seen.add(it.src);
+      return true;
+    }).slice(0, 14);
+  }
+
+  function renderHome() {
+    const edits = getAllEdits();
+    $('homeEditsCount').textContent = edits.length ? `${edits.length} items` : '';
+    const editsStrip = $('homeEditsStrip');
+    editsStrip.innerHTML = '';
+    edits.slice(0, 10).forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'edit-card';
+      card.innerHTML = `
+        <img src="${item.src}" alt="${item.name || 'Edit'}" loading="lazy" />
+        <button class="edit-card-share" aria-label="Share">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        </button>`;
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.edit-card-share')) {
+          openEditorWithSrc(item.src, item.name || 'Edit', null, () => openShareSheet());
+        } else {
+          openEditorWithSrc(item.src, item.name || 'Edit');
+        }
+      });
+      editsStrip.appendChild(card);
+    });
+
+    const recentStrip = $('homeRecentStrip');
+    recentStrip.innerHTML = '';
+    getRecentPhotos().forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'recent-card';
+      card.innerHTML = `<img src="${item.src}" alt="${item.name || 'Photo'}" loading="lazy" />`;
+      card.addEventListener('click', () => openEditorWithSrc(item.src, item.name || 'Photo'));
+      recentStrip.appendChild(card);
+    });
+
+    const startGrid = $('homeStartGrid');
+    startGrid.innerHTML = '';
+    const tiles = [
+      { type: 'icon', label: 'Open photo', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>', act: () => $('filePhotoInput').click() },
+      { type: 'icon', label: 'Create video', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/></svg>', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'AI Video', null, () => { ed.aiMode = 'video'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Fine tune colors', a: 'samples/sample_orig.jpg', b: 'samples/sample_shinkai.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'Color Tune', null, () => { setEditorTier1('edit'); setEditorTier2('color'); }) },
+      { type: 'split', label: 'Fix lighting', a: 'samples/sample_orig.jpg', b: 'samples/home-hero.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'Fix Lighting', null, () => { setEditorTier1('edit'); setEditorTier2('light'); }) },
+      { type: 'split', label: 'AI Anime', a: 'samples/sample_orig.jpg', b: 'samples/sample_anime_cinema.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'AI Anime', null, () => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_anime_hd'; setEditorTier1('ai'); }) },
+      { type: 'split', label: '3D Cinema', a: 'samples/sample_orig.jpg', b: 'samples/sample_stylized_3d.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', '3D Cinema', null, () => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_3d'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Pastoral Paint', a: 'samples/sample_orig.jpg', b: 'samples/sample_painted_anime.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'Pastoral Paint', null, () => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_ghibli'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Create GIF', a: 'samples/sample_orig.jpg', b: 'samples/sample_comic.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'AI GIF', null, () => { ed.aiMode = 'gif'; setEditorTier1('ai'); }) },
+    ];
+    tiles.forEach((t) => {
+      const btn = document.createElement('button');
+      btn.className = 'start-tile';
+      if (t.type === 'icon') {
+        btn.innerHTML = `<div class="start-box">${t.icon}</div><span class="start-label">${t.label}</span>`;
+      } else {
+        btn.innerHTML = `<div class="start-box"><div class="start-split"><img src="${t.a}" alt=""/><img src="${t.b}" alt=""/></div></div><span class="start-label">${t.label}</span>`;
+      }
+      btn.addEventListener('click', t.act);
+      startGrid.appendChild(btn);
+    });
+  }
+
+  function renderPhotoGrid(gridEl, emptyEl, items, countEl) {
+    gridEl.className = 'photo-grid'
+      + (app.gridMode === 'justified' ? ' justified' : '')
+      + (app.selectMode ? ' select-mode' : '');
+    if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? 'photo' : 'photos'}`;
+    gridEl.innerHTML = '';
+    if (!items.length) {
+      if (emptyEl) emptyEl.style.display = 'flex';
+      return;
+    }
+    if (emptyEl) emptyEl.style.display = 'none';
+    items.forEach((item) => {
+      const cell = document.createElement('div');
+      cell.className = 'photo-cell' + (app.selectedIds.has(item.id) ? ' selected' : '');
+      cell.innerHTML = `
+        <img src="${item.src}" alt="${item.name || ''}" loading="lazy" />
+        ${item.badge ? `<span class="photo-badge">${item.badge}</span>` : ''}
+        <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
+      cell.addEventListener('click', () => {
+        if (app.selectMode) {
+          if (app.selectedIds.has(item.id)) app.selectedIds.delete(item.id);
+          else app.selectedIds.add(item.id);
+          renderAllLibraries();
+        } else {
+          openEditorWithSrc(item.src, item.name || 'Photo', item.file || null);
+        }
+      });
+      gridEl.appendChild(cell);
+    });
+  }
+
+  function getFilteredCloudItems() {
+    const all = app.cloudItems.concat(app.devicePhotos.filter((p) => p.isEdit));
+    if (app.cloudAlbum === 'Your edits') return all.filter((i) => i.isEdit);
+    if (app.cloudAlbum === 'AI Stylized') return all.filter((i) => i.kind === 'ai');
+    if (app.cloudAlbum === 'Videos & GIFs') return all.filter((i) => i.kind === 'video' || i.kind === 'gif');
+    if (app.cloudAlbum === 'Imports') return app.devicePhotos;
+    return all;
+  }
+
+  function renderAllLibraries() {
+    renderHome();
+    const devItems = app.devicePhotos.length ? app.devicePhotos : SEED_SAMPLES;
+    renderPhotoGrid($('devicePhotoGrid'), $('deviceEmptyState'), devItems, $('deviceCountLabel'));
+    $('cloudAlbumLabel').textContent = app.cloudAlbum;
+    const cloudList = getFilteredCloudItems();
+    renderPhotoGrid($('cloudPhotoGrid'), $('cloudEmptyState'), cloudList, $('cloudCountLabel'));
+  }
+
+  function renderStylesShowcase() {
+    const grid = $('stylesMasonryGrid');
+    grid.innerHTML = '';
+    const cards = [];
+    app.aiStyles.forEach((s) => {
+      cards.push({ name: s.name, tag: s.tier === 'Signature' ? 'AI HD' : 'Instant', cat: s.tier, img: s.img, type: 'ai', id: s.id });
+    });
+    Engine.BUILTIN_PRESETS.forEach((p, idx) => {
+      const sampleImgs = ['samples/sample_shinkai.jpg', 'samples/home-hero.jpg', 'samples/sample_painted_anime.jpg', 'samples/sample_orig.jpg'];
+      cards.push({ name: p.name, tag: p.group, cat: p.group, img: sampleImgs[idx % sampleImgs.length], type: 'preset', id: p.id, adj: p.adj });
+    });
+    const filtered = app.stylesFilter === 'All' ? cards : cards.filter((c) => c.cat === app.stylesFilter);
+    filtered.forEach((c) => {
+      const el = document.createElement('div');
+      el.className = 'style-card';
+      el.innerHTML = `
+        <img src="${c.img}" alt="${c.name}" loading="lazy" />
+        <div class="style-card-meta">
+          <span class="style-card-name">${c.name}</span>
+          <span class="style-card-tag">${c.tag}</span>
+        </div>`;
+      el.addEventListener('click', () => {
+        const baseSrc = app.devicePhotos[0] ? app.devicePhotos[0].src : 'samples/sample_orig.jpg';
+        openEditorWithSrc(baseSrc, c.name, null, () => {
+          if (c.type === 'ai') {
+            ed.aiMode = 'image';
+            ed.aiSelectedStyle = c.id;
+            setEditorTier1('ai');
+          } else {
+            pushUndo();
+            ed.state = Engine.mergePreset(Engine.createDefaultState(), c.adj);
+            scheduleRender();
+            setEditorTier1('presets');
+            showToast(`Applied "${c.name}" preset`);
+          }
+        });
+      });
+      grid.appendChild(el);
+    });
+  }
+
+  // =========================================================
+  // FILE IMPORT & CAMERA
+  // =========================================================
+  function handleImportedFile(file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const entry = {
+      id: 'dev_' + Date.now(),
+      src: url,
+      file,
+      name: file.name || 'Imported Photo',
+      date: new Date().toLocaleDateString(),
+      isEdit: false,
+      kind: file.type.startsWith('video/') ? 'video' : 'photo',
+    };
+    app.devicePhotos.unshift(entry);
+    renderAllLibraries();
+    showToast('1 Photo successfully imported');
+    openEditorWithSrc(url, entry.name, file);
+  }
+
+  // =========================================================
+  // FULL-BLEED CELORAPRO EDITOR
+  // =========================================================
+  function openEditorWithSrc(src, name, file, onReady) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ed.img = img;
+      ed.srcUrl = src;
+      ed.sourceFile = file || null;
+      ed.name = name || 'Photo';
+      ed.state = Engine.createDefaultState();
+      ed.undoStack = [];
+      ed.redoStack = [];
+      ed.versions = [{ label: 'Original', time: 'Start', state: Engine.cloneState(ed.state) }];
+      ed.subModal = null;
+      ed.wbEyedropper = false;
+      ed.open = true;
+      $('editorScreen').classList.add('open');
+      $('cropOverlay').classList.remove('show');
+      $('wbLoupe').classList.remove('show');
+      setEditorTier1('edit');
+      setEditorTier2('light');
+      scheduleRender();
+      if (typeof onReady === 'function') onReady();
+    };
+    img.onerror = () => showToast('Could not load photo.');
+    img.src = src;
+  }
+
+  function closeEditor() {
+    ed.open = false;
+    ed.wbEyedropper = false;
+    $('editorScreen').classList.remove('open');
+    closeAllPopovers();
+  }
+
+  function pushUndo() {
+    ed.undoStack.push(Engine.cloneState(ed.state));
+    if (ed.undoStack.length > 30) ed.undoStack.shift();
+    ed.redoStack = [];
+  }
+
+  function doUndo() {
+    if (!ed.undoStack.length) { showToast('Nothing to undo'); return; }
+    ed.redoStack.push(Engine.cloneState(ed.state));
+    ed.state = ed.undoStack.pop();
+    scheduleRender();
+    renderEditorDrawer();
+    showToast('Undid last change');
+  }
+
+  function doRedo() {
+    if (!ed.redoStack.length) { showToast('Nothing to redo'); return; }
+    ed.undoStack.push(Engine.cloneState(ed.state));
+    ed.state = ed.redoStack.pop();
+    scheduleRender();
+    renderEditorDrawer();
+    showToast('Redid change');
+  }
+
+  function scheduleRender(showOriginal) {
+    cancelAnimationFrame(ed.renderRaf);
+    ed.renderRaf = requestAnimationFrame(() => {
+      if (!ed.img) return;
+      const maxDim = ed.isScrubbing ? 560 : 880;
+      Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal });
+      if (ed.tier1 === 'crop') positionCropFrame();
+    });
+  }
+
+  function setConfirmMode(active, title) {
+    $('edConfirmBar').classList.toggle('show', active);
+    $('edConfirmTitle').textContent = title || '';
+    $('edTier1Bar').style.display = active ? 'none' : 'flex';
+    $('edTier2Bar').style.display = (!active && ed.tier1 === 'edit') ? 'flex' : 'none';
+  }
+
+  function setEditorTier1(t1) {
+    if (t1 === 'retouch') {
+      showComingSoon('AI Portrait Retouch', 'Automatic skin smoothing, blemish removal, and eye enhancement are coming soon to CeloraPRO.');
+      return;
+    }
+    if (t1 === 'masking') {
+      showComingSoon('AI Subject & Sky Masking', 'One-tap Subject, Sky, and Background selective masks are coming soon to CeloraPRO.');
+      return;
+    }
+    if (t1 === 'remove') {
+      showComingSoon('Generative Object Remove', 'Brush over unwanted people or distractions to erase them seamlessly — coming soon to CeloraPRO.');
+      return;
+    }
+    ed.tier1 = t1;
+    ed.subModal = null;
+    ed.wbEyedropper = false;
+    $('wbLoupe').classList.remove('show');
+    $('cropOverlay').classList.toggle('show', t1 === 'crop');
+
+    document.querySelectorAll('.t1-btn').forEach((b) => b.classList.toggle('active', b.dataset.t1 === t1));
+    if (t1 === 'crop' || t1 === 'presets') {
+      ed.snapshotBeforeModal = Engine.cloneState(ed.state);
+      setConfirmMode(true, t1 === 'crop' ? 'Crop' : 'Presets');
+    } else {
+      setConfirmMode(false);
+    }
+    renderEditorDrawer();
+    if (t1 === 'crop') setTimeout(positionCropFrame, 30);
+  }
+
+  function setEditorTier2(t2) {
+    if (t2 === 'auto') {
+      pushUndo();
+      const autoAdj = Engine.computeAutoAdjustments(ed.img);
+      Object.assign(ed.state, autoAdj);
+      scheduleRender();
+      showToast('Auto-enhanced Light & Color');
+      renderEditorDrawer();
+      return;
+    }
+    ed.tier2 = t2;
+    ed.subModal = null;
+    ed.wbEyedropper = false;
+    $('wbLoupe').classList.remove('show');
+    document.querySelectorAll('.t2-btn').forEach((b) => b.classList.toggle('active', b.dataset.t2 === t2));
+    if (t2 === 'profiles') {
+      ed.snapshotBeforeModal = Engine.cloneState(ed.state);
+      setConfirmMode(true, 'Profiles');
+    } else {
+      setConfirmMode(false);
+    }
+    renderEditorDrawer();
+  }
+
+  // Build a Focus-Scrub enabled slider row
+  function buildSlider(cfg) {
+    const row = document.createElement('div');
+    const val = cfg.get();
+    const isMod = Math.abs(val - (cfg.def || 0)) > 0.001;
+    row.className = 'slider-row' + (isMod ? ' modified' : '');
+    const fmt = cfg.fmt || ((v) => (cfg.step < 1 ? (v > 0 ? '+' : '') + Number(v).toFixed(2) : (v > 0 && cfg.min < 0 ? '+' + Math.round(v) : String(Math.round(v)))));
+    row.innerHTML = `
+      <div class="slider-head">
+        <span class="slider-lbl">${cfg.label}</span>
+        <span class="slider-val">${fmt(val)}</span>
+      </div>
+      <input class="cp-range ${cfg.grad || ''}" type="range" min="${cfg.min}" max="${cfg.max}" step="${cfg.step || 1}" value="${val}" />`;
+    const input = row.querySelector('input');
+    const valEl = row.querySelector('.slider-val');
+
+    const startScrub = () => {
+      pushUndo();
+      ed.isScrubbing = true;
+      row.classList.add('is-active-slider');
+      $('editorScreen').classList.add('scrubbing');
+      $('scrubPill').textContent = `${cfg.label}: ${fmt(parseFloat(input.value))}`;
+      $('scrubPill').classList.add('show');
+    };
+    const endScrub = () => {
+      if (!ed.isScrubbing) return;
+      ed.isScrubbing = false;
+      row.classList.remove('is-active-slider');
+      $('editorScreen').classList.remove('scrubbing');
+      $('scrubPill').classList.remove('show');
+      scheduleRender();
+      if (cfg.onRelease) cfg.onRelease();
+    };
+
+    input.addEventListener('pointerdown', startScrub);
+    input.addEventListener('pointerup', endScrub);
+    input.addEventListener('pointercancel', endScrub);
+    input.addEventListener('change', endScrub);
+    input.addEventListener('input', () => {
+      const v = parseFloat(input.value);
+      cfg.set(v);
+      const txt = fmt(v);
+      valEl.textContent = txt;
+      row.classList.toggle('modified', Math.abs(v - (cfg.def || 0)) > 0.001);
+      $('scrubPill').textContent = `${cfg.label}: ${txt}`;
+      scheduleRender();
+    });
+    // Double-tap label to reset slider
+    row.querySelector('.slider-head').addEventListener('dblclick', () => {
+      pushUndo();
+      const d = cfg.def || 0;
+      cfg.set(d);
+      input.value = d;
+      valEl.textContent = fmt(d);
+      row.classList.remove('modified');
+      scheduleRender();
+      if (cfg.onRelease) cfg.onRelease();
+    });
+    return row;
+  }
+
+  // =========================================================
+  // RENDER EDITOR DRAWER (ALL TOOLS & SUB-MODALS)
+  // =========================================================
+  function renderEditorDrawer() {
+    const body = $('edDrawerBody');
+    body.innerHTML = '';
+
+    // 1. Sub-modals (Tone Curve / Color Grading / 8-Color Mix)
+    if (ed.subModal === 'curve') { renderCurvePanel(body); return; }
+    if (ed.subModal === 'grading') { renderGradingPanel(body); return; }
+    if (ed.subModal === 'colormix') { renderColorMixPanel(body); return; }
+
+    // 2. Tier 1 Panels
+    if (ed.tier1 === 'ai') { renderAiStylesPanel(body); return; }
+    if (ed.tier1 === 'presets') { renderPresetsPanel(body); return; }
+    if (ed.tier1 === 'crop') { renderCropPanel(body); return; }
+
+    // 3. Tier 2 Edit Sub-Panels
+    if (ed.tier2 === 'light') {
+      const aux = document.createElement('div');
+      aux.className = 'ed-aux-row';
+      aux.innerHTML = `
+        <button class="pill-toggle" id="hdrToggleBtn">
+          <span class="ios-switch ${ed.state.hdr ? 'on' : ''}"></span>
+          <span>HDR</span>
+        </button>
+        <button class="ed-chip-btn" id="openCurveBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20C9 20 15 4 21 4"/></svg>
+          <span>Curve</span>
+        </button>`;
+      body.appendChild(aux);
+      aux.querySelector('#hdrToggleBtn').addEventListener('click', () => {
+        pushUndo();
+        ed.state.hdr = ed.state.hdr ? 0 : 1;
+        scheduleRender();
+        renderEditorDrawer();
+      });
+      aux.querySelector('#openCurveBtn').addEventListener('click', () => {
+        ed.snapshotBeforeModal = Engine.cloneState(ed.state);
+        ed.subModal = 'curve';
+        setConfirmMode(true, 'Curve');
+        renderEditorDrawer();
+      });
+      [
+        { label: 'Exposure',   key: 'exposure',   min: -3,   max: 3,   step: 0.02 },
+        { label: 'Contrast',   key: 'contrast',   min: -100, max: 100, step: 1 },
+        { label: 'Highlights', key: 'highlights', min: -100, max: 100, step: 1 },
+        { label: 'Shadows',    key: 'shadows',    min: -100, max: 100, step: 1 },
+        { label: 'Whites',     key: 'whites',     min: -100, max: 100, step: 1 },
+        { label: 'Blacks',     key: 'blacks',     min: -100, max: 100, step: 1 },
+      ].forEach((s) => body.appendChild(buildSlider({
+        label: s.label, min: s.min, max: s.max, step: s.step, def: 0,
+        get: () => ed.state[s.key], set: (v) => { ed.state[s.key] = v; }
+      })));
+      return;
+    }
+
+    if (ed.tier2 === 'color') {
+      const aux = document.createElement('div');
+      aux.className = 'ed-aux-row';
+      aux.innerHTML = `
+        <button class="pill-toggle" id="bwToggleBtn">
+          <span class="ios-switch ${ed.state.bw ? 'on' : ''}"></span>
+          <span>B&amp;W</span>
+        </button>
+        <div style="display:flex;gap:6px;">
+          <button class="ed-chip-btn" id="openGradingBtn">Grading</button>
+          <button class="ed-chip-btn" id="openColorMixBtn">Color mix</button>
+        </div>`;
+      body.appendChild(aux);
+      aux.querySelector('#bwToggleBtn').addEventListener('click', () => {
+        pushUndo();
+        ed.state.bw = ed.state.bw ? 0 : 1;
+        scheduleRender();
+        renderEditorDrawer();
+      });
+      aux.querySelector('#openGradingBtn').addEventListener('click', () => {
+        ed.snapshotBeforeModal = Engine.cloneState(ed.state);
+        ed.subModal = 'grading';
+        setConfirmMode(true, 'Color grading');
+        renderEditorDrawer();
+      });
+      aux.querySelector('#openColorMixBtn').addEventListener('click', () => {
+        ed.snapshotBeforeModal = Engine.cloneState(ed.state);
+        ed.subModal = 'colormix';
+        setConfirmMode(true, 'Color mix');
+        renderEditorDrawer();
+      });
+
+      const wbRow = document.createElement('div');
+      wbRow.className = 'ed-aux-row';
+      wbRow.innerHTML = `
+        <div style="display:flex;align-items:center;gap:8px;font-size:13px;">
+          <span style="color:var(--muted);">White balance</span>
+          <select id="wbModeSel" style="background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:4px 8px;font-size:12.5px;color:#fff;">
+            <option value="As shot">As shot</option>
+            <option value="Auto">Auto</option>
+            <option value="Custom">Custom</option>
+          </select>
+        </div>
+        <button class="ed-chip-btn ${ed.wbEyedropper ? 'active' : ''}" id="wbDropBtn" title="Eyedropper">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 22l4-1 11-11-3-3L3 18l-1 4z"/><path d="M14 7l3 3"/></svg>
+        </button>`;
+      body.appendChild(wbRow);
+      const wbSel = wbRow.querySelector('#wbModeSel');
+      wbSel.value = ed.state.wbMode || 'As shot';
+      wbSel.addEventListener('change', () => {
+        pushUndo();
+        ed.state.wbMode = wbSel.value;
+        if (wbSel.value === 'As shot') { ed.state.temp = 0; ed.state.tint = 0; }
+        else if (wbSel.value === 'Auto') { ed.state.temp = 6; ed.state.tint = -2; }
+        scheduleRender();
+        renderEditorDrawer();
+      });
+      wbRow.querySelector('#wbDropBtn').addEventListener('click', () => {
+        ed.wbEyedropper = !ed.wbEyedropper;
+        if (!ed.wbEyedropper) $('wbLoupe').classList.remove('show');
+        else showToast('Tap any neutral area on the photo');
+        renderEditorDrawer();
+      });
+
+      [
+        { label: 'Temp',       key: 'temp',       grad: 'grad-temp' },
+        { label: 'Tint',       key: 'tint',       grad: 'grad-tint' },
+        { label: 'Vibrance',   key: 'vibrance',   grad: 'grad-vib' },
+        { label: 'Saturation', key: 'saturation', grad: 'grad-sat' },
+      ].forEach((s) => body.appendChild(buildSlider({
+        label: s.label, min: -100, max: 100, step: 1, def: 0, grad: s.grad,
+        get: () => ed.state[s.key], set: (v) => { ed.state[s.key] = v; }
+      })));
+      return;
+    }
+
+    if (ed.tier2 === 'blur') {
+      body.appendChild(buildSlider({
+        label: 'Blur Amount', min: 0, max: 100, step: 1, def: 0,
+        get: () => ed.state.blur, set: (v) => { ed.state.blur = v; },
+        onRelease: () => renderEditorDrawer()
+      }));
+      if (ed.state.blur > 0) {
+        body.appendChild(buildSlider({
+          label: 'Focus Feather', min: 0, max: 100, step: 1, def: 50,
+          get: () => ed.state.blurFeather, set: (v) => { ed.state.blurFeather = v; }
+        }));
+      }
+      return;
+    }
+
+    if (ed.tier2 === 'effects') {
+      const tabs = document.createElement('div');
+      tabs.className = 'ed-subtabs';
+      [['effects', 'Effects'], ['vignette', 'Vignette'], ['grain', 'Grain'], ['glow', 'Glow']].forEach(([id, lbl]) => {
+        const b = document.createElement('button');
+        b.className = 'ed-subtab' + (ed.effectsTab === id ? ' active' : '');
+        b.textContent = lbl;
+        b.addEventListener('click', () => { ed.effectsTab = id; renderEditorDrawer(); });
+        tabs.appendChild(b);
+      });
+      body.appendChild(tabs);
+
+      if (ed.effectsTab === 'effects') {
+        ['Texture', 'Clarity', 'Dehaze'].forEach((lbl) => {
+          const k = lbl.toLowerCase();
+          body.appendChild(buildSlider({
+            label: lbl, min: -100, max: 100, step: 1, def: 0,
+            get: () => ed.state[k], set: (v) => { ed.state[k] = v; }
+          }));
+        });
+      } else if (ed.effectsTab === 'vignette') {
+        body.appendChild(buildSlider({
+          label: 'Vignette', min: -100, max: 100, step: 1, def: 0,
+          get: () => ed.state.vignette, set: (v) => { ed.state.vignette = v; },
+          onRelease: () => renderEditorDrawer()
+        }));
+        if (Math.abs(ed.state.vignette) > 0) {
+          body.appendChild(buildSlider({ label: 'Midpoint', min: 0, max: 100, step: 1, def: 50, get: () => ed.state.vigMidpoint, set: (v) => { ed.state.vigMidpoint = v; } }));
+          body.appendChild(buildSlider({ label: 'Feather',  min: 0, max: 100, step: 1, def: 50, get: () => ed.state.vigFeather,  set: (v) => { ed.state.vigFeather = v; } }));
+        }
+      } else if (ed.effectsTab === 'grain') {
+        body.appendChild(buildSlider({
+          label: 'Grain', min: 0, max: 100, step: 1, def: 0,
+          get: () => ed.state.grain, set: (v) => { ed.state.grain = v; },
+          onRelease: () => renderEditorDrawer()
+        }));
+        if (ed.state.grain > 0) {
+          body.appendChild(buildSlider({ label: 'Size',      min: 0, max: 100, step: 1, def: 25, get: () => ed.state.grainSize,      set: (v) => { ed.state.grainSize = v; } }));
+          body.appendChild(buildSlider({ label: 'Roughness', min: 0, max: 100, step: 1, def: 50, get: () => ed.state.grainRoughness, set: (v) => { ed.state.grainRoughness = v; } }));
+        }
+      } else if (ed.effectsTab === 'glow') {
+        if (ed.state.glow > 0) {
+          const stRow = document.createElement('div');
+          stRow.className = 'ed-aux-row';
+          stRow.innerHTML = `
+            <span style="color:var(--muted);font-size:13px;">Style</span>
+            <select id="glowStyleSel" style="background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:5px 10px;font-size:13px;color:#fff;">
+              <option value="Bloom">Bloom</option>
+              <option value="Diffusion">Diffusion</option>
+              <option value="Halation">Halation</option>
+              <option value="Motion">Motion</option>
+              <option value="Streak">Streak</option>
+            </select>`;
+          body.appendChild(stRow);
+          const sel = stRow.querySelector('#glowStyleSel');
+          sel.value = ed.state.glowStyle || 'Bloom';
+          sel.addEventListener('change', () => { pushUndo(); ed.state.glowStyle = sel.value; scheduleRender(); });
+        }
+        body.appendChild(buildSlider({
+          label: 'Glow', min: 0, max: 100, step: 1, def: 0,
+          get: () => ed.state.glow, set: (v) => { ed.state.glow = v; },
+          onRelease: () => renderEditorDrawer()
+        }));
+        if (ed.state.glow > 0) {
+          body.appendChild(buildSlider({ label: 'Range',  min: 0,    max: 100, step: 1, def: 50, get: () => ed.state.glowRange,  set: (v) => { ed.state.glowRange = v; } }));
+          body.appendChild(buildSlider({ label: 'Spread', min: 0,    max: 100, step: 1, def: 50, get: () => ed.state.glowSpread, set: (v) => { ed.state.glowSpread = v; } }));
+          body.appendChild(buildSlider({ label: 'Warmth', min: -100, max: 100, step: 1, def: 0,  get: () => ed.state.glowWarmth, set: (v) => { ed.state.glowWarmth = v; } }));
+        }
+      }
+      return;
+    }
+
+    if (ed.tier2 === 'detail') {
+      const tabs = document.createElement('div');
+      tabs.className = 'ed-subtabs';
+      [['sharpening', 'Sharpening'], ['noise', 'Noise'], ['color_noise', 'Color noise']].forEach(([id, lbl]) => {
+        const b = document.createElement('button');
+        b.className = 'ed-subtab' + (ed.detailTab === id ? ' active' : '');
+        b.textContent = lbl;
+        b.addEventListener('click', () => { ed.detailTab = id; renderEditorDrawer(); });
+        tabs.appendChild(b);
+      });
+      body.appendChild(tabs);
+
+      if (ed.detailTab === 'sharpening') {
+        body.appendChild(buildSlider({
+          label: 'Sharpening', min: 0, max: 100, step: 1, def: 0,
+          get: () => ed.state.sharpening, set: (v) => { ed.state.sharpening = v; },
+          onRelease: () => renderEditorDrawer()
+        }));
+        if (ed.state.sharpening > 0) {
+          body.appendChild(buildSlider({ label: 'Radius',  min: 0.5, max: 3.0, step: 0.1, def: 1.0, fmt: (v) => Number(v).toFixed(1), get: () => ed.state.sharpRadius, set: (v) => { ed.state.sharpRadius = v; } }));
+          body.appendChild(buildSlider({ label: 'Detail',  min: 0,   max: 100, step: 1,   def: 25,  get: () => ed.state.sharpDetail,  set: (v) => { ed.state.sharpDetail = v; } }));
+          body.appendChild(buildSlider({ label: 'Masking', min: 0,   max: 100, step: 1,   def: 0,   get: () => ed.state.sharpMasking, set: (v) => { ed.state.sharpMasking = v; } }));
+        }
+      } else if (ed.detailTab === 'noise') {
+        body.appendChild(buildSlider({
+          label: 'Luminance', min: 0, max: 100, step: 1, def: 0,
+          get: () => ed.state.noiseLum, set: (v) => { ed.state.noiseLum = v; },
+          onRelease: () => renderEditorDrawer()
+        }));
+        if (ed.state.noiseLum > 0) {
+          body.appendChild(buildSlider({ label: 'Detail',   min: 0, max: 100, step: 1, def: 50, get: () => ed.state.noiseDetail,   set: (v) => { ed.state.noiseDetail = v; } }));
+          body.appendChild(buildSlider({ label: 'Contrast', min: 0, max: 100, step: 1, def: 0,  get: () => ed.state.noiseContrast, set: (v) => { ed.state.noiseContrast = v; } }));
+        }
+      } else {
+        body.appendChild(buildSlider({
+          label: 'Color noise reduction', min: 0, max: 100, step: 1, def: 0,
+          get: () => ed.state.colorNoise, set: (v) => { ed.state.colorNoise = v; },
+          onRelease: () => renderEditorDrawer()
+        }));
+        if (ed.state.colorNoise > 0) {
+          body.appendChild(buildSlider({ label: 'Detail',     min: 0, max: 100, step: 1, def: 50, get: () => ed.state.colorNoiseDetail, set: (v) => { ed.state.colorNoiseDetail = v; } }));
+          body.appendChild(buildSlider({ label: 'Smoothness', min: 0, max: 100, step: 1, def: 50, get: () => ed.state.colorNoiseSmooth, set: (v) => { ed.state.colorNoiseSmooth = v; } }));
+        }
+      }
+      return;
+    }
+
+    if (ed.tier2 === 'optics') {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding:6px 0;';
+      wrap.innerHTML = `
+        <button class="pill-toggle" id="optCaBtn"><span class="ios-switch ${ed.state.opticCA ? 'on' : ''}"></span><span>Remove chromatic aberration</span></button>
+        <button class="pill-toggle" id="optLensBtn"><span class="ios-switch ${ed.state.opticLens ? 'on' : ''}"></span><span>Enable lens corrections</span></button>`;
+      body.appendChild(wrap);
+      wrap.querySelector('#optCaBtn').addEventListener('click', () => { pushUndo(); ed.state.opticCA = ed.state.opticCA ? 0 : 1; scheduleRender(); renderEditorDrawer(); });
+      wrap.querySelector('#optLensBtn').addEventListener('click', () => { pushUndo(); ed.state.opticLens = ed.state.opticLens ? 0 : 1; scheduleRender(); renderEditorDrawer(); });
+      return;
+    }
+
+    if (ed.tier2 === 'profiles') {
+      const strip = document.createElement('div');
+      strip.className = 'thumb-strip';
+      Engine.PROFILES.forEach((p) => {
+        const isFav = app.favProfiles.includes(p.id);
+        const item = document.createElement('button');
+        item.className = 'thumb-item' + (ed.state.profile === p.id ? ' active' : '');
+        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas>${isFav ? '<span class="thumb-fav">★</span>' : ''}</div><span class="thumb-lbl">${p.name}</span>`;
+        const c = item.querySelector('canvas');
+        const st = Engine.cloneState(Engine.createDefaultState());
+        st.profile = p.id;
+        Engine.renderToCanvas(ed.img, c, st, { maxDim: 96 });
+        let pressTimer = 0;
+        item.addEventListener('pointerdown', () => {
+          pressTimer = setTimeout(() => {
+            const idx = app.favProfiles.indexOf(p.id);
+            if (idx >= 0) app.favProfiles.splice(idx, 1); else app.favProfiles.push(p.id);
+            try { localStorage.setItem('celora_fav_profiles_v1', JSON.stringify(app.favProfiles)); } catch (_) {}
+            showToast(idx >= 0 ? `Removed ${p.name} from favorites` : `Added ${p.name} to favorites`);
+            renderEditorDrawer();
+          }, 550);
+        });
+        item.addEventListener('pointerup', () => clearTimeout(pressTimer));
+        item.addEventListener('click', () => {
+          ed.state.profile = p.id;
+          scheduleRender();
+          renderEditorDrawer();
+        });
+        strip.appendChild(item);
+      });
+      body.appendChild(strip);
+    }
+  }
+
+  // =========================================================
+  // TONE CURVE, COLOR GRADING WHEELS, 8-COLOR MIX HSL
+  // =========================================================
+  function renderCurvePanel(body) {
+    const box = document.createElement('div');
+    box.className = 'curve-box';
+    box.innerHTML = `
+      <div class="curve-canvas-wrap"><canvas id="curveCanvas" width="220" height="150"></canvas></div>
+      <div class="curve-channels">
+        <button class="curve-dot ${ed.curveChannel === 'rgb' ? 'active' : ''}" data-ch="rgb" style="color:#fff"></button>
+        <button class="curve-dot ${ed.curveChannel === 'r' ? 'active' : ''}"   data-ch="r"   style="color:#EF4444"></button>
+        <button class="curve-dot ${ed.curveChannel === 'g' ? 'active' : ''}"   data-ch="g"   style="color:#22C55E"></button>
+        <button class="curve-dot ${ed.curveChannel === 'b' ? 'active' : ''}"   data-ch="b"   style="color:#3B82F6"></button>
+        <button class="ed-chip-btn" id="resetCurveBtn" style="margin-left:6px;padding:4px 10px;">Reset</button>
+      </div>`;
+    body.appendChild(box);
+    box.querySelectorAll('.curve-dot').forEach((d) => {
+      d.addEventListener('click', () => { ed.curveChannel = d.dataset.ch; renderEditorDrawer(); });
+    });
+    box.querySelector('#resetCurveBtn').addEventListener('click', () => {
+      ed.state.curves[ed.curveChannel] = ed.curveChannel === 'rgb'
+        ? [[0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]]
+        : [[0, 0], [0.5, 0.5], [1, 1]];
+      scheduleRender();
+      drawCurveCanvas();
+    });
+
+    const cv = box.querySelector('#curveCanvas');
+    const ctx = cv.getContext('2d');
+    const colorMap = { rgb: '#FFFFFF', r: '#EF4444', g: '#22C55E', b: '#3B82F6' };
+
+    function drawCurveCanvas() {
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo((W * i) / 4, 0); ctx.lineTo((W * i) / 4, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, (H * i) / 4); ctx.lineTo(W, (H * i) / 4); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(W, 0); ctx.stroke();
+
+      const pts = ed.state.curves[ed.curveChannel];
+      const lut = Engine.buildCurveLUT(pts);
+      ctx.strokeStyle = colorMap[ed.curveChannel];
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 256; i++) {
+        const x = (i / 255) * W;
+        const y = (1 - lut[i] / 255) * H;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      pts.forEach((p) => {
+        ctx.beginPath();
+        ctx.arc(p[0] * W, (1 - p[1]) * H, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#1C1C1E';
+        ctx.fill();
+        ctx.strokeStyle = colorMap[ed.curveChannel];
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+    }
+    drawCurveCanvas();
+
+    let dragIdx = -1;
+    cv.addEventListener('pointerdown', (e) => {
+      const r = cv.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / r.width;
+      const ny = 1 - (e.clientY - r.top) / r.height;
+      const pts = ed.state.curves[ed.curveChannel];
+      let best = -1, bestD = 0.14;
+      pts.forEach((p, idx) => {
+        const d = Math.hypot(p[0] - nx, p[1] - ny);
+        if (d < bestD) { bestD = d; best = idx; }
+      });
+      dragIdx = best;
+      if (dragIdx >= 0) cv.setPointerCapture(e.pointerId);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (dragIdx < 0) return;
+      const r = cv.getBoundingClientRect();
+      const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      ed.state.curves[ed.curveChannel][dragIdx][1] = ny;
+      drawCurveCanvas();
+      scheduleRender();
+    });
+    cv.addEventListener('pointerup', () => { dragIdx = -1; });
+  }
+
+  function renderGradingPanel(body) {
+    const wKey = ed.gradingWheel;
+    const g = ed.state.grading[wKey];
+    const wrap = document.createElement('div');
+    wrap.className = 'wheel-wrap';
+    wrap.innerHTML = `
+      <div class="wheel-tabs">
+        <button class="wheel-tab-dot ${wKey === 'shadows' ? 'active' : ''}" data-w="shadows" title="Shadows">S</button>
+        <button class="wheel-tab-dot ${wKey === 'midtones' ? 'active' : ''}" data-w="midtones" title="Midtones">M</button>
+        <button class="wheel-tab-dot ${wKey === 'highlights' ? 'active' : ''}" data-w="highlights" title="Highlights">H</button>
+        <button class="wheel-tab-dot ${wKey === 'global' ? 'active' : ''}" data-w="global" title="Global">G</button>
+      </div>
+      <div class="color-wheel" id="colorWheel"><div class="wheel-knob" id="wheelKnob"></div></div>
+      <div style="font-size:12px;color:var(--muted);" id="wheelReadout">${wKey.charAt(0).toUpperCase() + wKey.slice(1)} · Hue ${Math.round(g.h)} · Sat ${Math.round(g.s)}</div>`;
+    body.appendChild(wrap);
+    wrap.querySelectorAll('.wheel-tab-dot').forEach((b) => {
+      b.addEventListener('click', () => { ed.gradingWheel = b.dataset.w; renderEditorDrawer(); });
+    });
+
+    const wheel = wrap.querySelector('#colorWheel');
+    const knob = wrap.querySelector('#wheelKnob');
+    const readout = wrap.querySelector('#wheelReadout');
+
+    function placeKnob() {
+      const rad = (g.h * Math.PI) / 180;
+      const dist = (g.s / 100) * 56;
+      knob.style.left = (66 + Math.cos(rad) * dist) + 'px';
+      knob.style.top = (66 + Math.sin(rad) * dist) + 'px';
+      readout.textContent = `${wKey.charAt(0).toUpperCase() + wKey.slice(1)} · Hue ${Math.round(g.h)} · Sat ${Math.round(g.s)}`;
+    }
+    placeKnob();
+
+    let dragging = false;
+    function updateFromEvent(e) {
+      const r = wheel.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      const dist = Math.min(r.width / 2 - 6, Math.hypot(dx, dy));
+      const ang = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+      g.h = Math.round(ang);
+      g.s = Math.round((dist / (r.width / 2 - 6)) * 100);
+      placeKnob();
+      scheduleRender();
+    }
+    wheel.addEventListener('pointerdown', (e) => { dragging = true; wheel.setPointerCapture(e.pointerId); updateFromEvent(e); });
+    wheel.addEventListener('pointermove', (e) => { if (dragging) updateFromEvent(e); });
+    wheel.addEventListener('pointerup', () => { dragging = false; });
+    wheel.addEventListener('dblclick', () => { g.h = 0; g.s = 0; g.l = 0; placeKnob(); scheduleRender(); renderEditorDrawer(); });
+
+    body.appendChild(buildSlider({
+      label: 'Luminance', min: -100, max: 100, step: 1, def: 0,
+      get: () => g.l, set: (v) => { g.l = v; }
+    }));
+  }
+
+  function renderColorMixPanel(body) {
+    const dots = document.createElement('div');
+    dots.className = 'hsl-dots';
+    Engine.HSL_CHANNELS.forEach((ch) => {
+      const b = document.createElement('button');
+      b.className = 'hsl-dot' + (ed.hslChannel === ch.id ? ' active' : '');
+      b.style.setProperty('--c', ch.hex);
+      b.title = ch.label;
+      b.addEventListener('click', () => { ed.hslChannel = ch.id; renderEditorDrawer(); });
+      dots.appendChild(b);
+    });
+    body.appendChild(dots);
+    const cur = ed.state.hsl[ed.hslChannel];
+    body.appendChild(buildSlider({ label: 'Hue',        min: -100, max: 100, step: 1, def: 0, grad: 'grad-vib', get: () => cur.h, set: (v) => { cur.h = v; } }));
+    body.appendChild(buildSlider({ label: 'Saturation', min: -100, max: 100, step: 1, def: 0, grad: 'grad-sat', get: () => cur.s, set: (v) => { cur.s = v; } }));
+    body.appendChild(buildSlider({ label: 'Luminance',  min: -100, max: 100, step: 1, def: 0, get: () => cur.l, set: (v) => { cur.l = v; } }));
+  }
+
+  // =========================================================
+  // PRESETS PANEL
+  // =========================================================
+  function renderPresetsPanel(body) {
+    const tabs = document.createElement('div');
+    tabs.className = 'ed-subtabs';
+    ['Recommended', 'Categories', 'Yours'].forEach((t) => {
+      const b = document.createElement('button');
+      b.className = 'ed-subtab' + (ed.presetTab === t ? ' active' : '');
+      b.textContent = t;
+      b.addEventListener('click', () => { ed.presetTab = t; renderEditorDrawer(); });
+      tabs.appendChild(b);
+    });
+    body.appendChild(tabs);
+
+    if (ed.presetTab === 'Recommended') {
+      const chips = document.createElement('div');
+      chips.className = 'chip-row';
+      chips.style.padding = '0 0 10px';
+      ['All', 'Subtle', 'Strong', 'B&W', 'Cool', 'Warm'].forEach((c) => {
+        const b = document.createElement('button');
+        b.className = 'chip-btn' + (ed.presetChip === c ? ' active' : '');
+        b.textContent = c;
+        b.addEventListener('click', () => { ed.presetChip = c; renderEditorDrawer(); });
+        chips.appendChild(b);
+      });
+      body.appendChild(chips);
+
+      const strip = document.createElement('div');
+      strip.className = 'thumb-strip';
+      const list = ed.presetChip === 'All' ? Engine.BUILTIN_PRESETS : Engine.BUILTIN_PRESETS.filter((p) => p.cat === ed.presetChip);
+      list.forEach((p) => {
+        const item = document.createElement('button');
+        item.className = 'thumb-item';
+        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${p.name}</span>`;
+        Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.mergePreset(Engine.createDefaultState(), p.adj), { maxDim: 96 });
+        item.addEventListener('click', () => {
+          ed.state = Engine.mergePreset(Engine.createDefaultState(), p.adj);
+          scheduleRender();
+          showToast(p.name);
+        });
+        strip.appendChild(item);
+      });
+      body.appendChild(strip);
+      return;
+    }
+
+    if (ed.presetTab === 'Categories') {
+      const groups = ['Color', 'Creative', 'B&W', 'Portraits'];
+      groups.forEach((g) => {
+        const count = Engine.BUILTIN_PRESETS.filter((p) => p.group === g).length;
+        const row = document.createElement('button');
+        row.className = 'set-row';
+        row.style.padding = '11px 2px';
+        row.innerHTML = `<span>${g}</span><span style="color:var(--muted)">${count} ›</span>`;
+        row.addEventListener('click', () => { ed.presetTab = 'Recommended'; ed.presetChip = g === 'B&W' ? 'B&W' : 'All'; renderEditorDrawer(); });
+        body.appendChild(row);
+      });
+      return;
+    }
+
+    // Yours tab
+    if (!app.customPresets.length) {
+      body.innerHTML += `<div style="text-align:center;color:var(--muted);padding:18px 8px;font-size:13px;">No saved presets yet. Tap <strong>··· → Create preset</strong> in the editor to save your current look.</div>`;
+    } else {
+      const strip = document.createElement('div');
+      strip.className = 'thumb-strip';
+      app.customPresets.forEach((p) => {
+        const item = document.createElement('button');
+        item.className = 'thumb-item';
+        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${p.name}</span>`;
+        Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.mergePreset(Engine.createDefaultState(), p.adj), { maxDim: 96 });
+        item.addEventListener('click', () => {
+          ed.state = Engine.mergePreset(Engine.createDefaultState(), p.adj);
+          scheduleRender();
+          showToast(p.name);
+        });
+        strip.appendChild(item);
+      });
+      body.appendChild(strip);
+    }
+  }
+
+  // =========================================================
+  // CROP & STRAIGHTEN PANEL
+  // =========================================================
+  function positionCropFrame() {
+    const cv = $('editorCanvas');
+    const stage = $('edStage');
+    const frame = $('cropFrame');
+    if (!cv || !frame || !stage) return;
+    const sr = stage.getBoundingClientRect();
+    const cr = cv.getBoundingClientRect();
+    const c = ed.state.crop;
+    frame.style.left = (cr.left - sr.left + c.x * cr.width) + 'px';
+    frame.style.top = (cr.top - sr.top + c.y * cr.height) + 'px';
+    frame.style.width = (c.w * cr.width) + 'px';
+    frame.style.height = (c.h * cr.height) + 'px';
+  }
+
+  function applyAspectRatio(ratio) {
+    if (!ed.img) return;
+    const iw = ed.img.naturalWidth || 1, ih = ed.img.naturalHeight || 1;
+    const imgRatio = iw / ih;
+    let w = 1, h = 1;
+    if (ratio > imgRatio) { h = imgRatio / ratio; }
+    else { w = ratio / imgRatio; }
+    ed.state.crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+    positionCropFrame();
+    closeAllPopovers();
+  }
+
+  function renderCropPanel(body) {
+    const dial = document.createElement('div');
+    dial.className = 'dial-wrap';
+    dial.innerHTML = `<span class="dial-val">${(ed.state.straighten || 0).toFixed(1)}°</span>`;
+    dial.appendChild(buildSlider({
+      label: 'Straighten', min: -45, max: 45, step: 0.5, def: 0,
+      fmt: (v) => `${Number(v).toFixed(1)}°`,
+      get: () => ed.state.straighten || 0,
+      set: (v) => { ed.state.straighten = v; dial.querySelector('.dial-val').textContent = `${Number(v).toFixed(1)}°`; }
+    }));
+    body.appendChild(dial);
+
+    const row = document.createElement('div');
+    row.className = 'ed-aux-row';
+    row.style.justifyContent = 'space-around';
+    row.innerHTML = `
+      <button class="ed-chip-btn" id="cropExpandBtn">Expand <span style="font-size:9px;color:var(--blue-bright)">SOON</span></button>
+      <button class="ed-chip-btn" id="cropOrigBtn">Original</button>
+      <button class="ed-chip-btn" id="cropRatiosBtn">Ratios ▾</button>
+      <button class="ed-chip-btn" id="cropIgBtn">Instagram ▾</button>
+      <button class="ed-chip-btn" id="cropRotBtn">90°</button>`;
+    body.appendChild(row);
+
+    row.querySelector('#cropExpandBtn').addEventListener('click', () => {
+      showComingSoon('Generative Expand', 'AI outpainting to expand any photo beyond its original frame is coming soon to CeloraPRO.');
+    });
+    row.querySelector('#cropOrigBtn').addEventListener('click', () => {
+      ed.state.crop = { x: 0, y: 0, w: 1, h: 1 };
+      ed.state.straighten = 0;
+      scheduleRender();
+      renderEditorDrawer();
+    });
+    row.querySelector('#cropRotBtn').addEventListener('click', () => {
+      ed.state.rotate90 = ((ed.state.rotate90 || 0) + 90) % 360;
+      scheduleRender();
+    });
+    row.querySelector('#cropRatiosBtn').addEventListener('click', () => {
+      const pop = $('cropRatioPop');
+      pop.innerHTML = '';
+      [['1 × 1', 1], ['2 × 3', 2/3], ['3 × 4', 3/4], ['4 × 5', 4/5], ['5 × 7', 5/7], ['9 × 16', 9/16], ['16 × 9', 16/9]].forEach(([lbl, r]) => {
+        const b = document.createElement('button');
+        b.className = 'pop-item';
+        b.textContent = lbl;
+        b.addEventListener('click', () => applyAspectRatio(r));
+        pop.appendChild(b);
+      });
+      togglePopover('cropRatioPop');
+    });
+    row.querySelector('#cropIgBtn').addEventListener('click', () => {
+      const pop = $('cropRatioPop');
+      pop.innerHTML = '';
+      [['Square (1:1)', 1], ['Story / Reels (9:16)', 9/16], ['Portrait (4:5)', 4/5], ['Landscape (1.91:1)', 1.91], ['TikTok (9:16)', 9/16]].forEach(([lbl, r]) => {
+        const b = document.createElement('button');
+        b.className = 'pop-item';
+        b.textContent = lbl;
+        b.addEventListener('click', () => applyAspectRatio(r));
+        pop.appendChild(b);
+      });
+      togglePopover('cropRatioPop');
+    });
+  }
+
+  // =========================================================
+  // AI STYLES PANEL (PHOTO / VIDEO / GIF BACKEND INTEGRATION)
+  // =========================================================
+  function renderAiStylesPanel(body) {
+    const modes = document.createElement('div');
+    modes.className = 'ai-mode-pills';
+    [['image', 'Photo AI'], ['video', 'Video AI'], ['gif', 'GIF AI']].forEach(([m, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'ai-mode-pill' + (ed.aiMode === m ? ' active' : '');
+      b.textContent = lbl;
+      b.addEventListener('click', () => { ed.aiMode = m; renderEditorDrawer(); });
+      modes.appendChild(b);
+    });
+    body.appendChild(modes);
+
+    const strip = document.createElement('div');
+    strip.className = 'thumb-strip';
+    app.aiStyles.forEach((s) => {
+      const item = document.createElement('button');
+      item.className = 'thumb-item' + (ed.aiSelectedStyle === s.id ? ' active' : '');
+      item.innerHTML = `<div class="thumb-box"><img src="${s.img}" alt="${s.name}"/></div><span class="thumb-lbl">${s.name}</span>`;
+      item.addEventListener('click', () => { ed.aiSelectedStyle = s.id; renderEditorDrawer(); });
+      strip.appendChild(item);
+    });
+    body.appendChild(strip);
+
+    const goBtn = document.createElement('button');
+    goBtn.className = 'btn-blue';
+    goBtn.style.marginTop = '8px';
+    goBtn.textContent = ed.aiMode === 'image' ? 'Apply AI Style to Photo' : (ed.aiMode === 'video' ? 'Pick Video & Stylize' : 'Pick Clip & Create AI GIF');
+    goBtn.addEventListener('click', () => runAiStylizeJob());
+    body.appendChild(goBtn);
+  }
+
+  async function runAiStylizeJob() {
+    if (!app.token) {
+      showToast('Sign in to use CeloraPRO AI Styles');
+      openAuthScreen('login');
+      return;
+    }
+    if (ed.aiMode !== 'image') {
+      $('fileVideoInput').onchange = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        await submitAiJob(ed.aiMode === 'video' ? '/api/video' : '/api/gif', f, ed.aiMode === 'video' ? 'video' : 'media_file');
+      };
+      $('fileVideoInput').click();
+      return;
+    }
+    // Convert current edited canvas to JPEG blob for AI stylization
+    const dataUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 1280, quality: 0.9 });
+    const blob = await (await fetch(dataUrl)).blob();
+    const file = new File([blob], 'celora_photo.jpg', { type: 'image/jpeg' });
+    await submitAiJob('/api/image', file, 'image');
+  }
+
+  async function submitAiJob(endpoint, file, fieldName) {
+    ed.jobCancelled = false;
+    showProgress('CeloraPRO AI', 'Uploading to studio...', 12);
+    try {
+      const fd = new FormData();
+      fd.append('filter', ed.aiSelectedStyle);
+      fd.append(fieldName, file);
+      if (endpoint === '/api/image') {
+        fd.append('upscale', '1');
+        fd.append('use_pro_token', '1');
+      } else if (endpoint === '/api/video') {
+        fd.append('preserve_audio', '1');
+      } else {
+        fd.append('fps', '10');
+        fd.append('max_width', '480');
+      }
+      const r = await fetch(app.serverUrl + endpoint, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + app.token },
+        body: fd,
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.job_id) throw new Error(d.error || 'Could not start AI job.');
+
+      // Poll /api/job/<id>
+      for (let i = 0; i < 120; i++) {
+        if (ed.jobCancelled) throw new Error('Cancelled');
+        await new Promise((res) => setTimeout(res, 1500));
+        const pr = await fetch(app.serverUrl + '/api/job/' + d.job_id, {
+          headers: { 'Authorization': 'Bearer ' + app.token },
+        });
+        const pd = await pr.json();
+        showProgress('CeloraPRO AI', pd.stage || 'Rendering style...', pd.percent || Math.min(92, 20 + i * 2));
+        if (pd.status === 'done' || pd.status === 'completed') {
+          hideProgress();
+          const outUrl = pd.output_url || (pd.result && pd.result.output_url);
+          if (outUrl && endpoint === '/api/image') {
+            const fullUrl = outUrl.startsWith('http') ? outUrl : app.serverUrl + outUrl;
+            app.cloudItems.unshift({ id: d.job_id, src: fullUrl, name: ed.aiSelectedStyle, isEdit: true, kind: 'ai', badge: 'AI' });
+            renderAllLibraries();
+            openEditorWithSrc(fullUrl, 'AI Styled');
+            showToast('AI style applied!');
+          } else {
+            showToast('AI render complete! Check CeloraPRO gallery.');
+            loadCloudHistory();
+          }
+          return;
+        }
+        if (pd.status === 'failed' || pd.status === 'error') {
+          throw new Error(pd.error || 'AI render failed.');
+        }
+      }
+      throw new Error('Render timed out.');
+    } catch (err) {
+      hideProgress();
+      if (err.message !== 'Cancelled') showToast(err.message || 'AI error');
+    }
+  }
+
+  // =========================================================
+  // EXPORT & SHARE (CAPACITOR + WEB + CLOUD SYNC)
+  // =========================================================
+  function openShareSheet() {
+    if (!ed.img) return;
+    const previewUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 640, quality: 0.85 });
+    $('sharePreviewImg').src = previewUrl;
+    openSheet('shareSheet');
+  }
+
+  async function savePhotoToDevice(opts) {
+    if (!ed.img) return;
+    const o = opts || {};
+    closeSheet('shareSheet');
+    showProgress('Save Photo', o.addBorder ? 'Adding border & exporting...' : 'Exporting 1 of 1...', 45);
+    await new Promise((r) => setTimeout(r, 80));
+    try {
+      const dataUrl = Engine.exportImage(ed.img, ed.state, {
+        format: o.png ? 'image/png' : 'image/jpeg',
+        quality: 0.92,
+        maxDim: 2048,
+        addBorder: !!o.addBorder,
+      });
+      showProgress('Save Photo', 'Saving...', 82);
+
+      // Save to local edits list immediately
+      app.devicePhotos.unshift({
+        id: 'edit_' + Date.now(),
+        src: dataUrl,
+        name: ed.name + ' (Edited)',
+        date: 'Today',
+        isEdit: true,
+        kind: 'photo',
+        badge: 'EDIT',
+      });
+      renderAllLibraries();
+
+      // Background sync to CeloraPRO Cloud if signed in
+      if (app.token) {
+        fetch(app.serverUrl + '/api/creations/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + app.token },
+          body: JSON.stringify({ image_data: dataUrl, title: ed.name || 'CeloraPRO Edit' }),
+        }).catch(() => {});
+      }
+
+      const ext = o.png ? 'png' : 'jpg';
+      const fname = `CeloraPRO_${Date.now()}.${ext}`;
+      const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+      const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+
+      if (capFs && capFs.writeFile) {
+        const base64 = dataUrl.split(',')[1];
+        const written = await capFs.writeFile({ path: fname, data: base64, directory: 'DOCUMENTS' });
+        if (o.share && capShare && capShare.share) {
+          hideProgress();
+          await capShare.share({ title: 'CeloraPRO Photo', url: written.uri });
+          return;
+        }
+      } else if (o.share && navigator.share) {
+        const blob = await (await fetch(dataUrl)).blob();
+        const f = new File([blob], fname, { type: o.png ? 'image/png' : 'image/jpeg' });
+        hideProgress();
+        await navigator.share({ files: [f], title: 'CeloraPRO Photo' });
+        return;
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fname;
+        a.click();
+      }
+      showProgress('Save Photo', 'Exported 1 of 1', 100);
+      setTimeout(() => { hideProgress(); showToast('Saved to device'); }, 350);
+    } catch (err) {
+      hideProgress();
+      showToast('Export failed: ' + (err.message || 'Unknown error'));
+    }
+  }
+
+  // =========================================================
+  // BACKEND SYNC: CLOUD HISTORY, AUTH, AUTO-UPDATER
+  // =========================================================
+  async function loadCloudHistory() {
+    if (!app.token) return;
+    try {
+      const r = await fetch(app.serverUrl + '/api/history', {
+        headers: { 'Authorization': 'Bearer ' + app.token },
+      });
+      const d = await r.json();
+      if (r.ok && d.ok && Array.isArray(d.items)) {
+        app.cloudItems = d.items.map((it) => {
+          const raw = it.output_url || it.download_url || '';
+          const src = raw.startsWith('http') ? raw : (raw ? app.serverUrl + raw : '');
+          return {
+            id: it.job_id || ('cloud_' + Math.random()),
+            src,
+            name: it.style || 'CeloraPRO Cloud',
+            date: it.created_at || '',
+            isEdit: true,
+            kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
+            badge: 'CLOUD',
+          };
+        }).filter((x) => x.src);
+        renderAllLibraries();
+      }
+    } catch (_) {}
+  }
+
+  async function loadServerStyles() {
+    try {
+      const r = await fetch(app.serverUrl + '/api/styles');
+      const d = await r.json();
+      if (r.ok && d.ok && Array.isArray(d.styles) && d.styles.length) {
+        const fallbackImgs = [
+          'samples/sample_painted_anime.jpg',
+          'samples/sample_stylized_3d.jpg',
+          'samples/sample_anime_cinema.jpg',
+          'samples/sample_comic.jpg',
+          'samples/sample_shinkai.jpg',
+          'samples/sample_cel.jpg',
+        ];
+        app.aiStyles = d.styles.map((s, i) => ({
+          id: s.id,
+          name: s.name || s.label || s.id,
+          tier: String(s.id).startsWith('cloud_') ? 'Signature' : 'Instant',
+          img: fallbackImgs[i % fallbackImgs.length],
+        }));
+        renderStylesShowcase();
+      }
+    } catch (_) {}
+  }
+
+  function updateSettingsUI() {
+    $('appVersionTap').textContent = 'v' + APP_VERSION;
+    if (app.user) {
+      $('settingsUserName').textContent = app.user.fullname || app.user.name || 'CeloraPRO Creator';
+      $('settingsUserEmail').textContent = app.user.email || '';
+      $('settingsPlanBadge').textContent = app.user.is_pro ? 'CeloraPRO Active' : 'Free Plan';
+      $('setSignInOutLbl').textContent = 'Sign Out';
+      $('setDeleteAccBtn').style.display = 'flex';
+      $('cloudSyncDot').style.background = 'var(--success)';
+    } else {
+      $('settingsUserName').textContent = 'Guest';
+      $('settingsUserEmail').textContent = 'Sign in to sync Cloud Gallery & AI';
+      $('settingsPlanBadge').textContent = 'Offline Mode';
+      $('setSignInOutLbl').textContent = 'Sign In';
+      $('setDeleteAccBtn').style.display = 'none';
+      $('cloudSyncDot').style.background = 'var(--muted)';
+    }
+
+    // Mount Studio Mascot cleanly inside Settings
+    const mount = $('settingsMascotMount');
+    const picker = $('settingsMascotPicker');
+    if (window.CeloraUI && mount && picker) {
+      const curType = window.CeloraUI.getSavedBotType();
+      mount.innerHTML = '';
+      window.CeloraUI.mountBot(mount, { type: curType, size: 46 });
+      picker.innerHTML = '';
+      window.CeloraUI.BOT_TYPES.forEach((t) => {
+        const b = document.createElement('button');
+        b.className = 'mascot-opt' + (t === curType ? ' active' : '');
+        window.CeloraUI.mountBot(b, { type: t, size: 30 });
+        b.addEventListener('click', () => {
+          window.CeloraUI.setSavedBotType(t);
+          updateSettingsUI();
+        });
+        picker.appendChild(b);
+      });
+    }
+  }
+
+  function openAuthScreen(mode) {
+    app.authMode = mode || 'login';
+    const isReg = app.authMode === 'register';
+    $('authName').style.display = isReg ? 'block' : 'none';
+    $('authOtpRow').style.display = isReg ? 'flex' : 'none';
+    $('authSubmitBtn').textContent = isReg ? 'Create Account' : 'Sign In';
+    $('authToggleModeBtn').textContent = isReg ? 'Have an account? Sign In' : 'Create account';
+    $('authErr').classList.remove('show');
+    $('authScreen').classList.add('open');
+  }
+
+  function compareSemver(a, b) {
+    const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+      if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+    }
+    return 0;
+  }
+
+  async function checkForUpdates(manual, isRetry) {
+    try {
+      if (!manual && !isRetry && (Date.now() - app.lastUpdateCheckAt < 300000)) return;
+      app.lastUpdateCheckAt = Date.now();
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+      const r = await fetch(app.serverUrl + '/api/app/version', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      const d = await r.json();
+      if (!r.ok || !d || !d.latest_version) {
+        if (manual) showToast('Could not check for updates right now.');
+        return;
+      }
+      if (compareSemver(d.latest_version, APP_VERSION) > 0) {
+        if (!manual && sessionStorage.getItem('celora_dismissed_ver') === d.latest_version) return;
+        app.pendingUpdate = d;
+        $('updateVerLine').textContent = `v${APP_VERSION}  →  v${d.latest_version}`;
+        $('updateNotesBox').textContent = d.release_notes || 'CeloraPRO improvements and bug fixes.';
+        closeSheet('settingsSheet');
+        openSheet('updateSheet');
+      } else if (manual) {
+        showToast(`CeloraPRO v${APP_VERSION} is up to date`);
+      }
+    } catch (_) {
+      if (!manual && !isRetry) setTimeout(() => checkForUpdates(false, true), 14000);
+      else if (manual) showToast('Update check failed — check internet');
+    }
+  }
+
+  // =========================================================
+  // WIRE EVENTS
+  // =========================================================
+  function bindEvents() {
+    // Bottom dock tabs
+    document.querySelectorAll('.dock-btn').forEach((b) => {
+      b.addEventListener('click', () => switchTab(b.dataset.tab));
+    });
+
+    // Global click to dismiss popovers
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.lg-popover') && !e.target.closest('#topMoreBtn') && !e.target.closest('#fabImportBtn') && !e.target.closest('#edUndoBtn') && !e.target.closest('#edMoreBtn') && !e.target.closest('#cropRatiosBtn') && !e.target.closest('#cropIgBtn')) {
+        closeAllPopovers();
+      }
+    });
+
+    // Close sheet buttons
+    document.querySelectorAll('[data-close]').forEach((b) => {
+      b.addEventListener('click', () => closeSheet(b.dataset.close));
+    });
+
+    // Top bar actions
+    $('cpBrandBtn').addEventListener('click', () => switchTab('home'));
+    $('topProBtn').addEventListener('click', () => { updateSettingsUI(); openSheet('settingsSheet'); });
+    $('topNotifBtn').addEventListener('click', () => openSheet('notifSheet'));
+    $('topCloudBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Syncing CeloraPRO Cloud...'); });
+    $('topMoreBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('topMorePop'); });
+
+    // Top "..." popover
+    $('popSelectBtn').addEventListener('click', () => {
+      app.selectMode = !app.selectMode;
+      app.selectedIds.clear();
+      closeAllPopovers();
+      renderAllLibraries();
+    });
+    $('popSquareGridBtn').addEventListener('click', () => {
+      app.gridMode = 'square';
+      $('popSquareGridBtn').classList.add('active');
+      $('popJustifiedGridBtn').classList.remove('active');
+      closeAllPopovers();
+      renderAllLibraries();
+    });
+    $('popJustifiedGridBtn').addEventListener('click', () => {
+      app.gridMode = 'justified';
+      $('popJustifiedGridBtn').classList.add('active');
+      $('popSquareGridBtn').classList.remove('active');
+      closeAllPopovers();
+      renderAllLibraries();
+    });
+    $('popOpenSettingsBtn').addEventListener('click', () => { closeAllPopovers(); updateSettingsUI(); openSheet('settingsSheet'); });
+
+    // FAB Import / Camera
+    $('fabImportBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('fabAddPop'); });
+    $('fabCameraBtn').addEventListener('click', () => $('fileCameraInput').click());
+    $('popImportDeviceBtn').addEventListener('click', () => { closeAllPopovers(); $('filePhotoInput').click(); });
+    $('popImportFilesBtn').addEventListener('click', () => { closeAllPopovers(); $('filePhotoInput').click(); });
+    $('popImportCameraBtn').addEventListener('click', () => { closeAllPopovers(); $('fileCameraInput').click(); });
+
+    $('filePhotoInput').addEventListener('change', (e) => { if (e.target.files[0]) handleImportedFile(e.target.files[0]); e.target.value = ''; });
+    $('fileCameraInput').addEventListener('change', (e) => { if (e.target.files[0]) handleImportedFile(e.target.files[0]); e.target.value = ''; });
+
+    // Albums modal
+    $('cloudAlbumBtn').addEventListener('click', () => {
+      const mount = $('albumsListMount');
+      mount.innerHTML = '';
+      const allCount = app.cloudItems.length + app.devicePhotos.filter((p) => p.isEdit).length;
+      [
+        ['All photos', allCount],
+        ['Your edits', app.devicePhotos.filter((p) => p.isEdit).length],
+        ['AI Stylized', app.cloudItems.filter((i) => i.kind === 'ai').length],
+        ['Videos & GIFs', app.cloudItems.filter((i) => i.kind === 'video' || i.kind === 'gif').length],
+        ['Imports', app.devicePhotos.length],
+      ].forEach(([name, cnt]) => {
+        const row = document.createElement('button');
+        row.className = 'set-row';
+        row.innerHTML = `<span>${name}</span><span style="color:var(--muted)">${cnt}</span>`;
+        row.addEventListener('click', () => {
+          app.cloudAlbum = name;
+          closeSheet('albumsSheet');
+          renderAllLibraries();
+        });
+        mount.appendChild(row);
+      });
+      openSheet('albumsSheet');
+    });
+    $('cloudRefreshBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Refreshed CeloraPRO Cloud'); });
+
+    // Styles filter chips
+    $('stylesFilterChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('.chip-btn');
+      if (!btn) return;
+      app.stylesFilter = btn.dataset.cat;
+      $('stylesFilterChips').querySelectorAll('.chip-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      renderStylesShowcase();
+    });
+
+    // Editor Top Controls
+    $('edBackBtn').addEventListener('click', closeEditor);
+    $('edUndoBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const vList = $('popVersionsList');
+      vList.innerHTML = '';
+      ed.versions.slice(-4).forEach((v) => {
+        const b = document.createElement('button');
+        b.className = 'pop-item';
+        b.innerHTML = `<span style="font-size:13px;color:var(--muted)">↺ ${v.label}</span>`;
+        b.addEventListener('click', () => {
+          pushUndo();
+          ed.state = Engine.cloneState(v.state);
+          scheduleRender();
+          renderEditorDrawer();
+          closeAllPopovers();
+          showToast(`Restored "${v.label}"`);
+        });
+        vList.appendChild(b);
+      });
+      togglePopover('edUndoPop');
+    });
+    $('popUndoStepBtn').addEventListener('click', () => { closeAllPopovers(); doUndo(); });
+    $('popRedoStepBtn').addEventListener('click', () => { closeAllPopovers(); doRedo(); });
+    $('popResetEditsBtn').addEventListener('click', () => {
+      closeAllPopovers();
+      pushUndo();
+      ed.state = Engine.createDefaultState();
+      scheduleRender();
+      renderEditorDrawer();
+      showToast('Reset all adjustments');
+    });
+    $('popSaveVersionBtn').addEventListener('click', () => {
+      closeAllPopovers();
+      const label = 'Version ' + ed.versions.length;
+      ed.versions.push({ label, time: new Date().toLocaleTimeString(), state: Engine.cloneState(ed.state) });
+      showToast(`Saved ${label}`);
+    });
+
+    $('edShareBtn').addEventListener('click', openShareSheet);
+    $('edSaveBtn').addEventListener('click', () => savePhotoToDevice({}));
+    $('edMoreBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('edMorePop'); });
+
+    $('popCopySettingsBtn').addEventListener('click', () => {
+      app.copiedSettings = Engine.cloneState(ed.state);
+      closeAllPopovers();
+      showToast('Edit settings copied');
+    });
+    $('popPasteSettingsBtn').addEventListener('click', () => {
+      closeAllPopovers();
+      if (!app.copiedSettings) { showToast('No copied settings yet'); return; }
+      pushUndo();
+      ed.state = Engine.cloneState(app.copiedSettings);
+      scheduleRender();
+      renderEditorDrawer();
+      showToast('Pasted settings');
+    });
+    $('popCreatePresetBtn').addEventListener('click', () => {
+      closeAllPopovers();
+      const name = 'My Preset ' + (app.customPresets.length + 1);
+      app.customPresets.unshift({ id: 'usr_' + Date.now(), name, adj: Engine.cloneState(ed.state) });
+      try { localStorage.setItem('celora_custom_presets_v1', JSON.stringify(app.customPresets)); } catch (_) {}
+      showToast(`Saved "${name}" to Presets → Yours`);
+    });
+    $('popCompareToggleBtn').addEventListener('click', () => { closeAllPopovers(); showToast('Press & hold photo anytime to see Original'); });
+
+    // Editor Tier 1 & Tier 2
+    document.querySelectorAll('.t1-btn').forEach((b) => b.addEventListener('click', () => setEditorTier1(b.dataset.t1)));
+    document.querySelectorAll('.t2-btn').forEach((b) => b.addEventListener('click', () => setEditorTier2(b.dataset.t2)));
+
+    // Modal Confirm Bar (Cancel / Apply)
+    $('edConfirmCancel').addEventListener('click', () => {
+      if (ed.snapshotBeforeModal) ed.state = Engine.cloneState(ed.snapshotBeforeModal);
+      ed.subModal = null;
+      $('cropOverlay').classList.remove('show');
+      setEditorTier1('edit');
+      scheduleRender();
+    });
+    $('edConfirmOk').addEventListener('click', () => {
+      pushUndo();
+      ed.subModal = null;
+      $('cropOverlay').classList.remove('show');
+      setEditorTier1('edit');
+      scheduleRender();
+    });
+
+    // Long-press on canvas for Before/After OR tap for White Balance Eyedropper
+    const cv = $('editorCanvas');
+    let holdTimer = 0;
+    cv.addEventListener('pointerdown', (e) => {
+      if (ed.wbEyedropper) {
+        const r = cv.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / r.width;
+        const ny = (e.clientY - r.top) / r.height;
+        pushUndo();
+        const wb = Engine.computeWhiteBalanceFromPoint(cv, nx, ny);
+        Object.assign(ed.state, wb);
+        ed.wbEyedropper = false;
+        $('wbLoupe').classList.remove('show');
+        scheduleRender();
+        renderEditorDrawer();
+        showToast('White balance sampled');
+        return;
+      }
+      holdTimer = setTimeout(() => {
+        $('scrubPill').textContent = 'Before';
+        $('scrubPill').classList.add('show');
+        scheduleRender(true);
+      }, 220);
+    });
+    const endHold = () => {
+      clearTimeout(holdTimer);
+      if ($('scrubPill').textContent === 'Before') {
+        $('scrubPill').classList.remove('show');
+        scheduleRender(false);
+      }
+    };
+    cv.addEventListener('pointerup', endHold);
+    cv.addEventListener('pointercancel', endHold);
+
+    // Share Sheet actions
+    $('shareNativeBtn').addEventListener('click', () => savePhotoToDevice({ share: true }));
+    $('shareBorderBtn').addEventListener('click', () => savePhotoToDevice({ addBorder: true, share: true }));
+    $('sharePngBtn').addEventListener('click', () => savePhotoToDevice({ png: true }));
+    $('shareSaveDeviceBtn').addEventListener('click', () => savePhotoToDevice({}));
+    $('shareSaveCloudBtn').addEventListener('click', () => {
+      if (!app.token) { showToast('Sign in to sync Cloud'); openAuthScreen('login'); return; }
+      savePhotoToDevice({});
+    });
+    $('shareWithBorderRow').addEventListener('click', () => savePhotoToDevice({ addBorder: true }));
+
+    // Progress Cancel
+    $('progCancelBtn').addEventListener('click', () => { ed.jobCancelled = true; hideProgress(); });
+
+    // Settings Actions
+    $('setCheckUpdateBtn').addEventListener('click', () => { showToast('Checking for updates...'); checkForUpdates(true); });
+    $('setAboutBtn').addEventListener('click', () => showToast(`CeloraPRO v${APP_VERSION} · celorastudio.qd.je`));
+    $('setProBtn').addEventListener('click', () => showToast('Pro AI Photo/Video/GIF + 7-day Cloud Gallery'));
+    $('setCloudBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Cloud Gallery synced'); });
+    $('setSignInOutBtn').addEventListener('click', () => {
+      if (app.token) {
+        app.token = ''; app.user = null;
+        localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
+        localStorage.removeItem('celora_user'); localStorage.removeItem('cs_user');
+        updateSettingsUI();
+        showToast('Signed out');
+      } else {
+        closeSheet('settingsSheet');
+        openAuthScreen('login');
+      }
+    });
+    $('setDeleteAccBtn').addEventListener('click', async () => {
+      if (!app.token) return;
+      if (!confirm('Permanently delete your CeloraPRO account and cloud creations?')) return;
+      try {
+        const r = await fetch(app.serverUrl + '/api/auth/delete-account', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + app.token },
+        });
+        if (r.ok) {
+          app.token = ''; app.user = null;
+          localStorage.clear();
+          closeSheet('settingsSheet');
+          updateSettingsUI();
+          showToast('Account deleted');
+        }
+      } catch (_) { showToast('Could not delete account'); }
+    });
+
+    // Update Sheet buttons
+    $('laterUpdateBtn').addEventListener('click', () => {
+      if (app.pendingUpdate && app.pendingUpdate.latest_version) {
+        sessionStorage.setItem('celora_dismissed_ver', app.pendingUpdate.latest_version);
+      }
+      closeSheet('updateSheet');
+    });
+    $('installUpdateBtn').addEventListener('click', () => {
+      if (!app.pendingUpdate || !app.pendingUpdate.download_url) return;
+      const url = app.pendingUpdate.download_url;
+      closeSheet('updateSheet');
+      showToast('Downloading CeloraPRO APK...');
+      try {
+        const B = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+        if (B && B.open) { B.open({ url }); return; }
+      } catch (_) {}
+      window.open(url, '_blank');
+    });
+
+    // Auth Screen events
+    $('authToggleModeBtn').addEventListener('click', () => openAuthScreen(app.authMode === 'login' ? 'register' : 'login'));
+    $('authSkipBtn').addEventListener('click', () => $('authScreen').classList.remove('open'));
+    $('sendOtpBtn').addEventListener('click', async () => {
+      const email = $('authEmail').value.trim();
+      if (!email) { $('authErr').textContent = 'Enter your email first.'; $('authErr').classList.add('show'); return; }
+      $('sendOtpBtn').textContent = 'Sending...';
+      try {
+        const r = await fetch(app.serverUrl + '/api/auth/send-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'Could not send code');
+        $('sendOtpBtn').textContent = 'Sent ✓';
+      } catch (err) {
+        $('authErr').textContent = err.message;
+        $('authErr').classList.add('show');
+        $('sendOtpBtn').textContent = 'Send code';
+      }
+    });
+    $('authSubmitBtn').addEventListener('click', async () => {
+      const email = $('authEmail').value.trim();
+      const password = $('authPass').value;
+      const fullname = $('authName').value.trim();
+      const otp_code = $('authOtp').value.trim();
+      if (!email || !password) { $('authErr').textContent = 'Email and password required.'; $('authErr').classList.add('show'); return; }
+      $('authSubmitBtn').disabled = true;
+      $('authErr').classList.remove('show');
+      try {
+        const ep = app.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+        const r = await fetch(app.serverUrl + ep, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, fullname, otp_code, device_name: 'CeloraPRO Mobile' }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok || !d.token) throw new Error(d.error || 'Authentication failed');
+        app.token = d.token;
+        app.user = d.user || { email };
+        localStorage.setItem('celora_token', app.token);
+        localStorage.setItem('celora_user', JSON.stringify(app.user));
+        $('authScreen').classList.remove('open');
+        updateSettingsUI();
+        loadCloudHistory();
+        showToast('Signed in to CeloraPRO');
+      } catch (err) {
+        $('authErr').textContent = err.message;
+        $('authErr').classList.add('show');
+      } finally {
+        $('authSubmitBtn').disabled = false;
+      }
+    });
+
+    // Android hardware back button & app resume update check
+    try {
+      const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (CapApp && CapApp.addListener) {
+        CapApp.addListener('backButton', () => {
+          const openModal = document.querySelector('.sheet-backdrop.open');
+          if (openModal) { openModal.classList.remove('open'); return; }
+          if (ed.open) { closeEditor(); return; }
+          if (app.activeTab !== 'home') { switchTab('home'); return; }
+          if (CapApp.exitApp) CapApp.exitApp();
+        });
+        CapApp.addListener('appStateChange', (st) => {
+          if (st && st.isActive) checkForUpdates(false);
+        });
+      }
+    } catch (_) {}
+  }
+
+  // =========================================================
+  // BOOT
+  // =========================================================
+  bindEvents();
+  updateSettingsUI();
+  renderAllLibraries();
+  renderStylesShowcase();
+  loadServerStyles();
+  loadCloudHistory();
+  setTimeout(() => checkForUpdates(false), 3200);
+})();
