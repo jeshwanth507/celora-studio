@@ -85,6 +85,11 @@
     aiTab: 'photo',
     aiStyle: 'cloud_ghibli',
     aiPrompt: '',
+    maskBrushSize: 0.06,
+    removeBrushSize: 0.045,
+    removeStrokes: [],
+    removeBusy: false,
+    healUndoStack: [],
     aiBusy: false,
     aiStatus: '',
     rafId: 0,
@@ -133,6 +138,24 @@
 
   function isProUser() {
     return Boolean(app.user && (app.user.is_pro || app.user.is_owner));
+  }
+
+  function getProEngineFlag() {
+    if (!isProUser()) return '0';
+    const saved = localStorage.getItem('celora_pro_engine');
+    return saved === '0' ? '0' : '1';
+  }
+
+  function syncProEngineUI() {
+    const row = $('stProEngineRow');
+    if (!row) return;
+    if (!isProUser()) { row.style.display = 'none'; return; }
+    row.style.display = 'flex';
+    const on = getProEngineFlag() === '1';
+    if ($('stProEngineToggle')) $('stProEngineToggle').checked = on;
+    if ($('stProEngineTrack')) $('stProEngineTrack').style.background = on ? 'var(--blue)' : 'rgba(255,255,255,0.2)';
+    if ($('stProEngineKnob')) $('stProEngineKnob').style.left = on ? '18px' : '2px';
+    if ($('stProEngineSub')) $('stProEngineSub').textContent = on ? 'Priority Pro active' : 'Standard mode';
   }
 
   function authHeaders(extra) {
@@ -215,7 +238,7 @@
 
   async function fetchAuthAndCloud() {
     try {
-      const res = await fetch('/api/auth/me', { credentials: 'include', headers: authHeaders() });
+      const res = await fetch('/api/auth/me', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       const data = await res.json();
       if (res.ok && data && (data.authenticated || data.ok) && data.user) {
         app.user = data.user;
@@ -232,6 +255,7 @@
         $('stSignInOutLbl').textContent = 'Sign Out';
         $('stWelcomeTitle').textContent = 'Welcome back, ' + (fullName ? fullName.split(' ')[0] : 'Creator');
         $('stOwnerLink').style.display = (data.user.is_owner || data.user.is_admin) ? 'flex' : 'none';
+        syncProEngineUI();
         renderWorkflows();
         await syncCloudGallery(true);
       } else {
@@ -244,6 +268,7 @@
         $('stAccEmail').textContent = 'Sign in required';
         $('stSignInOutLbl').textContent = 'Sign In';
         $('stOwnerLink').style.display = 'none';
+        syncProEngineUI();
         document.body.classList.add('studio-locked');
         mergePhotos([]);
         openAuthModal('login', true);
@@ -264,7 +289,7 @@
       return;
     }
     try {
-      const res = await fetch('/api/history', { credentials: 'include', headers: authHeaders() });
+      const res = await fetch('/api/history', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) throw new Error('Sync failed');
       const data = await res.json();
       const items = (data.history || data.items || []).map((item) => {
@@ -523,6 +548,8 @@
     app.editorOpen = true;
     app.state = E.createDefaultState();
     app.undoStack = [];
+    app.removeStrokes = [];
+    app.healUndoStack = [];
     app.redoStack = [];
     app.zoom = 1;
     app.panX = 0;
@@ -606,6 +633,18 @@
       const canvas = $('stEditorCanvas');
       const maxDim = highRes ? 1280 : 760;
       E.renderToCanvas(app.sourceImg, canvas, app.state, { maxDim });
+      if (app.tool === 'remove' && app.removeStrokes.length) {
+        const rctx = canvas.getContext('2d');
+        rctx.save();
+        rctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+        for (let i = 0; i < app.removeStrokes.length; i++) {
+          const s = app.removeStrokes[i];
+          rctx.beginPath();
+          rctx.arc(s.x * canvas.width, s.y * canvas.height, Math.max(4, s.r * Math.min(canvas.width, canvas.height)), 0, Math.PI * 2);
+          rctx.fill();
+        }
+        rctx.restore();
+      }
       updateSplitClip();
       drawHistogram(canvas);
     });
@@ -797,7 +836,8 @@
     else if (app.tool === 'presets') renderPresetsInspector(root);
     else if (app.tool === 'crop') renderCropInspector(root);
     else if (app.tool === 'ai') renderAiInspector(root);
-    else renderComingSoonInspector(root, app.tool === 'masking' ? 'AI Masking' : 'AI Object Remove');
+    else if (app.tool === 'masking') renderMaskingInspector(root);
+    else if (app.tool === 'remove') renderRemoveInspector(root);
   }
 
   function renderEditInspector(root) {
@@ -1304,12 +1344,179 @@
     }
   }
 
-  function renderComingSoonInspector(root, title) {
-    root.innerHTML = '<div style="padding:28px 12px;text-align:center;">' +
-      '<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:var(--blue-soft);color:var(--blue-hi);font-size:11px;font-weight:600;margin-bottom:10px;">COMING SOON</div>' +
-      '<div style="font-size:16px;font-weight:600;margin-bottom:8px;">' + title + '</div>' +
-      '<div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Next-generation on-canvas ' + title.toLowerCase() + ' is in active development for CeloraPRO Studio.</div>' +
-      '</div>';
+  function renderMaskingInspector(root) {
+    const m = app.state.mask;
+    if (!m.enabled) { m.enabled = true; scheduleRender(true); }
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;';
+    head.innerHTML = '<strong style="font-size:14px;">Local Masking</strong><button class="acc-reset" id="stResetMaskBtn" type="button">Reset</button>';
+    root.appendChild(head);
+    qs('#stResetMaskBtn', head).addEventListener('click', () => {
+      pushUndo();
+      app.state.mask = E.createDefaultState().mask;
+      app.state.mask.enabled = true;
+      renderInspector();
+      scheduleRender(true);
+      showToast('Mask reset');
+    });
+
+    const modes = document.createElement('div');
+    modes.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
+    [['radial', 'Radial'], ['linear', 'Linear'], ['brush', 'Brush']].forEach(([id, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (m.type === id ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => {
+        pushUndo(); m.type = id; m.enabled = true; renderInspector(); scheduleRender(true);
+      });
+      modes.appendChild(b);
+    });
+    root.appendChild(modes);
+
+    const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:11.5px;color:var(--muted);margin-bottom:10px;';
+    hint.textContent = m.type === 'brush'
+      ? 'Drag directly on the photo to paint your mask.'
+      : (m.type === 'linear' ? 'Drag across the photo to place the gradient.' : 'Click or drag on the photo to move the radial spotlight.');
+    root.appendChild(hint);
+
+    const togRow = document.createElement('div');
+    togRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;';
+    const mkTog = (lbl, active, fn) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (active ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    togRow.appendChild(mkTog('Show Overlay', !!m.overlay, () => { m.overlay = !m.overlay; renderInspector(); scheduleRender(true); }));
+    togRow.appendChild(mkTog('Invert Mask', !!m.invert, () => { pushUndo(); m.invert = !m.invert; renderInspector(); scheduleRender(true); }));
+    root.appendChild(togRow);
+
+    if (m.type === 'brush') {
+      root.appendChild(makeSlider('Brush Size', Math.round(app.maskBrushSize * 100), 2, 20, 1, 6, '', (v) => { app.maskBrushSize = v / 100; }));
+    } else if (m.type === 'radial') {
+      root.appendChild(makeSlider('Radius', Math.round((m.rx || 0.34) * 100), 10, 80, 1, 34, '', (v, f) => { m.rx = v / 100; m.ry = v / 100; scheduleRender(f); }));
+    }
+    root.appendChild(makeSlider('Feather', m.feather, 5, 100, 1, 50, '', (v, f) => { m.feather = v; scheduleRender(f); }));
+
+    const sep = document.createElement('div');
+    sep.style.cssText = 'font-size:11.5px;color:var(--muted);font-weight:600;margin:12px 0 8px;padding-top:10px;border-top:1px solid var(--border);';
+    sep.textContent = 'MASK ADJUSTMENTS';
+    root.appendChild(sep);
+
+    root.appendChild(makeSlider('Exposure', m.adj.exposure, -2.5, 2.5, 0.05, 0, '', (v, f) => { m.adj.exposure = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Contrast', m.adj.contrast, -100, 100, 1, 0, '', (v, f) => { m.adj.contrast = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Temp', m.adj.temp, -100, 100, 1, 0, 'grad-temp', (v, f) => { m.adj.temp = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Saturation', m.adj.saturation, -100, 100, 1, 0, 'grad-sat', (v, f) => { m.adj.saturation = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Clarity', m.adj.clarity, -100, 100, 1, 0, '', (v, f) => { m.adj.clarity = v; scheduleRender(f); }));
+  }
+
+  function renderRemoveInspector(root) {
+    const head = document.createElement('div');
+    head.style.cssText = 'margin-bottom:10px;';
+    head.innerHTML = '<strong style="font-size:14px;">Object Remove &amp; Heal</strong>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45;">Paint over blemishes, wires, text, or small objects directly on the photo, then click Remove.</div>';
+    root.appendChild(head);
+
+    root.appendChild(makeSlider('Brush Size', Math.round(app.removeBrushSize * 100), 1, 16, 1, 5, '', (v) => { app.removeBrushSize = v / 100; }));
+
+    const runBtn = document.createElement('button');
+    runBtn.className = 'pill-btn';
+    runBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;margin-top:8px;';
+    runBtn.disabled = app.removeBusy || !app.removeStrokes.length;
+    runBtn.textContent = app.removeBusy ? 'Removing...' : ('Remove Object' + (app.removeStrokes.length ? '' : ' (Paint first)'));
+    runBtn.addEventListener('click', runObjectRemove);
+    root.appendChild(runBtn);
+
+    const acts = document.createElement('div');
+    acts.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;';
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'pill-btn ghost';
+    clearBtn.style.justifyContent = 'center';
+    clearBtn.textContent = 'Clear Paint';
+    clearBtn.addEventListener('click', () => { app.removeStrokes = []; renderInspector(); scheduleRender(true); });
+    const undoHealBtn = document.createElement('button');
+    undoHealBtn.className = 'pill-btn ghost';
+    undoHealBtn.style.justifyContent = 'center';
+    undoHealBtn.disabled = !app.healUndoStack.length;
+    undoHealBtn.textContent = 'Undo Heal';
+    undoHealBtn.addEventListener('click', () => {
+      if (!app.healUndoStack.length) return;
+      const prevUrl = app.healUndoStack.pop();
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        app.sourceImg = img;
+        app.removeStrokes = [];
+        renderInspector();
+        scheduleRender(true);
+        showToast('Reverted last removal');
+      };
+      img.src = prevUrl;
+    });
+    acts.appendChild(clearBtn);
+    acts.appendChild(undoHealBtn);
+    root.appendChild(acts);
+  }
+
+  async function runObjectRemove() {
+    if (app.removeBusy || !app.sourceImg || !app.removeStrokes.length) return;
+    app.removeBusy = true;
+    renderInspector();
+    try {
+      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const imgBlob = await (await fetch(baseDataUrl)).blob();
+
+      // Build binary white-on-black mask canvas matching rendered aspect
+      const cv = $('stEditorCanvas');
+      const mCanvas = document.createElement('canvas');
+      mCanvas.width = cv.width;
+      mCanvas.height = cv.height;
+      const mctx = mCanvas.getContext('2d');
+      mctx.fillStyle = '#000000';
+      mctx.fillRect(0, 0, mCanvas.width, mCanvas.height);
+      mctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < app.removeStrokes.length; i++) {
+        const s = app.removeStrokes[i];
+        mctx.beginPath();
+        mctx.arc(s.x * mCanvas.width, s.y * mCanvas.height, Math.max(5, s.r * Math.min(mCanvas.width, mCanvas.height)), 0, Math.PI * 2);
+        mctx.fill();
+      }
+      const maskBlob = await new Promise((resolve) => mCanvas.toBlob(resolve, 'image/png'));
+
+      const fd = new FormData();
+      fd.append('image', imgBlob, 'photo.jpg');
+      fd.append('mask', maskBlob, 'mask.png');
+      fd.append('radius', '7');
+
+      const res = await fetch('/api/inpaint', {
+        method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Removal failed');
+
+      app.healUndoStack.push(app.sourceImg.src);
+      const healedImg = new Image();
+      healedImg.crossOrigin = 'anonymous';
+      healedImg.onload = () => {
+        app.sourceImg = healedImg;
+        app.removeStrokes = [];
+        const bc = $('stBeforeCanvas');
+        E.renderToCanvas(healedImg, bc, E.createDefaultState(), { maxDim: 1280 });
+        renderInspector();
+        scheduleRender(true);
+        showToast('Object removed cleanly');
+      };
+      healedImg.src = data.image_data;
+    } catch (err) {
+      showToast(err.message || 'Could not remove object');
+    } finally {
+      app.removeBusy = false;
+      renderInspector();
+    }
   }
 
   // =========================================================================
@@ -1336,8 +1543,9 @@
         fd.append('prompt', app.aiPrompt.trim());
       }
 
+      fd.append('use_pro_token', getProEngineFlag());
       const endpoint = app.aiTab === 'photo' ? '/api/image' : (app.aiTab === 'video' ? '/api/video/generate' : '/api/gif');
-      const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
 
@@ -1378,7 +1586,7 @@
   async function pollAiJob(jobId) {
     for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await fetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders() });
+      const res = await fetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) continue;
       const data = await res.json();
       if (data.status === 'failed' || data.error) throw new Error(data.error || 'AI job failed');
@@ -1541,7 +1749,7 @@
     $('stSignInOutBtn').addEventListener('click', async () => {
       closeAllPopovers();
       if (app.user) {
-        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders() });
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
         app.token = ''; localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
         await fetchAuthAndCloud();
         showToast('Signed out');
@@ -1674,7 +1882,7 @@
     qsa('.ed-right-rail .icon-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const t = btn.dataset.tool;
-        if (!isProUser() && (t === 'edit' || t === 'presets' || t === 'crop')) {
+        if (!isProUser() && (t === 'edit' || t === 'presets' || t === 'crop' || t === 'masking' || t === 'remove')) {
           openProGate(t === 'edit' ? 'Web Darkroom Editor' : (t === 'presets' ? 'Pro Presets' : 'Crop & Straighten'));
           return;
         }
@@ -1698,8 +1906,53 @@
       updateZoomUI();
     }, { passive: false });
 
-    let panning = false, panStartX = 0, panStartY = 0;
+    if ($('stProEngineToggle')) {
+      $('stProEngineToggle').addEventListener('change', (ev) => {
+        const val = ev.target.checked ? '1' : '0';
+        localStorage.setItem('celora_pro_engine', val);
+        syncProEngineUI();
+        showToast(val === '1' ? 'Switched to Priority Pro Engine' : 'Switched to Standard Engine');
+      });
+    }
+
+    let panning = false, paintingCanvas = false, panStartX = 0, panStartY = 0;
+    const canvasNormPos = (ev) => {
+      const cv = $('stEditorCanvas');
+      const r = cv.getBoundingClientRect();
+      return [
+        Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)),
+        Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)),
+      ];
+    };
+    const applyCanvasPaint = (ev, isStart) => {
+      const [nx, ny] = canvasNormPos(ev);
+      if (app.tool === 'remove') {
+        app.removeStrokes.push({ x: nx, y: ny, r: app.removeBrushSize });
+        scheduleRender(false);
+        return;
+      }
+      if (app.tool === 'masking') {
+        const m = app.state.mask;
+        m.enabled = true;
+        if (m.type === 'brush') {
+          m.strokes.push({ x: nx, y: ny, r: app.maskBrushSize });
+        } else if (m.type === 'radial') {
+          m.cx = nx; m.cy = ny;
+        } else if (m.type === 'linear') {
+          if (isStart) { m.x1 = nx; m.y1 = ny; m.x2 = nx; m.y2 = Math.min(1, ny + 0.25); }
+          else { m.x2 = nx; m.y2 = ny; }
+        }
+        scheduleRender(false);
+      }
+    };
+
     stage.addEventListener('pointerdown', (ev) => {
+      if ((app.tool === 'masking' || app.tool === 'remove') && ev.target === $('stEditorCanvas')) {
+        paintingCanvas = true;
+        if (app.tool === 'masking') pushUndo();
+        applyCanvasPaint(ev, true);
+        return;
+      }
       if (app.eydropperActive && ev.target === $('stEditorCanvas')) {
         const cv = $('stEditorCanvas');
         const r = cv.getBoundingClientRect();
@@ -1723,12 +1976,13 @@
       }
     });
     window.addEventListener('pointermove', (ev) => {
+      if (paintingCanvas) { applyCanvasPaint(ev, false); return; }
       if (!panning) return;
       app.panX = ev.clientX - panStartX;
       app.panY = ev.clientY - panStartY;
       updateZoomUI();
     });
-    window.addEventListener('pointerup', () => { panning = false; });
+    window.addEventListener('pointerup', () => { if (paintingCanvas) { paintingCanvas = false; renderInspector(); scheduleRender(true); } panning = false; });
 
     // Split Wipe Drag
     let draggingSplit = false;

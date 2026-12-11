@@ -846,3 +846,53 @@ class SecurityHardeningTests(TestCase):
         )
         self.assertEqual(res.status_code, 400)
         self.assertIn("Terms", res.json().get("error", ""))
+
+
+class Phase1InpaintTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.free_user = MyUser.objects.create_user(email="free_inpaint@example.com", password="StrongPassword!123")
+        self.pro_user = MyUser.objects.create_user(email="pro_inpaint@example.com", password="StrongPassword!123")
+        self.pro_user.is_pro = True
+        self.pro_user.save()
+        from userapp.views import _issue_token
+        self.free_tok = _issue_token(self.free_user, "Test")
+        self.pro_tok = _issue_token(self.pro_user, "Test")
+
+    def _make_png(self, color, name="photo.png"):
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), color).save(buf, format="PNG")
+        buf.seek(0)
+        buf.name = name
+        return buf
+
+    def test_inpaint_requires_pro(self):
+        res = self.client.post(
+            "/api/inpaint",
+            {"image": self._make_png((80, 120, 200)), "mask": self._make_png((255, 255, 255))},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json().get("error"), "pro_required")
+
+    def test_inpaint_heals_image_for_pro_user(self):
+        import io
+        from PIL import Image, ImageDraw
+        mask_img = Image.new("L", (64, 64), 0)
+        ImageDraw.Draw(mask_img).ellipse([20, 20, 44, 44], fill=255)
+        mbuf = io.BytesIO()
+        mask_img.save(mbuf, format="PNG")
+        mbuf.seek(0)
+        mbuf.name = "mask.png"
+
+        res = self.client.post(
+            "/api/inpaint",
+            {"image": self._make_png((80, 120, 200)), "mask": mbuf, "radius": "6"},
+            HTTP_AUTHORIZATION=f"Bearer {self.pro_tok}",
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("ok"))
+        self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))

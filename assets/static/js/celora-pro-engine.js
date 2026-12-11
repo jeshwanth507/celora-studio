@@ -114,6 +114,18 @@
       rotate90: 0,      // 0, 90, 180, 270
       flipH: false,
       flipV: false,
+      // Phase 1 Local Masking (Radial, Linear, Brush)
+      mask: {
+        enabled: false,
+        type: 'radial',
+        cx: 0.5, cy: 0.5, rx: 0.34, ry: 0.34,
+        x1: 0.5, y1: 0.0, x2: 0.5, y2: 0.65,
+        feather: 50,
+        invert: false,
+        overlay: false,
+        strokes: [],
+        adj: { exposure: 0, contrast: 0, temp: 0, saturation: 0, clarity: 0 },
+      },
     };
   }
 
@@ -687,6 +699,116 @@
 
       ctx.drawImage(maskCanvas, 0, 0);
     }
+    // 14. Phase 1 Local Masking (Radial, Linear, Brush)
+    const m = state && state.mask;
+    if (m && m.enabled) {
+      const mCanvas = document.createElement('canvas');
+      mCanvas.width = w;
+      mCanvas.height = h;
+      const mctx = mCanvas.getContext('2d');
+      const featherFrac = clamp((m.feather != null ? m.feather : 50) / 100, 0.05, 0.98);
+
+      if (m.type === 'linear') {
+        const gx1 = (m.x1 != null ? m.x1 : 0.5) * w;
+        const gy1 = (m.y1 != null ? m.y1 : 0.0) * h;
+        const gx2 = (m.x2 != null ? m.x2 : 0.5) * w;
+        const gy2 = (m.y2 != null ? m.y2 : 0.65) * h;
+        const g = mctx.createLinearGradient(gx1, gy1, gx2, gy2);
+        const midStop = clamp(1 - featherFrac, 0.02, 0.95);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(midStop, 'rgba(255,255,255,1)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        mctx.fillStyle = g;
+        mctx.fillRect(0, 0, w, h);
+      } else if (m.type === 'brush') {
+        const strokes = m.strokes || [];
+        for (let i = 0; i < strokes.length; i++) {
+          const s = strokes[i];
+          const sx = s.x * w;
+          const sy = s.y * h;
+          const sr = Math.max(4, (s.r || 0.06) * Math.min(w, h));
+          const inner = sr * clamp(1 - featherFrac * 0.85, 0.05, 0.92);
+          const g = mctx.createRadialGradient(sx, sy, inner, sx, sy, sr);
+          g.addColorStop(0, 'rgba(255,255,255,0.85)');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          mctx.fillStyle = g;
+          mctx.beginPath();
+          mctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          mctx.fill();
+        }
+      } else {
+        // Radial
+        const cx = (m.cx != null ? m.cx : 0.5) * w;
+        const cy = (m.cy != null ? m.cy : 0.5) * h;
+        const rad = Math.max(12, Math.min(w, h) * (m.rx != null ? m.rx : 0.34));
+        const inner = rad * clamp(1 - featherFrac * 0.85, 0.02, 0.92);
+        const g = mctx.createRadialGradient(cx, cy, inner, cx, cy, rad);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        mctx.fillStyle = g;
+        mctx.fillRect(0, 0, w, h);
+      }
+
+      if (m.invert) {
+        mctx.globalCompositeOperation = 'source-out';
+        mctx.fillStyle = '#FFFFFF';
+        mctx.fillRect(0, 0, w, h);
+        mctx.globalCompositeOperation = 'source-over';
+      }
+
+      const adj = m.adj || {};
+      const hasAdj = Math.abs(adj.exposure || 0) > 0.01 || Math.abs(adj.contrast || 0) > 0.5 ||
+        Math.abs(adj.temp || 0) > 0.5 || Math.abs(adj.saturation || 0) > 0.5 || Math.abs(adj.clarity || 0) > 0.5;
+
+      if (hasAdj) {
+        const adjCanvas = document.createElement('canvas');
+        adjCanvas.width = w;
+        adjCanvas.height = h;
+        const actx = adjCanvas.getContext('2d', { willReadFrequently: true });
+        actx.drawImage(canvas, 0, 0);
+        const imgD = actx.getImageData(0, 0, w, h);
+        const d = imgD.data;
+        const expMul = Math.pow(2, adj.exposure || 0);
+        const cFac = 1 + (adj.contrast || 0) / 100 + (adj.clarity || 0) / 260;
+        const tShift = (adj.temp || 0) * 0.45;
+        const satFac = 1 + (adj.saturation || 0) / 100;
+        for (let i = 0; i < d.length; i += 4) {
+          let r = d[i] * expMul + tShift;
+          let g = d[i + 1] * expMul;
+          let b = d[i + 2] * expMul - tShift;
+          r = (r - 128) * cFac + 128;
+          g = (g - 128) * cFac + 128;
+          b = (b - 128) * cFac + 128;
+          if (satFac !== 1) {
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = lum + (r - lum) * satFac;
+            g = lum + (g - lum) * satFac;
+            b = lum + (b - lum) * satFac;
+          }
+          d[i] = clamp(r, 0, 255);
+          d[i + 1] = clamp(g, 0, 255);
+          d[i + 2] = clamp(b, 0, 255);
+        }
+        actx.putImageData(imgD, 0, 0);
+        actx.globalCompositeOperation = 'destination-in';
+        actx.drawImage(mCanvas, 0, 0);
+        actx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(adjCanvas, 0, 0);
+      }
+
+      // Red overlay preview (never baked into exports)
+      if (m.overlay && !(opts && opts.isExport)) {
+        const ov = document.createElement('canvas');
+        ov.width = w;
+        ov.height = h;
+        const octx = ov.getContext('2d');
+        octx.fillStyle = 'rgba(239, 68, 68, 0.38)';
+        octx.fillRect(0, 0, w, h);
+        octx.globalCompositeOperation = 'destination-in';
+        octx.drawImage(mCanvas, 0, 0);
+        ctx.drawImage(ov, 0, 0);
+      }
+    }
   }
 
   // Real histogram-based Auto-Enhance
@@ -749,7 +871,7 @@
     const addBorder = !!o.addBorder;
 
     const work = document.createElement('canvas');
-    renderToCanvas(img, work, state, { maxDim });
+    renderToCanvas(img, work, state, { maxDim, isExport: true });
     if (!addBorder) return work.toDataURL(format, quality);
 
     const pad = Math.round(Math.min(work.width, work.height) * 0.055);

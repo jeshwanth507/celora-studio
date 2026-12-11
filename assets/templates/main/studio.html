@@ -176,8 +176,8 @@
               <button class="icon-btn" data-tool="presets" title="Presets (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg></button>
               <button class="icon-btn active" data-tool="edit" title="Edit (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg></button>
               <button class="icon-btn" data-tool="crop" title="Crop & Straighten (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg></button>
-              <button class="icon-btn" data-tool="masking" title="Masking (Coming Soon)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg></button>
-              <button class="icon-btn" data-tool="remove" title="Remove (Coming Soon)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg></button>
+              <button class="icon-btn" data-tool="masking" title="Masking (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg></button>
+              <button class="icon-btn" data-tool="remove" title="Object Remove (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg></button>
             </aside>
           </div>
         </div>
@@ -202,6 +202,17 @@
       <button id="stMascotTintBtn" style="color:var(--blue-hi);font-size:11px;">Tint</button>
     </div>
     <div id="stMascotPicker" style="display:flex;gap:6px;padding:4px 4px 10px;border-bottom:1px solid var(--border);margin-bottom:4px;"></div>
+    <div id="stProEngineRow" style="display:none;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border);margin-bottom:4px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:600;color:var(--text);">Pro Render Engine</div>
+        <div style="font-size:11px;color:var(--muted);" id="stProEngineSub">Priority Pro active</div>
+      </div>
+      <label style="position:relative;display:inline-block;width:36px;height:20px;cursor:pointer;">
+        <input type="checkbox" id="stProEngineToggle" style="opacity:0;width:0;height:0;" />
+        <span id="stProEngineTrack" style="position:absolute;inset:0;border-radius:999px;background:var(--blue);transition:background 0.18s;"></span>
+        <span id="stProEngineKnob" style="position:absolute;top:2px;left:18px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left 0.18s;"></span>
+      </label>
+    </div>
     <a class="st-pop-item" id="stOwnerLink" href="/celora-command/" style="display:none;color:var(--blue-hi);"><span>Owner Command Center</span><span>↗</span></a>
     <a class="st-pop-item" href="/terms/" target="_blank" rel="noopener"><span>Terms &amp; Conditions</span><span>↗</span></a>
     <a class="st-pop-item" href="/privacy/" target="_blank" rel="noopener"><span>Privacy Policy</span><span>↗</span></a>

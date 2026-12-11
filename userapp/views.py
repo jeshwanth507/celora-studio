@@ -2048,3 +2048,91 @@ def api_submit_feedback(request):
 
     _audit("user_feedback", request, user=user, detail=f"[{source}/{category}] {message}")
     return _cors(JsonResponse({"ok": True, "message": "Thanks! Your feedback was sent to the Celora team."}))
+
+
+@csrf_exempt
+def api_inpaint_remove(request):
+    """Phase 1 Object Remove / Quick Heal via OpenCV Telea/NS Inpainting (Pro-gated)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    if not user.has_active_pro:
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": "pro_required",
+            "message": "Object Remove is available for CeloraPRO members.",
+        }, status=403))
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"inpaint:{user.id}",
+        max_hits=20,
+        window_sec=600,
+        msg="Too many remove operations in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    up_img = request.FILES.get("image")
+    up_mask = request.FILES.get("mask")
+    if not up_img or not up_mask:
+        return _cors(JsonResponse({"ok": False, "error": "Both image and mask are required."}, status=400))
+
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+    m_err = _validate_upload(up_mask, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Mask")
+    if m_err:
+        return _cors(JsonResponse({"ok": False, "error": m_err}, status=400))
+
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+
+        img_bytes = up_img.read()
+        mask_bytes = up_mask.read()
+        img_arr = np.frombuffer(img_bytes, dtype=np.uint8)
+        mask_arr = np.frombuffer(mask_bytes, dtype=np.uint8)
+        img_bgr = cv2.imdecode(img_arr, cv2.IMREAD_COLOR)
+        mask_gray = cv2.imdecode(mask_arr, cv2.IMREAD_GRAYSCALE)
+        if img_bgr is None or mask_gray is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image or mask payload."}, status=400))
+
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+
+        if mask_gray.shape[:2] != (h, w):
+            mask_gray = cv2.resize(mask_gray, (w, h), interpolation=cv2.INTER_NEAREST)
+
+        _, mask_bin = cv2.threshold(mask_gray, 25, 255, cv2.THRESH_BINARY)
+        if not np.any(mask_bin):
+            return _cors(JsonResponse({"ok": False, "error": "Paint over an area to remove first."}, status=400))
+
+        # Slight dilation for cleaner edge blending
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        mask_bin = cv2.dilate(mask_bin, kernel, iterations=1)
+
+        try:
+            radius = max(3, min(15, int(request.POST.get("radius") or 7)))
+        except ValueError:
+            radius = 7
+        method = (request.POST.get("method") or "telea").strip().lower()
+        flag = cv2.INPAINT_NS if method == "ns" else cv2.INPAINT_TELEA
+
+        healed = cv2.inpaint(img_bgr, mask_bin, radius, flag)
+        ok_enc, enc = cv2.imencode(".jpg", healed, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        if not ok_enc:
+            return _cors(JsonResponse({"ok": False, "error": "Failed to encode healed image."}, status=500))
+
+        b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
+        _audit("inpaint_remove", request, user=user, detail=f"Object remove ({w}x{h})")
+        return _cors(JsonResponse({"ok": True, "image_data": f"data:image/jpeg;base64,{b64}"}))
+    except Exception:
+        return _cors(JsonResponse({"ok": False, "error": "Object remove failed. Please try a smaller brush area."}, status=500))

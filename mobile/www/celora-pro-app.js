@@ -81,6 +81,11 @@
     gradingWheel: 'shadows',
     hslChannel: 'red',
     wbEyedropper: false,
+    maskBrushSize: 0.06,
+    removeBrushSize: 0.05,
+    removeStrokes: [],
+    removeBusy: false,
+    healUndoStack: [],
     aiMode: 'image',    // image | video | gif
     aiSelectedStyle: 'cloud_ghibli',
     snapshotBeforeModal: null,
@@ -429,6 +434,8 @@
       ed.name = name || 'Photo';
       ed.state = Engine.createDefaultState();
       ed.undoStack = [];
+    ed.removeStrokes = [];
+    ed.healUndoStack = [];
       ed.redoStack = [];
       ed.versions = [{ label: 'Original', time: 'Start', state: Engine.cloneState(ed.state) }];
       ed.subModal = null;
@@ -564,6 +571,19 @@
       if (!ed.img) return;
       const maxDim = ed.isScrubbing ? 560 : 880;
       Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal });
+      if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
+        const cv = $('editorCanvas');
+        const rctx = cv.getContext('2d');
+        rctx.save();
+        rctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+        for (let i = 0; i < ed.removeStrokes.length; i++) {
+          const s = ed.removeStrokes[i];
+          rctx.beginPath();
+          rctx.arc(s.x * cv.width, s.y * cv.height, Math.max(5, s.r * Math.min(cv.width, cv.height)), 0, Math.PI * 2);
+          rctx.fill();
+        }
+        rctx.restore();
+      }
       if (ed.splitWipe) {
         Engine.renderToCanvas(ed.img, $('splitBeforeCanvas'), ed.state, { maxDim, showOriginal: true });
         updateSplitWipeUI();
@@ -581,18 +601,136 @@
     $('edTier2Bar').style.display = (!active && ed.tier1 === 'edit') ? 'flex' : 'none';
   }
 
+
+  function renderMaskingDrawer(body) {
+    const m = ed.state.mask;
+    m.enabled = true;
+    body.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="display:flex;gap:6px;">
+          <button class="ed-chip-btn ${m.type === 'radial' ? 'active' : ''}" data-mm="radial">Radial</button>
+          <button class="ed-chip-btn ${m.type === 'linear' ? 'active' : ''}" data-mm="linear">Linear</button>
+          <button class="ed-chip-btn ${m.type === 'brush' ? 'active' : ''}" data-mm="brush">Brush</button>
+        </div>
+        <button class="ed-chip-btn" id="mobResetMaskBtn">Reset</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="ed-chip-btn ${m.overlay ? 'active' : ''}" id="mobMaskOvBtn" style="flex:1;">Red Overlay</button>
+        <button class="ed-chip-btn ${m.invert ? 'active' : ''}" id="mobMaskInvBtn" style="flex:1;">Invert Mask</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">${
+        m.type === 'brush' ? 'Touch & drag on the photo to paint your mask.' : (m.type === 'linear' ? 'Drag across the photo to set gradient.' : 'Tap or drag on the photo to move spotlight.')
+      }</div>
+      <div id="mobMaskSliders"></div>
+    `;
+    body.querySelectorAll('[data-mm]').forEach((b) => {
+      b.addEventListener('click', () => { pushUndo(); m.type = b.dataset.mm; renderEditorDrawer(); scheduleRender(true); });
+    });
+    $('mobResetMaskBtn').addEventListener('click', () => {
+      pushUndo(); ed.state.mask = Engine.createDefaultState().mask; ed.state.mask.enabled = true; renderEditorDrawer(); scheduleRender(true); showToast('Mask reset');
+    });
+    $('mobMaskOvBtn').addEventListener('click', () => { m.overlay = !m.overlay; renderEditorDrawer(); scheduleRender(true); });
+    $('mobMaskInvBtn').addEventListener('click', () => { pushUndo(); m.invert = !m.invert; renderEditorDrawer(); scheduleRender(true); });
+
+    const sl = $('mobMaskSliders');
+    const addSl = (lbl, val, min, max, step, onCh) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'margin-bottom:10px;';
+      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${lbl}</span><span style="color:var(--muted);">${step < 1 ? Number(val).toFixed(2) : Math.round(val)}</span></div><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" style="width:100%;" />`;
+      const vEl = row.querySelector('span:last-child');
+      const inp = row.querySelector('input');
+      inp.addEventListener('input', () => { const v = parseFloat(inp.value); vEl.textContent = step < 1 ? v.toFixed(2) : Math.round(v); onCh(v, false); });
+      inp.addEventListener('change', () => onCh(parseFloat(inp.value), true));
+      sl.appendChild(row);
+    };
+    if (m.type === 'brush') addSl('Brush Size', Math.round(ed.maskBrushSize * 100), 2, 20, 1, (v) => { ed.maskBrushSize = v / 100; });
+    else if (m.type === 'radial') addSl('Radius', Math.round((m.rx || 0.34) * 100), 10, 80, 1, (v, f) => { m.rx = v / 100; m.ry = v / 100; scheduleRender(f); });
+    addSl('Feather', m.feather, 5, 100, 1, (v, f) => { m.feather = v; scheduleRender(f); });
+    addSl('Exposure', m.adj.exposure, -2.5, 2.5, 0.05, (v, f) => { m.adj.exposure = v; scheduleRender(f); });
+    addSl('Contrast', m.adj.contrast, -100, 100, 1, (v, f) => { m.adj.contrast = v; scheduleRender(f); });
+    addSl('Temp', m.adj.temp, -100, 100, 1, (v, f) => { m.adj.temp = v; scheduleRender(f); });
+    addSl('Saturation', m.adj.saturation, -100, 100, 1, (v, f) => { m.adj.saturation = v; scheduleRender(f); });
+  }
+
+  function renderRemoveDrawer(body) {
+    body.innerHTML = `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Paint over blemishes, wires, or small objects directly on the photo, then tap Remove.</div>
+      <div style="margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Brush Size</span><span id="mobRemSizeVal">${Math.round(ed.removeBrushSize * 100)}</span></div>
+        <input id="mobRemSize" type="range" min="2" max="16" step="1" value="${Math.round(ed.removeBrushSize * 100)}" style="width:100%;" />
+      </div>
+      <button class="btn-blue" id="mobRemRunBtn" ${ed.removeBusy || !ed.removeStrokes.length ? 'disabled' : ''}>${ed.removeBusy ? 'Removing...' : (ed.removeStrokes.length ? 'Remove Object' : 'Paint on photo first')}</button>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="ed-chip-btn" id="mobRemClearBtn" style="flex:1;">Clear Paint</button>
+        <button class="ed-chip-btn" id="mobRemUndoBtn" style="flex:1;" ${!ed.healUndoStack.length ? 'disabled' : ''}>Undo Heal</button>
+      </div>
+    `;
+    $('mobRemSize').addEventListener('input', (e) => { ed.removeBrushSize = parseFloat(e.target.value) / 100; $('mobRemSizeVal').textContent = e.target.value; });
+    $('mobRemClearBtn').addEventListener('click', () => { ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); });
+    $('mobRemUndoBtn').addEventListener('click', () => {
+      if (!ed.healUndoStack.length) return;
+      const prev = ed.healUndoStack.pop();
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => { ed.img = img; ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); showToast('Reverted removal'); };
+      img.src = prev;
+    });
+    $('mobRemRunBtn').addEventListener('click', runMobileObjectRemove);
+  }
+
+  async function runMobileObjectRemove() {
+    if (ed.removeBusy || !ed.img || !ed.removeStrokes.length) return;
+    ed.removeBusy = true;
+    renderEditorDrawer();
+    try {
+      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const imgBlob = await (await fetch(baseDataUrl)).blob();
+      const cv = $('editorCanvas');
+      const mCanvas = document.createElement('canvas');
+      mCanvas.width = cv.width; mCanvas.height = cv.height;
+      const mctx = mCanvas.getContext('2d');
+      mctx.fillStyle = '#000000'; mctx.fillRect(0, 0, mCanvas.width, mCanvas.height);
+      mctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < ed.removeStrokes.length; i++) {
+        const s = ed.removeStrokes[i];
+        mctx.beginPath();
+        mctx.arc(s.x * mCanvas.width, s.y * mCanvas.height, Math.max(5, s.r * Math.min(mCanvas.width, mCanvas.height)), 0, Math.PI * 2);
+        mctx.fill();
+      }
+      const maskBlob = await new Promise((res) => mCanvas.toBlob(res, 'image/png'));
+      const fd = new FormData();
+      fd.append('image', imgBlob, 'photo.jpg');
+      fd.append('mask', maskBlob, 'mask.png');
+      fd.append('radius', '7');
+      const r = await fetch(app.serverUrl + '/api/inpaint', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || d.message || 'Removal failed');
+      ed.healUndoStack.push(ed.img.src);
+      const healed = new Image();
+      healed.crossOrigin = 'anonymous';
+      healed.onload = () => { ed.img = healed; ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); showToast('Object removed cleanly'); };
+      healed.src = d.image_data;
+    } catch (err) {
+      showToast(err.message || 'Could not remove object');
+    } finally {
+      ed.removeBusy = false;
+      renderEditorDrawer();
+    }
+  }
+
   function setEditorTier1(t1) {
     if (t1 === 'retouch') {
       showComingSoon('AI Portrait Retouch', 'Automatic skin smoothing, blemish removal, and eye enhancement are coming soon to CeloraPRO.');
       return;
     }
-    if (t1 === 'masking') {
-      showComingSoon('AI Subject & Sky Masking', 'One-tap Subject, Sky, and Background selective masks are coming soon to CeloraPRO.');
+    if (t1 === 'remove' && !isProUser()) {
+      openProGate('Object Remove & Heal');
       return;
     }
-    if (t1 === 'remove') {
-      showComingSoon('Generative Object Remove', 'Brush over unwanted people or distractions to erase them seamlessly — coming soon to CeloraPRO.');
-      return;
+    if (t1 === 'masking' && ed.state && ed.state.mask) {
+      ed.state.mask.enabled = true;
     }
     ed.tier1 = t1;
     ed.subModal = null;
@@ -798,6 +936,8 @@
     if (ed.tier1 === 'ai') { renderAiStylesPanel(body); return; }
     if (ed.tier1 === 'presets') { renderPresetsPanel(body); return; }
     if (ed.tier1 === 'crop') { renderCropPanel(body); return; }
+    if (ed.tier1 === 'masking') { renderMaskingDrawer(body); return; }
+    if (ed.tier1 === 'remove') { renderRemoveDrawer(body); return; }
 
     // 3. Tier 2 Edit Sub-Panels
     if (ed.tier2 === 'light') {
@@ -1526,7 +1666,7 @@
       fd.append(fieldName, file);
       if (endpoint === '/api/image') {
         fd.append('upscale', '1');
-        fd.append('use_pro_token', '1');
+        fd.append('use_pro_token', getProEngineFlag());
       } else if (endpoint === '/api/video') {
         fd.append('preserve_audio', '1');
       } else {
@@ -1535,7 +1675,7 @@
       }
       const r = await fetch(app.serverUrl + endpoint, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + app.token },
+        headers: { 'Authorization': 'Bearer ' + app.token, 'X-Pro-Engine': getProEngineFlag() },
         body: fd,
       });
       const d = await r.json();
@@ -1726,6 +1866,18 @@
       $('cloudSyncDot').style.background = 'var(--muted)';
     }
 
+    const peRow = $('setProEngineRow');
+    if (peRow) {
+      if (isProUser()) {
+        peRow.style.display = 'flex';
+        const on = getProEngineFlag() === '1';
+        if ($('setProEngineSwitch')) $('setProEngineSwitch').classList.toggle('on', on);
+        if ($('setProEngineSub')) $('setProEngineSub').textContent = on ? 'Priority Pro active' : 'Standard mode';
+      } else {
+        peRow.style.display = 'none';
+      }
+    }
+
     // Mount live animated Studio Mascot in top-left & Settings picker
     const savedColor = localStorage.getItem('celora_bot_avatar_color') || null;
     const topBtn = $('topMascotBtn');
@@ -1759,6 +1911,11 @@
   function isProUser() {
     return Boolean(app.user && (app.user.is_pro || app.user.is_owner));
   }
+  function getProEngineFlag() {
+    if (!isProUser()) return '0';
+    return localStorage.getItem('celora_pro_engine') === '0' ? '0' : '1';
+  }
+
 
   function mountMobileCardMascot(elId) {
     const el = $(elId);
@@ -2363,6 +2520,53 @@
         $('authSubmitBtn').disabled = false;
       }
     });
+
+    if ($('setProEngineRow')) {
+      $('setProEngineRow').addEventListener('click', () => {
+        if (!isProUser()) return;
+        const next = getProEngineFlag() === '1' ? '0' : '1';
+        localStorage.setItem('celora_pro_engine', next);
+        haptic('LIGHT');
+        updateSettingsUI();
+        showToast(next === '1' ? 'Switched to Priority Pro Engine' : 'Switched to Standard Engine');
+      });
+    }
+
+    // Touch / pointer painting on #editorCanvas for Masking & Object Remove
+    const edCv = $('editorCanvas');
+    if (edCv) {
+      let mobPainting = false;
+      const paintAt = (ev, isStart) => {
+        const r = edCv.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        const ny = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+        if (ed.tier1 === 'remove') {
+          ed.removeStrokes.push({ x: nx, y: ny, r: ed.removeBrushSize });
+          scheduleRender(false);
+        } else if (ed.tier1 === 'masking') {
+          const m = ed.state.mask;
+          m.enabled = true;
+          if (m.type === 'brush') m.strokes.push({ x: nx, y: ny, r: ed.maskBrushSize });
+          else if (m.type === 'radial') { m.cx = nx; m.cy = ny; }
+          else if (m.type === 'linear') {
+            if (isStart) { m.x1 = nx; m.y1 = ny; m.x2 = nx; m.y2 = Math.min(1, ny + 0.25); }
+            else { m.x2 = nx; m.y2 = ny; }
+          }
+          scheduleRender(false);
+        }
+      };
+      edCv.addEventListener('pointerdown', (ev) => {
+        if (ed.tier1 === 'masking' || ed.tier1 === 'remove') {
+          ev.stopPropagation();
+          mobPainting = true;
+          edCv.setPointerCapture(ev.pointerId);
+          if (ed.tier1 === 'masking') pushUndo();
+          paintAt(ev, true);
+        }
+      });
+      edCv.addEventListener('pointermove', (ev) => { if (mobPainting) { ev.stopPropagation(); paintAt(ev, false); } });
+      edCv.addEventListener('pointerup', () => { if (mobPainting) { mobPainting = false; renderEditorDrawer(); scheduleRender(true); } });
+    }
 
     // Android hardware back button & app resume update check
     try {
