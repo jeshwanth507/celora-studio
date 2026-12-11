@@ -234,20 +234,27 @@
     const merged = [];
     app.cloudItems.forEach((it) => merged.push(it));
     app.devicePhotos.filter((p) => p.isEdit).forEach((p) => merged.push(p));
-    if (merged.length === 0) {
-      SEED_SAMPLES.filter((s) => s.isEdit).forEach((s) => merged.push(s));
-    }
     return merged;
   }
 
   function getRecentPhotos() {
-    const list = app.devicePhotos.concat(SEED_SAMPLES);
     const seen = new Set();
-    return list.filter((it) => {
-      if (seen.has(it.src)) return false;
+    return app.devicePhotos.filter((it) => {
+      if (!it || !it.src || seen.has(it.src)) return false;
       seen.add(it.src);
       return true;
     }).slice(0, 14);
+  }
+
+  function pickOrOpenUserPhoto(onReady) {
+    const latest = app.devicePhotos.find((p) => p && p.src && p.kind !== 'video');
+    if (latest) {
+      openEditorWithSrc(latest.src, latest.name || 'Photo', latest.file || null, onReady);
+      return;
+    }
+    app.pendingOnReady = onReady || null;
+    showToast('Select a photo to start');
+    if ($('filePhotoInput')) $('filePhotoInput').click();
   }
 
   function renderHome() {
@@ -280,27 +287,45 @@
       editsStrip.appendChild(card);
     });
 
+    if (!edits.length) {
+      editsStrip.innerHTML = '<div style="font-size:12.5px;color:var(--muted);padding:10px 2px;">No edits yet — select a photo below to start.</div>';
+    }
+
     const recentStrip = $('homeRecentStrip');
     recentStrip.innerHTML = '';
-    getRecentPhotos().forEach((item) => {
-      const card = document.createElement('div');
-      card.className = 'recent-card';
-      card.innerHTML = `<img src="${item.src}" alt="${item.name || 'Photo'}" loading="lazy" />`;
-      card.addEventListener('click', () => openEditorWithSrc(item.src, item.name || 'Photo'));
-      recentStrip.appendChild(card);
-    });
+    const recentList = getRecentPhotos();
+    if (!recentList.length) {
+      const emptyWrap = document.createElement('div');
+      emptyWrap.className = 'celora-empty-drop compact';
+      emptyWrap.style.minWidth = '100%';
+      emptyWrap.innerHTML =
+        '<div class="celora-empty-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>' +
+        '<div class="celora-empty-title">Select your photos</div>' +
+        '<div class="celora-empty-sub">Pick a photo from your device to edit or apply AI styles.</div>' +
+        '<button type="button" class="celora-select-btn">+ Select photos</button>';
+      emptyWrap.querySelector('.celora-select-btn').addEventListener('click', () => $('filePhotoInput').click());
+      recentStrip.appendChild(emptyWrap);
+    } else {
+      recentList.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = 'recent-card';
+        card.innerHTML = `<img src="${item.src}" alt="${item.name || 'Photo'}" loading="lazy" />`;
+        card.addEventListener('click', () => openEditorWithSrc(item.src, item.name || 'Photo', item.file || null));
+        recentStrip.appendChild(card);
+      });
+    }
 
     const startGrid = $('homeStartGrid');
     startGrid.innerHTML = '';
     const tiles = [
       { type: 'icon', label: 'Open photo', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>', act: () => $('filePhotoInput').click() },
-      { type: 'icon', label: 'Create video', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/></svg>', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'AI Video', null, () => { ed.aiMode = 'video'; setEditorTier1('ai'); }) },
-      { type: 'split', label: 'Fine tune colors', a: 'samples/sample_orig.jpg', b: 'samples/sample_shinkai.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'Color Tune', null, () => { setEditorTier1('edit'); setEditorTier2('color'); }) },
-      { type: 'split', label: 'Fix lighting', a: 'samples/sample_orig.jpg', b: 'samples/home-hero.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'Fix Lighting', null, () => { setEditorTier1('edit'); setEditorTier2('light'); }) },
-      { type: 'split', label: 'AI Anime', a: 'samples/sample_orig.jpg', b: 'samples/sample_anime_cinema.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'AI Anime', null, () => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_anime_hd'; setEditorTier1('ai'); }) },
-      { type: 'split', label: '3D Cinema', a: 'samples/sample_orig.jpg', b: 'samples/sample_stylized_3d.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', '3D Cinema', null, () => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_3d'; setEditorTier1('ai'); }) },
-      { type: 'split', label: 'Pastoral Paint', a: 'samples/sample_orig.jpg', b: 'samples/sample_painted_anime.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'Pastoral Paint', null, () => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_ghibli'; setEditorTier1('ai'); }) },
-      { type: 'split', label: 'Create GIF', a: 'samples/sample_orig.jpg', b: 'samples/sample_comic.jpg', act: () => openEditorWithSrc('samples/sample_orig.jpg', 'AI GIF', null, () => { ed.aiMode = 'gif'; setEditorTier1('ai'); }) },
+      { type: 'icon', label: 'Create video', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/></svg>', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'video'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Fine tune colors', a: 'samples/sample_orig.jpg', b: 'samples/sample_shinkai.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('color'); }) },
+      { type: 'split', label: 'Fix lighting', a: 'samples/sample_orig.jpg', b: 'samples/home-hero.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('light'); }) },
+      { type: 'split', label: 'AI Anime', a: 'samples/sample_orig.jpg', b: 'samples/sample_anime_cinema.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_anime_hd'; setEditorTier1('ai'); }) },
+      { type: 'split', label: '3D Cinema', a: 'samples/sample_orig.jpg', b: 'samples/sample_stylized_3d.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_pixar'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Pastoral Paint', a: 'samples/sample_orig.jpg', b: 'samples/sample_painted_anime.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_ghibli'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Create GIF', a: 'samples/sample_orig.jpg', b: 'samples/sample_comic.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'gif'; setEditorTier1('ai'); }) },
     ];
     tiles.forEach((t) => {
       const btn = document.createElement('button');
@@ -389,7 +414,7 @@
 
   function renderAllLibraries() {
     renderHome();
-    const devItems = app.devicePhotos.length ? app.devicePhotos : SEED_SAMPLES;
+    const devItems = app.devicePhotos;
     renderPhotoGrid($('devicePhotoGrid'), $('deviceEmptyState'), devItems, $('deviceCountLabel'));
     $('cloudAlbumLabel').textContent = app.cloudAlbum;
     const cloudList = getFilteredCloudItems();
@@ -418,8 +443,7 @@
           <span class="style-card-tag">${c.tag}</span>
         </div>`;
       el.addEventListener('click', () => {
-        const baseSrc = app.devicePhotos[0] ? app.devicePhotos[0].src : 'samples/sample_orig.jpg';
-        openEditorWithSrc(baseSrc, c.name, null, () => {
+        pickOrOpenUserPhoto(() => {
           if (c.type === 'ai') {
             ed.aiMode = 'image';
             ed.aiSelectedStyle = c.id;
@@ -455,7 +479,9 @@
     app.devicePhotos.unshift(entry);
     renderAllLibraries();
     showToast('1 Photo successfully imported');
-    openEditorWithSrc(url, entry.name, file);
+    const pending = app.pendingOnReady || null;
+    app.pendingOnReady = null;
+    openEditorWithSrc(url, entry.name, file, pending);
   }
 
   // =========================================================
@@ -2242,13 +2268,17 @@
 
   async function submitAiJob(endpoint, file, fieldName) {
     ed.jobCancelled = false;
-    showProgress('CeloraPRO AI', 'Uploading to studio...', 12);
+    showProgress('Celora AI', 'Uploading to studio...', 12);
     try {
       const fd = new FormData();
-      fd.append('filter', ed.aiSelectedStyle);
+      let styleId = ed.aiSelectedStyle || 'cloud_ghibli';
+      if (endpoint !== '/api/image' && String(styleId).startsWith('cloud_')) {
+        styleId = 'anime_hayao';
+      }
+      fd.append('filter', styleId);
+      fd.append('async', '1');
       fd.append(fieldName, file);
       if (endpoint === '/api/image') {
-        fd.append('upscale', '1');
         fd.append('use_pro_token', getProEngineFlag());
       } else if (endpoint === '/api/video') {
         fd.append('preserve_audio', '1');
@@ -2261,8 +2291,26 @@
         headers: { 'Authorization': 'Bearer ' + app.token, 'X-Pro-Engine': getProEngineFlag() },
         body: fd,
       });
-      const d = await r.json();
-      if (!r.ok || !d.ok || !d.job_id) throw new Error(d.error || 'Could not start AI job.');
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || d.message || 'Could not start AI job.');
+
+      // Handle direct synchronous response cleanly if server returned output_url immediately
+      if (!d.job_id && d.output_url) {
+        hideProgress();
+        const fullUrl = d.output_url.startsWith('http') ? d.output_url : app.serverUrl + d.output_url;
+        if (endpoint === '/api/image') {
+          app.cloudItems.unshift({ id: String(d.id || Date.now()), src: fullUrl, name: styleId, isEdit: true, kind: 'ai', badge: 'AI' });
+          if (app.user && !isProUser()) { app.user.daily_ai_used = Number(app.user.daily_ai_used || 0) + 1; updateSettingsUI(); }
+          renderAllLibraries();
+          openEditorWithSrc(fullUrl, 'AI Styled');
+          showToast('AI style applied!');
+        } else {
+          showToast('AI render complete! Check Cloud gallery.');
+          loadCloudHistory();
+        }
+        return;
+      }
+      if (!d.job_id) throw new Error(d.error || 'Could not start AI job.');
 
       // Poll /api/job/<id>
       for (let i = 0; i < 120; i++) {

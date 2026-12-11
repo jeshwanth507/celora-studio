@@ -435,7 +435,7 @@
     const locals = app.photos.filter((p) => p.local);
     const seen = new Set();
     const combined = [];
-    [...locals, ...cloudItems, ...SAMPLES].forEach((p) => {
+    [...locals, ...cloudItems].forEach((p) => {
       if (!p.url || seen.has(p.url)) return;
       seen.add(p.url);
       combined.push(p);
@@ -557,6 +557,27 @@
     return tile;
   }
 
+  function buildSelectPhotosEmptyCard(compact) {
+    const wrap = document.createElement('div');
+    wrap.className = 'celora-empty-drop' + (compact ? ' compact' : '');
+    wrap.innerHTML =
+      '<div class="celora-empty-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>' +
+      '<div class="celora-empty-title">Drag and drop your files</div>' +
+      '<div class="celora-empty-sub">or, select files from your computer.</div>' +
+      '<button type="button" class="celora-select-btn">+ Select photos</button>';
+    wrap.querySelector('.celora-select-btn').addEventListener('click', () => $('stFileInput').click());
+    wrap.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.style.borderColor = '#60A5FA'; });
+    wrap.addEventListener('dragleave', () => { wrap.style.borderColor = ''; });
+    wrap.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      wrap.style.borderColor = '';
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+        handleLocalFiles(ev.dataTransfer.files);
+      }
+    });
+    return wrap;
+  }
+
   function renderRecentGrid() {
     const grid = $('stRecentGrid');
     if (!grid) return;
@@ -568,7 +589,11 @@
     });
     grid.innerHTML = '';
     if (!list.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);padding:18px 0;">No items yet — drag a photo above or press Ctrl+V to start editing.</div>';
+      if (q) {
+        grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);padding:18px 0;">No photos match your search.</div>';
+      } else {
+        grid.appendChild(buildSelectPhotosEmptyCard(true));
+      }
       return;
     }
     list.slice(0, 14).forEach((p) => grid.appendChild(makeMediaTile(p)));
@@ -602,7 +627,11 @@
     const grid = $('stPhotosGrid');
     grid.innerHTML = '';
     if (!list.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);padding:24px 0;">No items in this collection yet.</div>';
+      if (q || mf !== 'all' || app.album !== 'All Photos') {
+        grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);padding:24px 0;">No items in this filter yet.</div>';
+      } else {
+        grid.appendChild(buildSelectPhotosEmptyCard(false));
+      }
       return;
     }
     list.forEach((p) => grid.appendChild(makeMediaTile(p)));
@@ -677,15 +706,25 @@
     completeCheck('upload');
     renderRecentGrid();
     renderPhotosGrid();
-    if (firstPhoto) openEditor(firstPhoto);
+    if (firstPhoto) {
+      const pending = app.pendingWorkflowOpts || undefined;
+      app.pendingWorkflowOpts = null;
+      openEditor(firstPhoto, pending);
+    }
   }
 
   // =========================================================================
   // DESKTOP PHOTO EDITOR
   // =========================================================================
   function openSampleOrLatest(opts) {
-    const target = app.photos.find((p) => p.mediaType === 'image') || SAMPLES[0];
-    openEditor(target, opts);
+    const target = app.photos.find((p) => p.mediaType === 'image' && p.kind !== 'sample');
+    if (target) {
+      openEditor(target, opts);
+      return;
+    }
+    app.pendingWorkflowOpts = opts || null;
+    showToast('Select a photo to start');
+    if ($('stFileInput')) $('stFileInput').click();
   }
 
   function openEditor(photo, opts) {

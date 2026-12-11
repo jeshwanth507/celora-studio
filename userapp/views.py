@@ -1035,6 +1035,11 @@ def api_image_convert(request):
 
     try:
         return _cors(JsonResponse(_run(None)))
+    except (RuntimeError, ValueError) as exc:
+        msg = str(exc).strip()
+        if any(k in msg.lower() for k in ("busy", "capacity", "instant style", "quota", "unsupported", "invalid", "read image")):
+            return _cors(JsonResponse({"ok": False, "error": msg[:260]}, status=503 if "busy" in msg.lower() or "capacity" in msg.lower() else 400))
+        return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
     except Exception as exc:
         return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
@@ -1065,7 +1070,10 @@ def api_video_convert(request):
     if not uploaded:
         return _cors(JsonResponse({"ok": False, "error": "Please upload a video file first."}, status=400))
 
-    fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
+    raw_fil = (request.POST.get("filter") or "").strip()
+    if raw_fil.startswith("cloud_"):
+        raw_fil = "anime_hayao"
+    fil = _validate_style_id(raw_fil or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for video."}, status=400))
     limit_err = _check_user_job_limits(user, is_cloud=False)
@@ -1179,7 +1187,10 @@ def api_gif_convert(request):
     if not uploaded:
         return _cors(JsonResponse({"ok": False, "error": "Please upload a GIF or short clip first."}, status=400))
 
-    fil = _validate_style_id(request.POST.get("filter") or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
+    raw_fil = (request.POST.get("filter") or "").strip()
+    if raw_fil.startswith("cloud_"):
+        raw_fil = "anime_hayao"
+    fil = _validate_style_id(raw_fil or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for GIF."}, status=400))
     limit_err = _check_user_job_limits(user, is_cloud=False)

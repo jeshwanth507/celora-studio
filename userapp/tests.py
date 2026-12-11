@@ -1235,3 +1235,42 @@ class Drop2ReferralRewardsTests(TestCase):
             HTTP_AUTHORIZATION=f"Bearer {bob_token}",
         )
         self.assertEqual(r_dup.status_code, 400)
+
+class AiJobAsyncAndErrorHandlingTests(TestCase):
+    def test_image_async_returns_job_id_and_sync_preserves_busy_message(self):
+        import io
+        from PIL import Image as PILImage
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from userapp.models import MyUser
+        from userapp.views import _issue_token
+
+        u = MyUser.objects.create_user(email="aifix_test@example.com", password="Password123!")
+        tok = _issue_token(u, "Mobile")
+
+        def make_img():
+            buf = io.BytesIO()
+            PILImage.new("RGB", (64, 64), (120, 160, 210)).save(buf, format="JPEG")
+            return SimpleUploadedFile("t.jpg", buf.getvalue(), content_type="image/jpeg")
+
+        # Sync mode preserves friendly busy message instead of generic internal error
+        with patch("userapp.views.cartoonize_image", side_effect=RuntimeError("High-detail studio capacity is busy right now — please try an Instant style.")):
+            r = self.client.post(
+                "/api/image",
+                {"filter": "cloud_ghibli", "async": "0", "image": make_img()},
+                HTTP_AUTHORIZATION=f"Bearer {tok}",
+            )
+            self.assertEqual(r.status_code, 503)
+            self.assertIn("busy", r.json().get("error", "").lower())
+
+        # Async mode returns job_id immediately
+        with patch("userapp.views._JOB_EXECUTOR.submit") as mock_sub:
+            r2 = self.client.post(
+                "/api/image",
+                {"filter": "opencv_cel", "async": "1", "image": make_img()},
+                HTTP_AUTHORIZATION=f"Bearer {tok}",
+            )
+            self.assertEqual(r2.status_code, 200)
+            self.assertTrue(r2.json().get("ok"))
+            self.assertTrue(bool(r2.json().get("job_id")))
+            self.assertTrue(mock_sub.called)
