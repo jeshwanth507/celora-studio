@@ -47,7 +47,7 @@ def apply_cors_headers(response, request=None):
     if origin and is_origin_allowed(origin):
         response["Access-Control-Allow-Origin"] = origin
         response["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
-        response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App"
+        response["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-CSRFToken, X-HF-Token, X-Mobile-App, X-Pro-Engine"
         response["Access-Control-Max-Age"] = "600"
         existing_vary = response.get("Vary", "")
         if "Origin" not in existing_vary:

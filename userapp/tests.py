@@ -1158,3 +1158,14 @@ class Picks7And8UpscaleAndBgStudioTests(TestCase):
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r2.json().get("faces_detected"), 1)
         m_rt.assert_called_once()
+
+    def test_cors_preflight_allows_x_pro_engine_for_capacitor(self):
+        res = self.client.options(
+            "/api/image",
+            HTTP_ORIGIN="https://localhost",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,x-pro-engine",
+        )
+        self.assertEqual(res.status_code, 204)
+        self.assertEqual(res.get("Access-Control-Allow-Origin"), "https://localhost")
+        self.assertIn("X-Pro-Engine", res.get("Access-Control-Allow-Headers", ""))

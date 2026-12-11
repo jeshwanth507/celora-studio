@@ -2342,7 +2342,7 @@
         ];
         app.aiStyles = d.styles.map((s, i) => ({
           id: s.id,
-          name: s.name || s.label || s.id,
+          name: s.title || s.name || s.label || s.id,
           tier: String(s.id).startsWith('cloud_') ? 'Signature' : 'Instant',
           img: fallbackImgs[i % fallbackImgs.length],
         }));
