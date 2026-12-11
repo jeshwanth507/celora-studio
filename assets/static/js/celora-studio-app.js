@@ -172,7 +172,7 @@
         const topLink = $('stApkLink');
         if (topLink) {
           topLink.href = data.download_url;
-          if (data.version_name) topLink.textContent = 'Android v' + data.version_name;
+          if (data.version_name) topLink.textContent = 'Mobile v' + data.version_name;
         }
         const promoLink = qs('.promo-card a');
         if (promoLink) promoLink.href = data.download_url;

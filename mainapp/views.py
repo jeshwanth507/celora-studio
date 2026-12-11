@@ -32,5 +32,13 @@ def studio(request):
     )
 
 
+def terms(request):
+    return render(request, "main/terms.html")
+
+
+def privacy(request):
+    return render(request, "main/privacy.html")
+
+
 def health(request):
     return JsonResponse({"ok": True})

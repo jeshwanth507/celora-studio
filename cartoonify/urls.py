@@ -25,11 +25,15 @@ urlpatterns = [
     path("api/owner/sessions/<int:token_id>/revoke", owner_views.api_owner_revoke_session, name="api_owner_revoke_session"),
     path("api/owner/waitlist", owner_views.api_owner_waitlist, name="api_owner_waitlist"),
     path("api/owner/export/<str:kind>.csv", owner_views.api_owner_export_csv, name="api_owner_export_csv"),
-    # Single Celora Studio Interface
+    # Celora & CeloraPRO Public & Studio Routes
     path("favicon.ico", RedirectView.as_view(url="/static/favicon.ico", permanent=True)),
     path("", main_views.home, name="home"),
     path("studio/", main_views.studio, name="studio"),
     path("studio", RedirectView.as_view(url="/studio/", permanent=False)),
+    path("terms/", main_views.terms, name="terms"),
+    path("terms", RedirectView.as_view(url="/terms/", permanent=False)),
+    path("privacy/", main_views.privacy, name="privacy"),
+    path("privacy", RedirectView.as_view(url="/privacy/", permanent=False)),
     path("health", main_views.health, name="health"),
     # Secure Mobile & Web Auth (Email 6-digit OTP + SHA-256 hashed Bearer tokens)
     path("api/auth/send-otp", user_views.api_auth_send_otp, name="api_auth_send_otp"),
@@ -58,7 +62,7 @@ urlpatterns = [
     path("api/image", user_views.api_image_convert, name="api_image_convert"),
     path("api/video", user_views.api_video_convert, name="api_video_convert"),
     path("api/gif", user_views.api_gif_convert, name="api_gif_convert"),
-    # Retired legacy Cartoonify Studio routes -> redirect cleanly to Celora Studio
+    # Retired legacy routes -> redirect cleanly to Celora Studio
     path("about", RedirectView.as_view(url="/", permanent=False)),
     path("contact", RedirectView.as_view(url="/", permanent=False)),
     path("user-login", RedirectView.as_view(url="/", permanent=False)),

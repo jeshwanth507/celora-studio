@@ -1417,7 +1417,7 @@
       <button class="ed-chip-btn" id="cropExpandBtn">Expand <span style="font-size:9px;color:var(--blue-bright)">SOON</span></button>
       <button class="ed-chip-btn" id="cropOrigBtn">Original</button>
       <button class="ed-chip-btn" id="cropRatiosBtn">Ratios ▾</button>
-      <button class="ed-chip-btn" id="cropIgBtn">Instagram ▾</button>
+      <button class="ed-chip-btn" id="cropIgBtn">Aspect ▾</button>
       <button class="ed-chip-btn" id="cropRotBtn">90°</button>`;
     body.appendChild(row);
 
@@ -1449,7 +1449,7 @@
     row.querySelector('#cropIgBtn').addEventListener('click', () => {
       const pop = $('cropRatioPop');
       pop.innerHTML = '';
-      [['Square (1:1)', 1], ['Story / Reels (9:16)', 9/16], ['Portrait (4:5)', 4/5], ['Landscape (1.91:1)', 1.91], ['TikTok (9:16)', 9/16]].forEach(([lbl, r]) => {
+      [['Square (1:1)', 1], ['Vertical (9:16)', 9/16], ['Portrait (4:5)', 4/5], ['Landscape (1.91:1)', 1.91], ['Widescreen (16:9)', 16/9]].forEach(([lbl, r]) => {
         const b = document.createElement('button');
         b.className = 'pop-item';
         b.textContent = lbl;
