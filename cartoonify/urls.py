@@ -28,6 +28,8 @@ urlpatterns = [
     # Single Celora Studio Interface
     path("favicon.ico", RedirectView.as_view(url="/static/favicon.ico", permanent=True)),
     path("", main_views.home, name="home"),
+    path("studio/", main_views.studio, name="studio"),
+    path("studio", RedirectView.as_view(url="/studio/", permanent=False)),
     path("health", main_views.health, name="health"),
     # Secure Mobile & Web Auth (Email 6-digit OTP + SHA-256 hashed Bearer tokens)
     path("api/auth/send-otp", user_views.api_auth_send_otp, name="api_auth_send_otp"),

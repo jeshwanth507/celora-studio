@@ -20,5 +20,17 @@ def home(request):
     )
 
 
+def studio(request):
+    all_styles = get_available_styles(include_cloud=True)
+    return render(
+        request,
+        "main/studio.html",
+        {
+            "styles": all_styles,
+            "google_client_id": getattr(settings, "GOOGLE_CLIENT_ID", ""),
+        },
+    )
+
+
 def health(request):
     return JsonResponse({"ok": True})
