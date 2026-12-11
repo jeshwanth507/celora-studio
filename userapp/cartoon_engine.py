@@ -1338,3 +1338,285 @@ def generative_remove_bgr(
             tmp_in.unlink(missing_ok=True)
         if clean_path is not None:
             clean_path.unlink(missing_ok=True)
+
+
+# =============================================================================
+# Phase 3: AI Portrait Retouch & Generative Expand (Outpaint)
+# =============================================================================
+
+def _detect_faces_bgr(img_bgr: np.ndarray) -> List[Tuple[int, int, int, int]]:
+    """Fast Haar cascade face detection returning list of (x, y, w, h)."""
+    try:
+        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        clf = cv2.CascadeClassifier(cascade_path)
+        if clf.empty():
+            return []
+        gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+        h, w = gray.shape[:2]
+        scale = min(1.0, 640.0 / float(max(h, w)))
+        small = cv2.resize(gray, (max(32, int(w * scale)), max(32, int(h * scale)))) if scale < 1.0 else gray
+        faces = clf.detectMultiScale(small, scaleFactor=1.12, minNeighbors=4, minSize=(28, 28))
+        out = []
+        for (fx, fy, fw, fh) in faces:
+            out.append((
+                int(round(fx / scale)),
+                int(round(fy / scale)),
+                int(round(fw / scale)),
+                int(round(fh / scale)),
+            ))
+        return out
+    except Exception:
+        return []
+
+
+def retouch_portrait_bgr(
+    img_bgr: np.ndarray,
+    smooth: int = 35,
+    blemish: int = 25,
+    brighten: int = 15,
+    eyes: int = 25,
+    teeth: int = 15,
+) -> Tuple[np.ndarray, int]:
+    """
+    Phase 3 Skin & Face-Aware Portrait Retouch:
+    - Edge-preserving skin smoothing strictly within skin-tone YCrCb mask (keeps hair/eyes sharp)
+    - Local blemish spot lifting
+    - Subtle face relight/glow
+    - Eye clarity pop + smile brightening inside detected face regions
+    Returns (retouched_bgr, faces_detected).
+    """
+    smooth = max(0, min(100, int(smooth)))
+    blemish = max(0, min(100, int(blemish)))
+    brighten = max(0, min(100, int(brighten)))
+    eyes = max(0, min(100, int(eyes)))
+    teeth = max(0, min(100, int(teeth)))
+
+    h, w = img_bgr.shape[:2]
+    out = img_bgr.astype(np.float32)
+    faces = _detect_faces_bgr(img_bgr)
+
+    # 1. Build skin-tone mask in YCrCb space (works across diverse skin tones)
+    ycrcb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
+    skin_bin = cv2.inRange(ycrcb, np.array([35, 132, 76], dtype=np.uint8), np.array([250, 178, 130], dtype=np.uint8))
+    k_morph = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    skin_bin = cv2.morphologyEx(skin_bin, cv2.MORPH_OPEN, k_morph)
+    skin_bin = cv2.morphologyEx(skin_bin, cv2.MORPH_CLOSE, k_morph)
+
+    # Exclude eye/eyebrow/lip high-edge regions from skin smoothing so features stay sharp
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(gray, 55, 140)
+    edges = cv2.dilate(edges, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)), iterations=1)
+    skin_clean = cv2.bitwise_and(skin_bin, cv2.bitwise_not(edges))
+    skin_alpha = cv2.GaussianBlur(skin_clean.astype(np.float32) / 255.0, (11, 11), 0)[..., None]
+
+    # 2. Blemish Clear (median-filtered local spot lift inside skin)
+    if blemish > 0:
+        med_k = 7 if max(h, w) < 1000 else 11
+        med = cv2.medianBlur(img_bgr, med_k).astype(np.float32)
+        # Only lift small localized high-frequency spots
+        diff = np.abs(out - med)
+        spot_mask = np.clip((np.mean(diff, axis=2, keepdims=True) - 8.0) / 28.0, 0.0, 1.0)
+        b_alpha = skin_alpha * spot_mask * (blemish / 100.0) * 0.75
+        out = out * (1.0 - b_alpha) + med * b_alpha
+
+    # 3. Skin Smooth (edge-preserving bilateral filter blended into clean skin)
+    if smooth > 0:
+        base_u8 = np.clip(out, 0, 255).astype(np.uint8)
+        d_val = 9 if max(h, w) < 1200 else 11
+        sigma = 25 + int(smooth * 0.65)
+        bilat = cv2.bilateralFilter(base_u8, d_val, sigma, sigma).astype(np.float32)
+        s_alpha = skin_alpha * (smooth / 100.0) * 0.72
+        out = out * (1.0 - s_alpha) + bilat * s_alpha
+
+    # 4. Face Relight / Glow
+    if brighten > 0:
+        face_mask = np.zeros((h, w), dtype=np.float32)
+        if faces:
+            for (fx, fy, fw, fh) in faces:
+                cx, cy = fx + fw // 2, fy + fh // 2
+                cv2.ellipse(face_mask, (cx, cy), (int(fw * 0.62), int(fh * 0.72)), 0, 0, 360, 1.0, -1)
+            face_mask = cv2.GaussianBlur(face_mask, (0, 0), max(9, int(min(h, w) * 0.03)))[..., None]
+        else:
+            face_mask = skin_alpha
+        gain = 1.0 + (brighten / 100.0) * 0.18
+        warm_b = (brighten / 100.0) * 3.0
+        lifted = out * gain
+        lifted[..., 2] += warm_b
+        out = out * (1.0 - face_mask) + lifted * face_mask
+
+    # 5. Eye & Detail Pop + Smile/Teeth Brighten inside detected faces
+    if faces and (eyes > 0 or teeth > 0):
+        cur_u8 = np.clip(out, 0, 255).astype(np.uint8)
+        for (fx, fy, fw, fh) in faces:
+            if eyes > 0:
+                ex1 = max(0, fx + int(fw * 0.14))
+                ex2 = min(w, fx + int(fw * 0.86))
+                ey1 = max(0, fy + int(fh * 0.22))
+                ey2 = min(h, fy + int(fh * 0.50))
+                if ex2 > ex1 + 8 and ey2 > ey1 + 8:
+                    roi = cur_u8[ey1:ey2, ex1:ex2].astype(np.float32)
+                    blur = cv2.GaussianBlur(roi, (0, 0), 1.6)
+                    amt = (eyes / 100.0) * 0.85
+                    sharp = np.clip(roi + (roi - blur) * amt + (eyes / 100.0) * 5.0, 0, 255)
+                    # Feathered mask for eye band
+                    em = np.zeros((ey2 - ey1, ex2 - ex1), dtype=np.float32)
+                    cv2.ellipse(em, ((ex2 - ex1) // 2, (ey2 - ey1) // 2), ((ex2 - ex1) // 2, (ey2 - ey1) // 2), 0, 0, 360, 1.0, -1)
+                    em = cv2.GaussianBlur(em, (9, 9), 0)[..., None]
+                    out[ey1:ey2, ex1:ex2] = out[ey1:ey2, ex1:ex2] * (1.0 - em) + sharp * em
+
+            if teeth > 0:
+                mx1 = max(0, fx + int(fw * 0.25))
+                mx2 = min(w, fx + int(fw * 0.75))
+                my1 = max(0, fy + int(fh * 0.65))
+                my2 = min(h, fy + int(fh * 0.90))
+                if mx2 > mx1 + 8 and my2 > my1 + 8:
+                    m_roi = np.clip(out[my1:my2, mx1:mx2], 0, 255).astype(np.uint8)
+                    hsv_m = cv2.cvtColor(m_roi, cv2.COLOR_BGR2HSV).astype(np.float32)
+                    # Bright, low-to-medium saturation tooth candidates
+                    t_cand = ((hsv_m[..., 2] > 145) & (hsv_m[..., 1] < 95)).astype(np.float32)
+                    t_cand = cv2.GaussianBlur(t_cand, (5, 5), 0)
+                    strength = (teeth / 100.0)
+                    hsv_m[..., 1] = np.clip(hsv_m[..., 1] * (1.0 - 0.55 * strength * t_cand), 0, 255)
+                    hsv_m[..., 2] = np.clip(hsv_m[..., 2] + 22.0 * strength * t_cand, 0, 255)
+                    bright_m = cv2.cvtColor(hsv_m.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
+                    out[my1:my2, mx1:mx2] = bright_m
+
+    return np.clip(out, 0, 255).astype(np.uint8), len(faces)
+
+
+def generative_expand_bgr(
+    img_bgr: np.ndarray,
+    aspect: str = "16:9",
+    pad_pct: int = 22,
+    mode: str = "ai",
+    prompt_hint: str = "",
+    hf_token_override: Optional[str] = None,
+) -> Tuple[np.ndarray, str]:
+    """
+    Phase 3 Generative Expand (Outpaint):
+    Expands canvas outward (never crops original image) to target aspect ratio or custom padding.
+    - mode='ai': Uses Cloud HD edit pipeline (respecting Pro Render Engine switch) + feathered center preservation.
+    - mode='seamless' (or fallback): Multi-scale feathered seamless outpaint over mirrored edge context.
+    Returns (expanded_bgr, engine_used).
+    """
+    h, w = img_bgr.shape[:2]
+    aspect_map = {
+        "16:9": 16.0 / 9.0,
+        "9:16": 9.0 / 16.0,
+        "4:5": 4.0 / 5.0,
+        "1:1": 1.0,
+        "3:2": 3.0 / 2.0,
+    }
+    aspect_clean = (aspect or "16:9").strip().lower()
+    if aspect_clean in aspect_map:
+        target_r = aspect_map[aspect_clean]
+        cur_r = float(w) / float(max(1, h))
+        if cur_r < target_r:
+            new_h = h
+            new_w = int(round(h * target_r))
+        else:
+            new_w = w
+            new_h = int(round(w / target_r))
+        # Ensure meaningful expansion even if aspect already matches closely
+        if abs(new_w - w) < max(16, int(w * 0.05)) and abs(new_h - h) < max(16, int(h * 0.05)):
+            frac = max(0.10, min(0.40, pad_pct / 100.0))
+            new_w = int(round(w * (1.0 + frac * 2.0)))
+            new_h = int(round(h * (1.0 + frac * 2.0)))
+    else:
+        frac = max(0.10, min(0.40, pad_pct / 100.0))
+        new_w = int(round(w * (1.0 + frac * 2.0)))
+        new_h = int(round(h * (1.0 + frac * 2.0)))
+
+    # Cap max expanded dimension to 2048px to stay fast and memory-safe
+    max_exp = 2048
+    if max(new_w, new_h) > max_exp:
+        s = max_exp / float(max(new_w, new_h))
+        new_w = max(64, int(round(new_w * s)))
+        new_h = max(64, int(round(new_h * s)))
+        w = max(32, int(round(w * s)))
+        h = max(32, int(round(h * s)))
+        img_bgr = cv2.resize(img_bgr, (w, h), interpolation=cv2.INTER_AREA)
+
+    pad_left = max(0, (new_w - w) // 2)
+    pad_right = max(0, new_w - w - pad_left)
+    pad_top = max(0, (new_h - h) // 2)
+    pad_bottom = max(0, new_h - h - pad_top)
+
+    # Mirrored edge seed for seamless outpaint & soft context
+    reflected = cv2.copyMakeBorder(img_bgr, pad_top, pad_bottom, pad_left, pad_right, cv2.BORDER_REFLECT_101)
+    border_mask = np.full((new_h, new_w), 255, dtype=np.uint8)
+    border_mask[pad_top:pad_top + h, pad_left:pad_left + w] = 0
+
+    def _seamless_outpaint() -> np.ndarray:
+        # Soft blurred reflected background + Telea inpaint along seam band
+        soft_bg = cv2.GaussianBlur(reflected, (0, 0), max(7, int(min(new_w, new_h) * 0.015)))
+        seam = cv2.dilate(border_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)), iterations=1)
+        seam = cv2.bitwise_and(seam, cv2.bitwise_not(cv2.erode(border_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)), iterations=1)))
+        healed_bg = cv2.inpaint(soft_bg, seam, 9, cv2.INPAINT_TELEA)
+        # Preserve original center with crisp feathered transition
+        center_mask = np.zeros((new_h, new_w), dtype=np.float32)
+        center_mask[pad_top:pad_top + h, pad_left:pad_left + w] = 1.0
+        feather = cv2.GaussianBlur(center_mask, (13, 13), 0)[..., None]
+        out_f = reflected.astype(np.float32) * feather + healed_bg.astype(np.float32) * (1.0 - feather)
+        return np.clip(out_f, 0, 255).astype(np.uint8)
+
+    if (mode or "ai").strip().lower() != "ai":
+        return _seamless_outpaint(), "seamless"
+
+    hint_clean = (prompt_hint or "").strip()
+    prompt = (
+        "Seamlessly expand and outpaint the outer borders of this photograph to naturally "
+        "continue the surrounding scenery, background texture, lighting, and perspective. "
+        "Keep the central original photograph completely unchanged and sharp."
+    )
+    if hint_clean:
+        prompt += f" Scene continuation: {hint_clean}."
+
+    # Seed AI canvas with softly blurred reflected margins so cloud model continues edges naturally
+    ai_seed = cv2.GaussianBlur(reflected, (0, 0), 9)
+    ai_seed[pad_top:pad_top + h, pad_left:pad_left + w] = img_bgr
+
+    tmp_in = None
+    clean_path = None
+    try:
+        if requests is None:
+            raise RuntimeError("requests unavailable")
+        fd_tmp, tmp_name = tempfile.mkstemp(prefix="celora_exp_", suffix=".jpg")
+        os.close(fd_tmp)
+        tmp_in = Path(tmp_name)
+        cv2.imwrite(str(tmp_in), ai_seed, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        _, clean_path = _prepare_cloud_input_image(tmp_in, max_dim=1024)
+        style_dict = {"prompt": prompt}
+
+        gen_bgr = None
+        for runner in (
+            lambda: _run_qwen_official_bgr(clean_path, style_dict, hf_token_override, None),
+            lambda: _run_flux_kontext_bgr(clean_path, style_dict, hf_token_override, None),
+        ):
+            try:
+                gen_bgr = runner()
+                if gen_bgr is not None and gen_bgr.size > 0:
+                    break
+            except Exception as exc:
+                logger.warning("Generative expand tier failed: %s", exc)
+
+        if gen_bgr is None:
+            raise RuntimeError("Cloud generative expand unavailable")
+
+        if gen_bgr.shape[:2] != (new_h, new_w):
+            gen_bgr = cv2.resize(gen_bgr, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+
+        # Composite original full-res photo into the center with feathered edge blend
+        center_mask = np.zeros((new_h, new_w), dtype=np.float32)
+        center_mask[pad_top:pad_top + h, pad_left:pad_left + w] = 1.0
+        feather = cv2.GaussianBlur(center_mask, (15, 15), 0)[..., None]
+        out_f = reflected.astype(np.float32) * feather + gen_bgr.astype(np.float32) * (1.0 - feather)
+        return np.clip(out_f, 0, 255).astype(np.uint8), "ai"
+    except Exception as exc:
+        logger.warning("Generative expand falling back to seamless outpaint: %s", exc)
+        return _seamless_outpaint(), "seamless_fallback"
+    finally:
+        if tmp_in is not None:
+            tmp_in.unlink(missing_ok=True)
+        if clean_path is not None:
+            clean_path.unlink(missing_ok=True)

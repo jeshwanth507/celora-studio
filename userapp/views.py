@@ -2216,3 +2216,166 @@ def api_auto_mask(request):
     except Exception as exc:
         logger.exception("Auto-mask failed")
         return _cors(JsonResponse({"ok": False, "error": f"Auto-mask failed: {exc}"}, status=500))
+
+
+@csrf_exempt
+def api_portrait_retouch(request):
+    """Phase 3 AI Portrait Retouch (Skin Smooth, Blemish, Glow, Eyes, Smile)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"retouch:{user.id}",
+        max_hits=30,
+        window_sec=600,
+        msg="Too many retouch requests in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    up_img = request.FILES.get("image")
+    if not up_img:
+        return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
+
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+
+    def _p_int(key, default):
+        try:
+            return max(0, min(100, int(float(request.POST.get(key, default)))))
+        except (TypeError, ValueError):
+            return default
+
+    smooth = _p_int("smooth", 35)
+    blemish = _p_int("blemish", 25)
+    brighten = _p_int("brighten", 15)
+    eyes = _p_int("eyes", 25)
+    teeth = _p_int("teeth", 15)
+
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+        from .cartoon_engine import retouch_portrait_bgr
+
+        img_arr = np.frombuffer(up_img.read(), dtype=np.uint8)
+        img_bgr = cv2.imdecode(img_arr, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image payload."}, status=400))
+
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+
+        out_bgr, faces_n = retouch_portrait_bgr(
+            img_bgr, smooth=smooth, blemish=blemish, brighten=brighten, eyes=eyes, teeth=teeth
+        )
+        ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        if not ok_enc:
+            return _cors(JsonResponse({"ok": False, "error": "Failed to encode retouched image."}, status=500))
+
+        b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
+        _audit("portrait_retouch", request, user=user, detail=f"Portrait retouch ({w}x{h}, faces={faces_n})")
+        return _cors(JsonResponse({
+            "ok": True,
+            "image_data": f"data:image/jpeg;base64,{b64}",
+            "faces_detected": faces_n,
+        }))
+    except Exception:
+        logger.exception("Portrait retouch failed")
+        return _cors(JsonResponse({"ok": False, "error": "Portrait retouch failed. Please try again."}, status=500))
+
+
+@csrf_exempt
+def api_generative_expand(request):
+    """Phase 3 Generative Expand / Outpaint (Pro-gated)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    if not user.has_active_pro:
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": "pro_required",
+            "message": "Generative Expand is available for CeloraPRO members.",
+        }, status=403))
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"expand:{user.id}",
+        max_hits=15,
+        window_sec=600,
+        msg="Too many expand requests in a short period. Please wait a few minutes.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    up_img = request.FILES.get("image")
+    if not up_img:
+        return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
+
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+
+    aspect = (request.POST.get("aspect") or "16:9").strip().lower()
+    if aspect not in ("16:9", "9:16", "4:5", "1:1", "3:2", "custom"):
+        aspect = "16:9"
+    try:
+        pad_pct = max(10, min(40, int(float(request.POST.get("pad_pct") or 22))))
+    except (TypeError, ValueError):
+        pad_pct = 22
+    mode = (request.POST.get("mode") or "ai").strip().lower()
+    prompt_hint = (request.POST.get("prompt") or "").strip()
+    if prompt_hint:
+        p_err = _validate_safe_prompt(prompt_hint)
+        if p_err:
+            return _cors(JsonResponse({"ok": False, "error": p_err}, status=400))
+
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+        from .cartoon_engine import generative_expand_bgr
+
+        img_arr = np.frombuffer(up_img.read(), dtype=np.uint8)
+        img_bgr = cv2.imdecode(img_arr, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image payload."}, status=400))
+
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+
+        hf_token = _resolve_hf_token(request, user) if mode == "ai" else None
+        out_bgr, engine_used = generative_expand_bgr(
+            img_bgr, aspect=aspect, pad_pct=pad_pct, mode=mode, prompt_hint=prompt_hint, hf_token_override=hf_token
+        )
+        oh, ow = out_bgr.shape[:2]
+        ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        if not ok_enc:
+            return _cors(JsonResponse({"ok": False, "error": "Failed to encode expanded image."}, status=500))
+
+        b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
+        _audit("generative_expand", request, user=user, detail=f"Expand ({w}x{h}->{ow}x{oh}, aspect={aspect}, engine={engine_used})")
+        return _cors(JsonResponse({
+            "ok": True,
+            "image_data": f"data:image/jpeg;base64,{b64}",
+            "width": ow,
+            "height": oh,
+            "engine_used": engine_used,
+        }))
+    except Exception:
+        logger.exception("Generative expand failed")
+        return _cors(JsonResponse({"ok": False, "error": "Generative expand failed. Please try again."}, status=500))

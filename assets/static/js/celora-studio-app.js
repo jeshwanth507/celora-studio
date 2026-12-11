@@ -95,6 +95,8 @@
     removeStrokes: [],
     removeBusy: false,
     healUndoStack: [],
+    retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, busy: false },
+    expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
     aiBusy: false,
     aiStatus: '',
     rafId: 0,
@@ -766,7 +768,7 @@
   }
 
   // =========================================================================
-  // INSPECTOR RENDERING (EDIT / PRESETS / CROP / AI / COMING SOON)
+  // INSPECTOR RENDERING (EDIT / PRESETS / CROP / EXPAND / AI / MASKING / REMOVE / RETOUCH)
   // =========================================================================
   function makeSlider(label, value, min, max, step, defVal, extraClass, onChange) {
     const wrap = document.createElement('div');
@@ -845,6 +847,7 @@
     else if (app.tool === 'ai') renderAiInspector(root);
     else if (app.tool === 'masking') renderMaskingInspector(root);
     else if (app.tool === 'remove') renderRemoveInspector(root);
+    else if (app.tool === 'retouch') renderRetouchInspector(root);
   }
 
   function renderEditInspector(root) {
@@ -1286,6 +1289,66 @@
     acts.appendChild(mk('Flip H', () => { app.state.flipH = !app.state.flipH; }));
     acts.appendChild(mk('Flip V', () => { app.state.flipV = !app.state.flipV; }));
     root.appendChild(acts);
+
+    // Phase 3: Generative Expand (Outpaint)
+    const expSep = document.createElement('div');
+    expSep.style.cssText = 'margin-top:16px;padding-top:14px;border-top:1px solid var(--border);';
+    expSep.innerHTML = '<strong style="font-size:13.5px;">Generative Expand</strong>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.45;">Extend the frame outward without cropping your original photo.</div>';
+    root.appendChild(expSep);
+
+    const expGrid = document.createElement('div');
+    expGrid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0;';
+    [['16:9', '16:9'], ['9:16', '9:16'], ['4:5', '4:5'], ['1:1', '1:1'], ['3:2', '3:2'], ['custom', 'Pad Out']].forEach(([val, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (app.expand.aspect === val ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => { app.expand.aspect = val; renderInspector(); });
+      expGrid.appendChild(b);
+    });
+    root.appendChild(expGrid);
+
+    if (app.expand.aspect === 'custom') {
+      root.appendChild(makeSlider('Expand Margin %', app.expand.padPct, 10, 40, 2, 22, '', (v) => { app.expand.padPct = v; }));
+    }
+
+    const expModeRow = document.createElement('div');
+    expModeRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;';
+    [['ai', 'AI Expand (Pro)'], ['seamless', 'Seamless']].forEach(([id, lbl]) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ' + (app.expand.mode === id ? '' : 'ghost');
+      b.style.justifyContent = 'center';
+      b.textContent = lbl;
+      b.addEventListener('click', () => { app.expand.mode = id; renderInspector(); });
+      expModeRow.appendChild(b);
+    });
+    root.appendChild(expModeRow);
+
+    if (app.expand.mode === 'ai') {
+      const ep = document.createElement('div');
+      ep.style.cssText = 'margin-bottom:8px;';
+      ep.innerHTML = '<input id="stExpPrompt" type="text" placeholder="Optional: scene hint (e.g. ocean horizon)" value="' + escapeHtml(app.expand.prompt || '') + '" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:#fff;font-size:12px;" />';
+      qs('#stExpPrompt', ep).addEventListener('input', (e) => { app.expand.prompt = e.target.value; });
+      root.appendChild(ep);
+    }
+
+    const expRun = document.createElement('button');
+    expRun.className = 'pill-btn';
+    expRun.style.cssText = 'width:100%;justify-content:center;padding:10px;';
+    expRun.disabled = !!app.expand.busy;
+    expRun.textContent = app.expand.busy ? 'Expanding Frame...' : 'Expand Frame';
+    expRun.addEventListener('click', runGenerativeExpand);
+    root.appendChild(expRun);
+
+    if (app.healUndoStack.length) {
+      const undoExp = document.createElement('button');
+      undoExp.className = 'pill-btn ghost';
+      undoExp.style.cssText = 'width:100%;justify-content:center;margin-top:6px;';
+      undoExp.textContent = 'Undo Last AI Edit';
+      undoExp.addEventListener('click', undoLastSourceEdit);
+      root.appendChild(undoExp);
+    }
   }
 
   function renderAiInspector(root) {
@@ -1704,6 +1767,162 @@
       showToast(err.message || 'Could not remove object');
     } finally {
       app.removeBusy = false;
+      renderInspector();
+    }
+  }
+
+  function undoLastSourceEdit() {
+    if (!app.healUndoStack.length) return;
+    const prevUrl = app.healUndoStack.pop();
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      app.sourceImg = img;
+      app.removeStrokes = [];
+      const bc = $('stBeforeCanvas');
+      E.renderToCanvas(img, bc, E.createDefaultState(), { maxDim: 1280 });
+      renderInspector();
+      scheduleRender(true);
+      showToast('Reverted last edit');
+    };
+    img.src = prevUrl;
+  }
+
+  function renderRetouchInspector(root) {
+    const rt = app.retouch;
+    const head = document.createElement('div');
+    head.style.cssText = 'margin-bottom:10px;';
+    head.innerHTML = '<strong style="font-size:14px;">AI Portrait Retouch</strong>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45;">Skin-aware smoothing, blemish clear, face glow, eye pop, and smile brightening that keeps hair &amp; eyes crisp.</div>';
+    root.appendChild(head);
+
+    const presets = [
+      { label: 'Natural', v: { smooth: 25, blemish: 20, brighten: 10, eyes: 20, teeth: 10 } },
+      { label: 'Studio', v: { smooth: 45, blemish: 35, brighten: 20, eyes: 35, teeth: 20 } },
+      { label: 'Editorial', v: { smooth: 60, blemish: 45, brighten: 28, eyes: 45, teeth: 25 } },
+    ];
+    const pRow = document.createElement('div');
+    pRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;';
+    presets.forEach((pr) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ghost';
+      b.style.justifyContent = 'center';
+      b.textContent = pr.label;
+      b.addEventListener('click', () => {
+        Object.assign(rt, pr.v);
+        renderInspector();
+      });
+      pRow.appendChild(b);
+    });
+    root.appendChild(pRow);
+
+    root.appendChild(makeSlider('Skin Smooth', rt.smooth, 0, 100, 1, 35, '', (v) => { rt.smooth = v; }));
+    root.appendChild(makeSlider('Blemish Clear', rt.blemish, 0, 100, 1, 25, '', (v) => { rt.blemish = v; }));
+    root.appendChild(makeSlider('Face Glow', rt.brighten, 0, 100, 1, 15, '', (v) => { rt.brighten = v; }));
+    root.appendChild(makeSlider('Eye Detail', rt.eyes, 0, 100, 1, 25, '', (v) => { rt.eyes = v; }));
+    root.appendChild(makeSlider('Smile Brighten', rt.teeth, 0, 100, 1, 15, '', (v) => { rt.teeth = v; }));
+
+    const runBtn = document.createElement('button');
+    runBtn.className = 'pill-btn';
+    runBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;margin-top:10px;';
+    runBtn.disabled = !!rt.busy;
+    runBtn.textContent = rt.busy ? 'Retouching Portrait...' : 'Apply AI Retouch';
+    runBtn.addEventListener('click', runPortraitRetouch);
+    root.appendChild(runBtn);
+
+    if (app.healUndoStack.length) {
+      const undoBtn = document.createElement('button');
+      undoBtn.className = 'pill-btn ghost';
+      undoBtn.style.cssText = 'width:100%;justify-content:center;margin-top:8px;';
+      undoBtn.textContent = 'Undo Retouch';
+      undoBtn.addEventListener('click', undoLastSourceEdit);
+      root.appendChild(undoBtn);
+    }
+  }
+
+  async function runPortraitRetouch() {
+    if (app.retouch.busy || !app.sourceImg) return;
+    app.retouch.busy = true;
+    renderInspector();
+    try {
+      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'portrait.jpg');
+      fd.append('smooth', String(app.retouch.smooth));
+      fd.append('blemish', String(app.retouch.blemish));
+      fd.append('brighten', String(app.retouch.brighten));
+      fd.append('eyes', String(app.retouch.eyes));
+      fd.append('teeth', String(app.retouch.teeth));
+      const res = await fetch('/api/retouch', {
+        method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || 'Retouch failed');
+
+      app.healUndoStack.push(app.sourceImg.src);
+      const outImg = new Image();
+      outImg.crossOrigin = 'anonymous';
+      outImg.onload = () => {
+        app.sourceImg = outImg;
+        const bc = $('stBeforeCanvas');
+        E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
+        renderInspector();
+        scheduleRender(true);
+        const fNote = data.faces_detected ? ` (${data.faces_detected} face${data.faces_detected > 1 ? 's' : ''} enhanced)` : '';
+        showToast('AI Portrait Retouch applied' + fNote);
+      };
+      outImg.src = data.image_data;
+    } catch (err) {
+      showToast(err.message || 'Portrait retouch failed');
+    } finally {
+      app.retouch.busy = false;
+      renderInspector();
+    }
+  }
+
+  async function runGenerativeExpand() {
+    if (app.expand.busy || !app.sourceImg) return;
+    app.expand.busy = true;
+    renderInspector();
+    try {
+      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1400 });
+      const blob = await (await fetch(baseDataUrl)).blob();
+      const fd = new FormData();
+      fd.append('image', blob, 'expand_src.jpg');
+      fd.append('aspect', app.expand.aspect || '16:9');
+      fd.append('pad_pct', String(app.expand.padPct || 22));
+      fd.append('mode', app.expand.mode || 'ai');
+      if (app.expand.mode === 'ai' && (app.expand.prompt || '').trim()) {
+        fd.append('prompt', app.expand.prompt.trim());
+      }
+      fd.append('use_pro_token', getProEngineFlag());
+
+      const res = await fetch('/api/expand', {
+        method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Expand failed');
+
+      app.healUndoStack.push(app.sourceImg.src);
+      const outImg = new Image();
+      outImg.crossOrigin = 'anonymous';
+      outImg.onload = () => {
+        app.sourceImg = outImg;
+        app.state.crop = { x: 0, y: 0, w: 1, h: 1 };
+        const bc = $('stBeforeCanvas');
+        E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
+        renderInspector();
+        scheduleRender(true);
+        if (data.engine_used === 'ai') showToast('Frame expanded with CeloraPRO AI');
+        else if (data.engine_used === 'seamless_fallback') showToast('Cloud AI busy — expanded seamlessly');
+        else showToast('Frame expanded seamlessly');
+      };
+      outImg.src = data.image_data;
+    } catch (err) {
+      showToast(err.message || 'Generative expand failed');
+    } finally {
+      app.expand.busy = false;
       renderInspector();
     }
   }

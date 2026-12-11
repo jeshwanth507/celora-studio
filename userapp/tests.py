@@ -970,3 +970,79 @@ class Phase2SmartMaskAndAIRemoveTests(TestCase):
         self.assertTrue(data.get("ok"))
         self.assertEqual(data.get("engine_used"), "heal_fallback")
         self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))
+
+
+class Phase3RetouchAndExpandTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.free_user = MyUser.objects.create_user(email="free_p3@example.com", password="StrongPassword!123")
+        self.pro_user = MyUser.objects.create_user(email="pro_p3@example.com", password="StrongPassword!123")
+        self.pro_user.is_pro = True
+        self.pro_user.save()
+        from userapp.views import _issue_token
+        self.free_tok = _issue_token(self.free_user, "Test")
+        self.pro_tok = _issue_token(self.pro_user, "Test")
+
+    def _make_portrait(self, name="portrait.png"):
+        import io
+        from PIL import Image, ImageDraw
+        img = Image.new("RGB", (100, 100), (40, 50, 65))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse([25, 20, 75, 80], fill=(215, 165, 135))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        buf.seek(0)
+        buf.name = name
+        return buf
+
+    def test_retouch_requires_auth(self):
+        res = self.client.post("/api/retouch", {"image": self._make_portrait()})
+        self.assertEqual(res.status_code, 401)
+
+    def test_retouch_succeeds_for_authenticated_user(self):
+        res = self.client.post(
+            "/api/retouch",
+            {"image": self._make_portrait(), "smooth": "45", "blemish": "30", "brighten": "20", "eyes": "30", "teeth": "15"},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("ok"))
+        self.assertIn("faces_detected", data)
+        self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))
+
+    def test_expand_requires_pro(self):
+        res = self.client.post(
+            "/api/expand",
+            {"image": self._make_portrait(), "aspect": "16:9", "mode": "seamless"},
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json().get("error"), "pro_required")
+
+    def test_expand_seamless_widens_square_to_16_9(self):
+        res = self.client.post(
+            "/api/expand",
+            {"image": self._make_portrait(), "aspect": "16:9", "mode": "seamless"},
+            HTTP_AUTHORIZATION=f"Bearer {self.pro_tok}",
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("ok"))
+        self.assertEqual(data.get("engine_used"), "seamless")
+        self.assertGreater(data.get("width", 0), 100)
+        self.assertEqual(data.get("height"), 100)
+
+    def test_expand_ai_mode_graceful_fallback(self):
+        from unittest.mock import patch
+        with patch("userapp.cartoon_engine._run_qwen_official_bgr", side_effect=RuntimeError("Busy")),              patch("userapp.cartoon_engine._run_flux_kontext_bgr", side_effect=RuntimeError("Busy")):
+            res = self.client.post(
+                "/api/expand",
+                {"image": self._make_portrait(), "aspect": "16:9", "mode": "ai", "prompt": "studio backdrop", "use_pro_token": "1"},
+                HTTP_AUTHORIZATION=f"Bearer {self.pro_tok}",
+                HTTP_X_PRO_ENGINE="1",
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get("ok"))
+        self.assertEqual(data.get("engine_used"), "seamless_fallback")
