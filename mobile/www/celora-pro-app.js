@@ -355,6 +355,53 @@
     renderAllLibraries();
   }
 
+  function updateMobSelectBar() {
+    const bar = $('mobSelectBar');
+    const lbl = $('mobSelectCountLbl');
+    const delBtn = $('mobDeleteSelectedBtn');
+    if (lbl) lbl.textContent = app.selectedIds.size + ' selected';
+    if (delBtn) delBtn.disabled = app.selectedIds.size === 0;
+    if (bar) bar.classList.toggle('open', Boolean(app.selectMode));
+  }
+
+  function exitMobSelectMode() {
+    app.selectMode = false;
+    app.selectedIds.clear();
+    updateMobSelectBar();
+    renderAllLibraries();
+  }
+
+  async function executeMobBatchDelete() {
+    if (!app.selectedIds.size) return;
+    const selIds = new Set(app.selectedIds);
+    const cloudMatches = app.cloudItems.filter((it) => selIds.has(it.id));
+    const cloudJobIds = cloudMatches.map((it) => it.jobId || it.id).filter(Boolean);
+
+    if (cloudJobIds.length && app.token) {
+      try {
+        const r = await fetch(app.serverUrl + '/api/creations/batch-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + app.token },
+          body: JSON.stringify({ job_ids: cloudJobIds }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) {
+          showToast(d.error || 'Could not delete cloud items');
+          return;
+        }
+      } catch (_) {
+        showToast('Network error deleting cloud items');
+        return;
+      }
+    }
+    const delCount = selIds.size;
+    app.cloudItems = app.cloudItems.filter((it) => !selIds.has(it.id));
+    app.devicePhotos = app.devicePhotos.filter((it) => !selIds.has(it.id));
+    exitMobSelectMode();
+    haptic('SUCCESS');
+    showToast('Deleted ' + delCount + (delCount === 1 ? ' item' : ' items') + ' permanently');
+  }
+
   function renderPhotoGrid(gridEl, emptyEl, items, countEl) {
     gridEl.className = 'photo-grid'
       + (app.gridMode === 'justified' ? ' justified' : '')
@@ -375,10 +422,39 @@
         ${isVid ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${item.src}" alt="${item.name || ''}" loading="lazy" />`}
         ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${item.badge}</span>` : '')}
         <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
+      let lpTimer = null;
+      let lpFired = false;
+      const startLP = () => {
+        lpFired = false;
+        clearTimeout(lpTimer);
+        lpTimer = setTimeout(() => {
+          lpFired = true;
+          app.selectMode = true;
+          app.selectedIds.add(item.id);
+          haptic('MEDIUM');
+          updateMobSelectBar();
+          renderAllLibraries();
+        }, 450);
+      };
+      const cancelLP = () => { clearTimeout(lpTimer); };
+      cell.addEventListener('pointerdown', startLP, { passive: true });
+      cell.addEventListener('pointerup', cancelLP, { passive: true });
+      cell.addEventListener('pointermove', cancelLP, { passive: true });
+      cell.addEventListener('pointercancel', cancelLP, { passive: true });
+      cell.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        app.selectMode = true;
+        app.selectedIds.add(item.id);
+        updateMobSelectBar();
+        renderAllLibraries();
+      });
       cell.addEventListener('click', () => {
+        if (lpFired) { lpFired = false; return; }
         if (app.selectMode) {
           if (app.selectedIds.has(item.id)) app.selectedIds.delete(item.id);
           else app.selectedIds.add(item.id);
+          haptic('LIGHT');
+          updateMobSelectBar();
           renderAllLibraries();
         } else if (isVid || isGif) {
           openMediaPlayer(item);
@@ -2303,7 +2379,7 @@
           if (app.user && !isProUser()) { app.user.daily_ai_used = Number(app.user.daily_ai_used || 0) + 1; updateSettingsUI(); }
           renderAllLibraries();
           openEditorWithSrc(fullUrl, 'AI Styled');
-          showToast('AI style applied!');
+          showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
         } else {
           showToast('AI render complete! Check Cloud gallery.');
           loadCloudHistory();
@@ -2329,7 +2405,7 @@
             app.cloudItems.unshift({ id: d.job_id, src: fullUrl, name: ed.aiSelectedStyle, isEdit: true, kind: 'ai', badge: 'AI' });
             renderAllLibraries();
             openEditorWithSrc(fullUrl, 'AI Styled');
-            showToast('AI style applied!');
+            showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
           } else {
             showToast('AI render complete! Check CeloraPRO gallery.');
             loadCloudHistory();
@@ -3185,6 +3261,32 @@
         renderAllLibraries();
       });
     });
+        if ($('mobSelectCancelBtn')) $('mobSelectCancelBtn').addEventListener('click', exitMobSelectMode);
+    if ($('mobSelectAllBtn')) {
+      $('mobSelectAllBtn').addEventListener('click', () => {
+        const pool = app.activeTab === 'device' ? app.devicePhotos : getFilteredCloudItems();
+        if (app.selectedIds.size >= pool.length && pool.length > 0) app.selectedIds.clear();
+        else pool.forEach((it) => app.selectedIds.add(it.id));
+        haptic('LIGHT');
+        updateMobSelectBar();
+        renderAllLibraries();
+      });
+    }
+    if ($('mobDeleteSelectedBtn')) {
+      $('mobDeleteSelectedBtn').addEventListener('click', () => {
+        if (!app.selectedIds.size) return;
+        const n = app.selectedIds.size;
+        if ($('mobDelConfirmText')) $('mobDelConfirmText').textContent = 'Permanently delete ' + n + (n === 1 ? ' selected item' : ' selected items') + ' from your private Cloud storage?';
+        if ($('mobDeleteConfirmModal')) $('mobDeleteConfirmModal').classList.add('open');
+      });
+    }
+    if ($('mobDelCancelBtn')) $('mobDelCancelBtn').addEventListener('click', () => $('mobDeleteConfirmModal').classList.remove('open'));
+    if ($('mobDelConfirmBtn')) {
+      $('mobDelConfirmBtn').addEventListener('click', async () => {
+        $('mobDeleteConfirmModal').classList.remove('open');
+        await executeMobBatchDelete();
+      });
+    }
     if ($('mobCopyRefBtn')) {
       $('mobCopyRefBtn').addEventListener('click', () => {
         const code = (app.user && app.user.referral_code) || '';
@@ -3223,7 +3325,7 @@
           }
           updateSettingsUI();
           haptic('SUCCESS');
-          showToast('Celora PRO unlocked! 👑');
+          showToast('Celora PRO unlocked! 👑'); if (window.CeloraMotion) window.CeloraMotion.celebrateCrown();
         } catch (_) {
           msg.style.color = '#F87171';
           msg.textContent = 'Network error — try again.';

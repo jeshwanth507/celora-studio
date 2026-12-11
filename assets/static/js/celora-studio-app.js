@@ -512,6 +512,63 @@
     renderPhotosGrid();
   }
 
+  let webSelectMode = false;
+  const webSelectedKeys = new Set();
+
+  function updateWebSelectBar() {
+    const bar = $('stSelectBar');
+    const lbl = $('stSelectCountLbl');
+    const delBtn = $('stDeleteSelectedBtn');
+    const togBtn = $('stSelectToggleBtn');
+    const grid = $('stPhotosGrid');
+    const recGrid = $('stRecentGrid');
+    if (grid) grid.classList.toggle('st-select-mode', webSelectMode);
+    if (recGrid) recGrid.classList.toggle('st-select-mode', webSelectMode);
+    if (togBtn) togBtn.textContent = webSelectMode ? 'Done' : 'Select';
+    if (lbl) lbl.textContent = webSelectedKeys.size + ' selected';
+    if (delBtn) delBtn.disabled = webSelectedKeys.size === 0;
+    if (bar) bar.classList.toggle('open', webSelectMode);
+  }
+
+  function setWebSelectMode(on) {
+    webSelectMode = Boolean(on);
+    if (!webSelectMode) webSelectedKeys.clear();
+    updateWebSelectBar();
+    renderRecentGrid();
+    renderPhotosGrid();
+  }
+
+  async function executeWebBatchDelete() {
+    if (!webSelectedKeys.size) return;
+    const selected = app.photos.filter((p) => webSelectedKeys.has(getPhotoFavKey(p)));
+    const cloudJobIds = selected.filter((p) => p.cloud && p.jobId).map((p) => p.jobId);
+    if (cloudJobIds.length) {
+      try {
+        const r = await fetch('/api/creations/batch-delete', {
+          method: 'POST',
+          credentials: 'include',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ job_ids: cloudJobIds }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) {
+          showToast(d.error || 'Could not delete cloud items');
+          return;
+        }
+      } catch (_) {
+        showToast('Network error deleting cloud items');
+        return;
+      }
+    }
+    const delSet = new Set(webSelectedKeys);
+    app.photos = app.photos.filter((p) => !delSet.has(getPhotoFavKey(p)));
+    delSet.forEach((k) => favIds.delete(k));
+    saveFavs();
+    const n = selected.length;
+    setWebSelectMode(false);
+    showToast('Deleted ' + n + (n === 1 ? ' item' : ' items') + ' permanently');
+  }
+
   function makeMediaTile(photo) {
     const tile = document.createElement('div');
     tile.className = 'media-tile';
@@ -550,7 +607,33 @@
         tile.appendChild(b);
       }
     }
-    tile.addEventListener('click', () => {
+    const chk = document.createElement('span');
+    chk.className = 'cm-select-check';
+    chk.textContent = webSelectedKeys.has(fKey) ? '✓' : '';
+    tile.appendChild(chk);
+    if (webSelectedKeys.has(fKey)) tile.classList.add('selected');
+
+    tile.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      if (!webSelectMode) webSelectMode = true;
+      if (webSelectedKeys.has(fKey)) webSelectedKeys.delete(fKey);
+      else webSelectedKeys.add(fKey);
+      updateWebSelectBar();
+      renderRecentGrid();
+      renderPhotosGrid();
+    });
+    tile.addEventListener('click', (ev) => {
+      if (ev.shiftKey && !webSelectMode) {
+        webSelectMode = true;
+      }
+      if (webSelectMode) {
+        if (webSelectedKeys.has(fKey)) webSelectedKeys.delete(fKey);
+        else webSelectedKeys.add(fKey);
+        updateWebSelectBar();
+        renderRecentGrid();
+        renderPhotosGrid();
+        return;
+      }
       if (photo.mediaType === 'video' || photo.mediaType === 'gif') openMediaModal(photo);
       else openEditor(photo);
     });
@@ -1542,7 +1625,7 @@
         app.state = E.mergePreset(E.createDefaultState(), pr.adj);
         completeCheck('edit');
         scheduleRender(true);
-        showToast('Applied ' + pr.name);
+        showToast('Applied ' + pr.name); if (window.CeloraMotion) window.CeloraMotion.triggerPresetPulse($('stMainCanvas'));
       });
       root.appendChild(btn);
     });
@@ -2766,6 +2849,33 @@
     }
     if ($('stOpenRefBtn')) $('stOpenRefBtn').addEventListener('click', () => { closeAllPopovers(); openReferralModal(); });
     if ($('stReferralClose')) $('stReferralClose').addEventListener('click', () => $('stReferralModal').classList.remove('open'));
+    if ($('stSelectToggleBtn')) $('stSelectToggleBtn').addEventListener('click', () => setWebSelectMode(!webSelectMode));
+    if ($('stSelectCancelBtn')) $('stSelectCancelBtn').addEventListener('click', () => setWebSelectMode(false));
+    if ($('stSelectAllBtn')) {
+      $('stSelectAllBtn').addEventListener('click', () => {
+        if (webSelectedKeys.size === app.photos.length) webSelectedKeys.clear();
+        else app.photos.forEach((p) => webSelectedKeys.add(getPhotoFavKey(p)));
+        updateWebSelectBar();
+        renderRecentGrid();
+        renderPhotosGrid();
+      });
+    }
+    if ($('stDeleteSelectedBtn')) {
+      $('stDeleteSelectedBtn').addEventListener('click', () => {
+        if (!webSelectedKeys.size) return;
+        const n = webSelectedKeys.size;
+        if ($('stDelConfirmText')) $('stDelConfirmText').textContent = 'Permanently delete ' + n + (n === 1 ? ' selected item' : ' selected items') + ' from your private Cloud storage? This cannot be undone.';
+        if ($('stDeleteConfirmModal')) $('stDeleteConfirmModal').classList.add('open');
+      });
+    }
+    if ($('stDelCancelBtn')) $('stDelCancelBtn').addEventListener('click', () => $('stDeleteConfirmModal').classList.remove('open'));
+    if ($('stDelConfirmClose')) $('stDelConfirmClose').addEventListener('click', () => $('stDeleteConfirmModal').classList.remove('open'));
+    if ($('stDelConfirmBtn')) {
+      $('stDelConfirmBtn').addEventListener('click', async () => {
+        $('stDeleteConfirmModal').classList.remove('open');
+        await executeWebBatchDelete();
+      });
+    }
     if ($('stCopyRefBtn')) {
       $('stCopyRefBtn').addEventListener('click', () => {
         const code = (app.user && app.user.referral_code) || '';
@@ -2799,7 +2909,7 @@
           msg.style.color = '#4ADE80';
           msg.textContent = d.message || '+3 days of Celora PRO unlocked!';
           await fetchAuthAndCloud();
-          showToast('Celora PRO unlocked! 👑');
+          showToast('Celora PRO unlocked! 👑'); if (window.CeloraMotion) window.CeloraMotion.celebrateCrown();
         } catch (_) {
           msg.style.color = '#F87171';
           msg.textContent = 'Network error — try again.';

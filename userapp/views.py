@@ -1904,6 +1904,67 @@ def api_creation_delete(request, job_id):
     return _cors(JsonResponse({"ok": True, "deleted": job_id}))
 
 
+
+@csrf_exempt
+def api_creations_batch_delete(request):
+    """Batch-delete user-selected creations from Supabase Storage, local disk, and Postgres."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method not in ("POST", "DELETE"):
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    try:
+        body = json.loads(request.body.decode("utf-8")) if request.body else {}
+    except Exception:
+        body = {}
+
+    raw_ids = body.get("job_ids") or body.get("ids") or []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return _cors(JsonResponse({"ok": False, "error": "No items selected for deletion."}, status=400))
+
+    clean_ids = [str(x).strip()[:64] for x in raw_ids if str(x).strip()][:100]
+    jobs = list(ConversionJob.objects.filter(job_id__in=clean_ids, owner=user))
+    output_root = Path(settings.OUTPUT_DIRS).resolve()
+    deleted_ids = []
+
+    for job in jobs:
+        try:
+            res = json.loads(job.result_json or "{}")
+        except Exception:
+            res = {}
+
+        storage_path = (res.get("storage_path") or "").strip()
+        if storage_path:
+            try:
+                cloud_storage.delete_object(storage_path)
+            except Exception:
+                pass
+
+        out_rel = res.get("out_rel")
+        if out_rel:
+            target = (output_root / str(out_rel).lstrip("/")).resolve()
+            if _is_path_within(output_root, target):
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        deleted_ids.append(job.job_id)
+        job.delete()
+
+    if deleted_ids:
+        _audit("batch_delete_creations", request, user=user, detail=f"Deleted {len(deleted_ids)} creation(s)")
+
+    return _cors(JsonResponse({
+        "ok": True,
+        "deleted_ids": deleted_ids,
+        "deleted_count": len(deleted_ids),
+    }))
+
 @csrf_exempt
 def api_video_generate(request):
     """Strictly Pro-only AI Video Studio (Text-to-Video, Image-to-Video, Video-to-Video)."""

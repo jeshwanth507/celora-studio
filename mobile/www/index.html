@@ -7,6 +7,7 @@
   <title>Celora</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="celora-pro.css" />
+  <link rel="stylesheet" href="celora-motion.css" />
   <script>
     window.__CELORA_RAW_VER = '__CELORA_APP_VERSION__';
     window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.0.0' : window.__CELORA_RAW_VER;
@@ -629,6 +630,27 @@
 
   <script src="celora-ui-kit.js"></script>
   <script src="celora-pro-engine.js"></script>
+    <!-- Floating Multi-Select Cloud Delete Bar (Long-Press to Activate) -->
+  <div class="cm-select-bar" id="mobSelectBar" style="bottom:86px;">
+    <span class="cm-select-count" id="mobSelectCountLbl">0 selected</span>
+    <button type="button" class="cm-sb-btn" id="mobSelectAllBtn">All</button>
+    <button type="button" class="cm-sb-btn danger" id="mobDeleteSelectedBtn" disabled>Delete</button>
+    <button type="button" class="cm-sb-btn" id="mobSelectCancelBtn">Cancel</button>
+  </div>
+
+  <!-- Confirm Permanent Cloud Delete Modal -->
+  <div class="auth-screen" id="mobDeleteConfirmModal">
+    <div class="auth-card" style="max-width:340px;padding:20px;">
+      <div style="font-size:17px;font-weight:700;color:#F87171;margin-bottom:8px;">Delete Selected Items?</div>
+      <div id="mobDelConfirmText" style="font-size:13px;color:#C7C7D1;line-height:1.5;margin-bottom:16px;">Selected cloud creations will be permanently removed from your private Cloud storage.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="ed-chip-btn" id="mobDelCancelBtn" style="padding:10px;">Keep Items</button>
+        <button class="btn-blue" id="mobDelConfirmBtn" style="background:#EF4444;padding:10px;">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="celora-motion.js"></script>
   <script src="celora-pro-app.js"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@
   <title>Celora Studio</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="stylesheet" href="/static/css/celora-studio.css" />
+  <link rel="stylesheet" href="/static/css/celora-motion.css" />
 </head>
 <body class="studio-locked">
   <input id="stPhotoInput" type="file" accept="image/*" multiple style="display:none" />
@@ -110,7 +111,7 @@
             <div class="photos-content">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
                 <h2 style="margin:0;" id="stPhotosHeading">All Photos</h2>
-                <span style="font-size:12.5px;color:var(--muted);" id="stPhotosCount">0 photos</span>
+                <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:12.5px;color:var(--muted);" id="stPhotosCount">0 photos</span><button class="pill-btn ghost" id="stSelectToggleBtn" style="padding:5px 12px;font-size:12px;">Select</button></div>
               </div>
               <div class="celora-filter-bar" id="stMediaFilterBar">
                 <button class="celora-filter-chip active" data-mf="all">All</button>
@@ -396,10 +397,34 @@
     </div>
   </div>
 
+  <!-- Floating Multi-Select Cloud Delete Bar -->
+  <div class="cm-select-bar" id="stSelectBar">
+    <span class="cm-select-count" id="stSelectCountLbl">0 selected</span>
+    <button type="button" class="cm-sb-btn" id="stSelectAllBtn">Select All</button>
+    <button type="button" class="cm-sb-btn danger" id="stDeleteSelectedBtn" disabled>Delete Selected</button>
+    <button type="button" class="cm-sb-btn" id="stSelectCancelBtn">Cancel</button>
+  </div>
+
+  <!-- Confirm Permanent Cloud Delete Modal -->
+  <div class="modal-bg" id="stDeleteConfirmModal">
+    <div class="modal-card" style="max-width:390px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="font-size:16px;font-family:var(--font-display);color:#F87171;">Delete Selected Items?</strong>
+        <button id="stDelConfirmClose" style="color:var(--muted);">✕</button>
+      </div>
+      <p id="stDelConfirmText" style="font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.5;">Selected cloud items will be permanently deleted from your private Cloud storage and cannot be undone.</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="pill-btn ghost" id="stDelCancelBtn">Keep Items</button>
+        <button class="pill-btn" id="stDelConfirmBtn" style="background:#EF4444;border-color:#EF4444;">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
   <div class="st-toast" id="stToast"></div>
 
   <script src="/static/js/celora-ui-kit.js"></script>
   <script src="/static/js/celora-pro-engine.js"></script>
+  <script src="/static/js/celora-motion.js"></script>
   <script src="/static/js/celora-studio-app.js"></script>
 </body>
 </html>

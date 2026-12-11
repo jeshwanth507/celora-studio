@@ -47,6 +47,7 @@ urlpatterns = [
     path("api/auth/delete-account", user_views.api_auth_delete_account, name="api_auth_delete_account"),
     path("api/history", user_views.api_history, name="api_history"),
     path("api/creations/save", user_views.api_creations_save, name="api_creations_save"),
+    path("api/creations/batch-delete", user_views.api_creations_batch_delete, name="api_creations_batch_delete"),
     path("api/creations/<str:job_id>", user_views.api_creation_delete, name="api_creation_delete"),
     path("api/video/generate", user_views.api_video_generate, name="api_video_generate"),
     path("api/job/<str:job_id>/cancel", user_views.api_job_cancel, name="api_job_cancel"),

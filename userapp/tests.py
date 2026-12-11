@@ -1274,3 +1274,44 @@ class AiJobAsyncAndErrorHandlingTests(TestCase):
             self.assertTrue(r2.json().get("ok"))
             self.assertTrue(bool(r2.json().get("job_id")))
             self.assertTrue(mock_sub.called)
+
+class BatchDeleteCreationsTests(TestCase):
+    def test_batch_delete_removes_only_owners_creations_and_calls_supabase(self):
+        from unittest.mock import patch
+        from userapp.models import MyUser, ConversionJob
+        from userapp.views import _issue_token
+
+        u1 = MyUser.objects.create_user(email="bd_u1@example.com", password="Password123!")
+        u2 = MyUser.objects.create_user(email="bd_u2@example.com", password="Password123!")
+        tok1 = _issue_token(u1, "Web")
+
+        ConversionJob.objects.create(
+            job_id="bd_j1", owner=u1, status="done",
+            result_json=json.dumps({"storage_path": "u1/j1.png"}),
+        )
+        ConversionJob.objects.create(
+            job_id="bd_j2", owner=u1, status="done",
+            result_json=json.dumps({"storage_path": "u1/j2.png"}),
+        )
+        ConversionJob.objects.create(
+            job_id="bd_other", owner=u2, status="done",
+            result_json=json.dumps({"storage_path": "u2/other.png"}),
+        )
+
+        with patch("userapp.views.cloud_storage.delete_object") as mock_del:
+            r = self.client.post(
+                "/api/creations/batch-delete",
+                data=json.dumps({"job_ids": ["bd_j1", "bd_j2", "bd_other"]}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {tok1}",
+            )
+            self.assertEqual(r.status_code, 200)
+            data = r.json()
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["deleted_count"], 2)
+            self.assertEqual(set(data["deleted_ids"]), {"bd_j1", "bd_j2"})
+            self.assertEqual(mock_del.call_count, 2)
+
+        self.assertFalse(ConversionJob.objects.filter(job_id="bd_j1").exists())
+        self.assertFalse(ConversionJob.objects.filter(job_id="bd_j2").exists())
+        self.assertTrue(ConversionJob.objects.filter(job_id="bd_other").exists())

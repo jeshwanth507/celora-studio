@@ -1,0 +1,502 @@
+/* =========================================================================
+   CELORA MOTION LAYER — ALL 30 MICRO-ANIMATIONS + MULTI-SELECT BAR
+   60fps GPU-accelerated (transform, opacity, clip-path) · Reduced-Motion Safe
+   ========================================================================= */
+
+:root {
+  --cm-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --cm-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --cm-snap: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* --- WEB 1: Magnetic Primary CTAs & Specular Rim Highlight --- */
+.btn-blue,
+.pill-btn:not(.ghost),
+.celora-select-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s var(--cm-smooth), box-shadow 0.22s ease, filter 0.2s ease;
+  will-change: transform;
+}
+.btn-blue::after,
+.pill-btn:not(.ghost)::after,
+.celora-select-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.26) 50%, transparent 80%);
+  transform: translateX(-125%);
+  transition: transform 0.55s var(--cm-smooth);
+  pointer-events: none;
+}
+.btn-blue:hover::after,
+.pill-btn:not(.ghost):hover::after,
+.celora-select-btn:hover::after {
+  transform: translateX(125%);
+}
+
+/* --- WEB 3: Scroll-Linked Glass Navbar Condensation --- */
+.nav {
+  transition: padding 0.26s var(--cm-smooth), background 0.26s ease, box-shadow 0.26s ease, border-color 0.26s ease;
+}
+.nav.cm-scrolled {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  background: rgba(8, 10, 16, 0.88) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* --- WEB 4: Desktop Inspector Accordion Smooth Reveal --- */
+.insp-sec-head svg,
+.sec-chev {
+  transition: transform 0.24s var(--cm-smooth);
+}
+.insp-sec.open .insp-sec-head svg,
+.insp-sec.open .sec-chev {
+  transform: rotate(180deg);
+}
+.insp-sec-body {
+  animation: cmFadeSlideIn 0.22s var(--cm-smooth);
+}
+@keyframes cmFadeSlideIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- WEB 5: Canvas Zoom Spring Snap + Floating Zoom HUD --- */
+#stCanvasWrap,
+.ed-canvas-wrap {
+  transition: transform 0.24s var(--cm-smooth);
+}
+.cm-hud-pill {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translate(-50%, 14px) scale(0.92);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(12, 15, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  color: #F8FAFC;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  z-index: 2400;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  transition: opacity 0.2s ease, transform 0.24s var(--cm-spring);
+}
+.cm-hud-pill.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.cm-keycap {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(59, 130, 246, 0.22);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: #BFDBFE;
+}
+
+/* --- WEB 6: Drag-and-Drop File Halo --- */
+.cm-drag-halo {
+  border-color: #60A5FA !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28), 0 0 30px rgba(59, 130, 246, 0.22) !important;
+  background: rgba(59, 130, 246, 0.08) !important;
+}
+.cm-drag-halo svg,
+.cm-drag-halo .celora-empty-icon {
+  transform: translateY(-5px) scale(1.06);
+  transition: transform 0.22s var(--cm-spring);
+}
+
+/* --- WEB 8: Gallery Tile Hover Reveal & Selection --- */
+.media-tile,
+.photo-cell {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s var(--cm-smooth), box-shadow 0.22s ease, opacity 0.24s ease;
+}
+.media-tile img,
+.media-tile video,
+.photo-cell img,
+.photo-cell video {
+  transition: transform 0.32s var(--cm-smooth);
+}
+.media-tile:hover img,
+.media-tile:hover video {
+  transform: scale(1.035);
+}
+.cm-tile-removing {
+  transform: scale(0.84) !important;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* --- WEB 9: Account Popover & Modal Spring Entrance --- */
+.acc-pop,
+.st-pop,
+.lg-popover {
+  transform-origin: top right;
+  transition: opacity 0.18s ease, transform 0.22s var(--cm-spring);
+}
+.acc-pop.open,
+.st-pop.open,
+.lg-popover.open {
+  animation: cmPopIn 0.22s var(--cm-spring);
+}
+@keyframes cmPopIn {
+  from { opacity: 0; transform: scale(0.93) translateY(-6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.modal-bg.open .modal-card,
+.modal-bg.open .celora-card-modal,
+.land-modal-bg.open .celora-card-modal {
+  animation: cmModalSpring 0.28s var(--cm-spring);
+}
+@keyframes cmModalSpring {
+  from { opacity: 0; transform: scale(0.94) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* --- WEB 10: Pricing Card Cursor Spotlight Border --- */
+.p-card {
+  position: relative;
+  --mx: 50%;
+  --my: 50%;
+}
+.p-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: radial-gradient(240px circle at var(--mx) var(--my), rgba(96, 165, 250, 0.55), transparent 65%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.p-card.pro::before {
+  background: radial-gradient(260px circle at var(--mx) var(--my), rgba(251, 191, 36, 0.72), transparent 65%);
+}
+.p-card:hover::before {
+  opacity: 1;
+}
+
+/* --- MOBILE 1: Liquid Glass Dock Pill Morph --- */
+.dock-bar,
+.bottom-dock {
+  position: relative;
+}
+.cm-dock-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.32s var(--cm-spring), width 0.32s var(--cm-spring);
+}
+
+/* --- MOBILE 2: Bottom Sheet Spring Snap --- */
+.sheet-backdrop.open .sheet-panel {
+  animation: cmSheetUp 0.32s var(--cm-spring);
+}
+@keyframes cmSheetUp {
+  from { transform: translateY(36px); opacity: 0.55; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* --- MOBILE 3: Touch-Press Scale Compression --- */
+.t1-btn,
+.dock-btn,
+.chip-btn,
+.ed-chip-btn,
+.thumb-item,
+.start-tile,
+.style-card,
+.set-row,
+.icon-btn,
+.celora-filter-chip {
+  transition: transform 0.14s var(--cm-smooth), background 0.18s ease, border-color 0.18s ease;
+}
+.cm-pressed {
+  transform: scale(0.95) !important;
+}
+
+/* --- MOBILE 4 & 5: Slider Thumb Grow, Value Bubble & Double-Tap Pop --- */
+input[type="range"] {
+  transition: filter 0.15s ease;
+}
+input[type="range"]:active {
+  filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.45));
+}
+.cm-slider-bubble {
+  position: fixed;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  color: #F8FAFC;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  pointer-events: none;
+  z-index: 2500;
+  transform: translate(-50%, -100%) scale(0.9);
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.16s var(--cm-spring);
+}
+.cm-slider-bubble.show {
+  opacity: 1;
+  transform: translate(-50%, -120%) scale(1);
+}
+.cm-reset-pop {
+  animation: cmResetPulse 0.36s var(--cm-smooth);
+}
+@keyframes cmResetPulse {
+  0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.65); }
+  100% { box-shadow: 0 0 0 12px rgba(59, 130, 246, 0); }
+}
+
+/* --- MOBILE 6 & 7: Sync Spin Wave & Split FAB Spring Morph --- */
+.cm-spin-once svg {
+  animation: cmSpin360 0.7s var(--cm-smooth);
+}
+@keyframes cmSpin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.split-fab {
+  transition: transform 0.28s var(--cm-spring), opacity 0.22s ease;
+}
+
+/* --- MOBILE 8: Editor Tool Rail Active Indicator Glow --- */
+.t1-btn.active::after,
+.ed-right-rail .icon-btn.active::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: #60A5FA;
+  transform: translateX(-50%);
+  animation: cmRailPop 0.24s var(--cm-spring);
+}
+@keyframes cmRailPop {
+  from { width: 4px; opacity: 0; }
+  to { width: 16px; opacity: 1; }
+}
+
+/* --- MOBILE 9: Favorite Star Burst --- */
+.celora-fav-btn.cm-star-burst {
+  animation: cmStarPop 0.36s var(--cm-snap);
+  box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75);
+}
+@keyframes cmStarPop {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.8); }
+  45% { transform: scale(1.36); box-shadow: 0 0 0 8px rgba(251, 191, 36, 0.2); }
+  100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(251, 191, 36, 0); }
+}
+
+/* --- SHARED 1: Royal Gold Crown Celebration Sparkle --- */
+.celora-royal-crown.cm-crown-celebrate {
+  animation: cmCrownBurst 0.9s var(--cm-spring) !important;
+}
+@keyframes cmCrownBurst {
+  0% { transform: rotate(-12deg) scale(1); filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.5)); }
+  40% { transform: rotate(-4deg) scale(1.32) translateY(-4px); filter: drop-shadow(0 0 18px rgba(253, 230, 138, 1)); }
+  100% { transform: rotate(-12deg) scale(1); filter: drop-shadow(0 2px 5px rgba(245, 158, 11, 0.52)); }
+}
+
+/* --- SHARED 2 & 3: AI Shimmer Scanline & Magic Curtain Reveal --- */
+.cm-ai-scanline {
+  position: relative;
+  overflow: hidden;
+}
+.cm-ai-scanline::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(96, 165, 250, 0.35) 50%, transparent 70%);
+  animation: cmScanSweep 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes cmScanSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.cm-magic-curtain {
+  animation: cmCurtainReveal 0.48s var(--cm-smooth);
+}
+@keyframes cmCurtainReveal {
+  from { clip-path: inset(0 100% 0 0); filter: brightness(1.18); }
+  to { clip-path: inset(0 0 0 0); filter: brightness(1); }
+}
+
+/* --- SHARED 4 & 5: Preset Pulse & Undo/Redo Directional Nudge --- */
+.cm-preset-pulse {
+  animation: cmCanvasFlash 0.28s ease;
+}
+@keyframes cmCanvasFlash {
+  0% { filter: brightness(1.1); }
+  100% { filter: brightness(1); }
+}
+.cm-nudge-left svg {
+  animation: cmNudgeL 0.24s var(--cm-spring);
+}
+.cm-nudge-right svg {
+  animation: cmNudgeR 0.24s var(--cm-spring);
+}
+@keyframes cmNudgeL {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(-3.5px) rotate(-10deg); }
+}
+@keyframes cmNudgeR {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(3.5px) rotate(10deg); }
+}
+
+/* --- SHARED 7 & 9: Usage Pill Odometer Flip & Mascot Boing --- */
+.cm-odometer-flip {
+  animation: cmOdoFlip 0.38s var(--cm-spring);
+}
+@keyframes cmOdoFlip {
+  0% { transform: translateY(-6px); opacity: 0.2; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.cm-mascot-boing {
+  animation: cmBoing 0.42s var(--cm-snap);
+}
+@keyframes cmBoing {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18, 0.86); }
+  65% { transform: scale(0.92, 1.1); }
+  100% { transform: scale(1); }
+}
+
+/* --- SHARED 10: Skeleton Shimmer Loading --- */
+.cm-skeleton {
+  background: linear-gradient(105deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.04) 75%);
+  background-size: 220% 100%;
+  animation: cmSkelShimmer 1.4s ease-in-out infinite;
+}
+@keyframes cmSkelShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* =========================================================================
+   MULTI-SELECT ACTION BAR & CHECKBOX OVERLAY (WEB STUDIO & MOBILE)
+   ========================================================================= */
+.cm-select-check {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: rgba(9, 11, 17, 0.65);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+  pointer-events: none;
+  transition: transform 0.18s var(--cm-snap), background 0.16s ease, border-color 0.16s ease;
+}
+.select-mode .cm-select-check,
+.st-select-mode .cm-select-check {
+  display: flex;
+}
+.media-tile.selected .cm-select-check,
+.photo-cell.selected .cm-select-check {
+  background: #3B82F6;
+  border-color: #93C5FD;
+  transform: scale(1.08);
+}
+.media-tile.selected,
+.photo-cell.selected {
+  box-shadow: 0 0 0 2.5px #3B82F6 !important;
+  transform: scale(0.97);
+}
+
+.cm-select-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translate(-50%, 110px);
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(13, 16, 25, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.3s var(--cm-spring), opacity 0.22s ease;
+  max-width: calc(100vw - 24px);
+}
+.cm-select-bar.open {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.cm-select-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #F8FAFC;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.cm-sb-btn {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #E2E8F0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.15s ease;
+}
+.cm-sb-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.cm-sb-btn.danger {
+  background: linear-gradient(135deg, #EF4444, #DC2626);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fff;
+}
+.cm-sb-btn.danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
