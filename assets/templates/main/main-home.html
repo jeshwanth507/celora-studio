@@ -154,6 +154,7 @@
         <img id="compareBeforeImg" class="celora-compare-before" src="/static/celora_samples/sample_orig.jpg" alt="Original Untouched Photo" />
         <span class="celora-compare-pill left">ORIGINAL</span>
         <span id="compareAfterLabel" class="celora-compare-pill right">PASTORAL WATERCOLOR</span>
+        <canvas id="compareSparkles" class="celora-compare-sparkles" aria-hidden="true"></canvas>
         <div class="celora-compare-beam" aria-hidden="true">
           <div class="celora-compare-knob">⇄</div>
         </div>
@@ -772,7 +773,9 @@
 
   <script>
     (function initCeloraLandingPicks() {
-      // Pick #3: Sticky Banner with dynamic ?ref= detection & dismiss persistence
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      // Pick #3: Sticky Banner with dynamic ?ref= detection, smooth collapse, & scroll auto-tuck
       const banner = document.getElementById('celoraStickyBanner');
       const dismissBtn = document.getElementById('celoraStickyDismiss');
       const msgEl = document.getElementById('celoraStickyMsg');
@@ -780,38 +783,73 @@
       if (banner) {
         const params = new URLSearchParams(window.location.search);
         const ref = (params.get('ref') || '').trim();
+        let isDismissed = false;
         if (ref) {
-          if (msgEl) msgEl.textContent = `🎁 You were invited to Celora! Sign up free to claim 3 days of Celora PRO.`;
+          if (msgEl) msgEl.textContent = '🎁 You were invited to Celora! Sign up free to claim 3 days of Celora PRO.';
           if (linkEl) linkEl.textContent = 'Claim 3 Days PRO →';
         } else if (localStorage.getItem('celora_home_banner_v1') === '1') {
-          banner.classList.add('hidden');
+          isDismissed = true;
+          banner.classList.add('dismissed');
         }
         if (dismissBtn) {
           dismissBtn.addEventListener('click', () => {
-            banner.classList.add('hidden');
+            isDismissed = true;
+            banner.classList.add('dismissed');
             localStorage.setItem('celora_home_banner_v1', '1');
           });
         }
+        let lastY = window.scrollY || 0;
+        window.addEventListener('scroll', () => {
+          if (isDismissed) return;
+          const y = window.scrollY || 0;
+          if (y > 140 && y > lastY + 4) {
+            banner.classList.add('scroll-tucked');
+          } else if (y < 90 || y < lastY - 8) {
+            banner.classList.remove('scroll-tucked');
+          }
+          lastY = y;
+        }, { passive: true });
       }
 
-      // Pick #4: Glowing-Beam Hover/Drag Before-After Compare
+      // Pick #4: Glowing-Beam Compare with Spring-Damped Glide + Idle-Safe Sparkle Canvas
       const cmp = document.getElementById('celoraCompare');
       if (cmp) {
         let dragging = false;
-        function setPosFromClientX(clientX) {
-          const r = cmp.getBoundingClientRect();
-          const pct = Math.max(2, Math.min(98, ((clientX - r.left) / r.width) * 100));
-          cmp.style.setProperty('--pos', pct.toFixed(2) + '%');
-          cmp.setAttribute('aria-valuenow', String(Math.round(pct)));
+        let curPos = 50;
+        let targetPos = 50;
+        let beamRaf = null;
+
+        function applyPos(p) {
+          cmp.style.setProperty('--pos', p.toFixed(2) + '%');
+          cmp.setAttribute('aria-valuenow', String(Math.round(p)));
         }
-        cmp.addEventListener('mousemove', (e) => setPosFromClientX(e.clientX));
-        cmp.addEventListener('pointerdown', (e) => { dragging = true; setPosFromClientX(e.clientX); });
-        window.addEventListener('pointermove', (e) => { if (dragging) setPosFromClientX(e.clientX); });
+
+        function stepBeam() {
+          const diff = targetPos - curPos;
+          if (reducedMotion || Math.abs(diff) < 0.08) {
+            curPos = targetPos;
+            applyPos(curPos);
+            beamRaf = null;
+            return;
+          }
+          curPos += diff * 0.24;
+          applyPos(curPos);
+          beamRaf = requestAnimationFrame(stepBeam);
+        }
+
+        function setTargetFromClientX(clientX) {
+          const r = cmp.getBoundingClientRect();
+          targetPos = Math.max(2, Math.min(98, ((clientX - r.left) / r.width) * 100));
+          if (!beamRaf) beamRaf = requestAnimationFrame(stepBeam);
+        }
+
+        cmp.addEventListener('mousemove', (e) => setTargetFromClientX(e.clientX));
+        cmp.addEventListener('pointerdown', (e) => { dragging = true; setTargetFromClientX(e.clientX); });
+        window.addEventListener('pointermove', (e) => { if (dragging) setTargetFromClientX(e.clientX); });
         window.addEventListener('pointerup', () => { dragging = false; });
         cmp.addEventListener('keydown', (e) => {
-          const cur = Number(cmp.getAttribute('aria-valuenow') || 50);
-          if (e.key === 'ArrowLeft') { cmp.style.setProperty('--pos', Math.max(2, cur - 5) + '%'); cmp.setAttribute('aria-valuenow', String(Math.max(2, cur - 5))); }
-          if (e.key === 'ArrowRight') { cmp.style.setProperty('--pos', Math.min(98, cur + 5) + '%'); cmp.setAttribute('aria-valuenow', String(Math.min(98, cur + 5))); }
+          if (e.key === 'ArrowLeft') { targetPos = Math.max(2, targetPos - 6); if (!beamRaf) beamRaf = requestAnimationFrame(stepBeam); }
+          if (e.key === 'ArrowRight') { targetPos = Math.min(98, targetPos + 6); if (!beamRaf) beamRaf = requestAnimationFrame(stepBeam); }
         });
 
         const bar = document.getElementById('compareStylesBar');
@@ -826,28 +864,129 @@
             if (afterLbl) afterLbl.textContent = btn.dataset.label;
           });
         }
+
+        // Laser Sparkles Canvas (auto-pauses when off-screen via IntersectionObserver)
+        const spCvs = document.getElementById('compareSparkles');
+        if (spCvs && !reducedMotion) {
+          const sctx = spCvs.getContext('2d');
+          let sw = 0, sh = 0, visible = false, spRaf = null;
+          const particles = Array.from({ length: 26 }, () => ({
+            y: Math.random(),
+            dx: (Math.random() - 0.5) * 0.85,
+            dy: (Math.random() - 0.5) * 0.45,
+            ox: (Math.random() - 0.5) * 28,
+            r: Math.random() * 1.7 + 0.7,
+            life: Math.random(),
+            cyan: Math.random() > 0.4,
+          }));
+
+          function resizeSparkles() {
+            const r = cmp.getBoundingClientRect();
+            sw = spCvs.width = Math.max(1, Math.round(r.width));
+            sh = spCvs.height = Math.max(1, Math.round(r.height));
+          }
+          resizeSparkles();
+          window.addEventListener('resize', resizeSparkles);
+
+          function tickSparkles() {
+            if (!visible) { spRaf = null; return; }
+            sctx.clearRect(0, 0, sw, sh);
+            const beamX = (curPos / 100) * sw;
+            for (let i = 0; i < particles.length; i++) {
+              const p = particles[i];
+              p.life += 0.016;
+              p.ox += p.dx;
+              p.y += p.dy / Math.max(200, sh);
+              if (p.life >= 1 || p.y < 0 || p.y > 1) {
+                p.life = 0;
+                p.y = Math.random();
+                p.ox = (Math.random() - 0.5) * 14;
+                p.dx = (Math.random() - 0.5) * 0.9;
+              }
+              const alpha = Math.sin(p.life * Math.PI) * 0.85;
+              sctx.beginPath();
+              sctx.arc(beamX + p.ox, p.y * sh, p.r, 0, Math.PI * 2);
+              sctx.fillStyle = p.cyan ? `rgba(0, 229, 255, ${alpha.toFixed(2)})` : `rgba(123, 139, 255, ${alpha.toFixed(2)})`;
+              sctx.fill();
+            }
+            spRaf = requestAnimationFrame(tickSparkles);
+          }
+
+          if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver((entries) => {
+              visible = !!(entries[0] && entries[0].isIntersecting);
+              if (visible && !spRaf) spRaf = requestAnimationFrame(tickSparkles);
+            }, { threshold: 0.05 });
+            io.observe(cmp);
+          } else {
+            visible = true;
+            spRaf = requestAnimationFrame(tickSparkles);
+          }
+        }
       }
 
-      // Pick #2: Magnetic macOS Floating Dock magnification
+      // Pick #2: Magnetic macOS Floating Dock with Real 60fps Spring Physics (0% CPU at idle)
       const dock = document.getElementById('celoraFloatingDock');
-      if (dock && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (dock && window.matchMedia('(pointer: fine)').matches && !reducedMotion) {
         const items = Array.from(dock.querySelectorAll('.celora-dock-item'));
+        const BASE = 42;
+        const MAX_ADD = 24;
+        const states = items.map(() => ({ size: BASE, target: BASE, vel: 0 }));
+        let dockRaf = null;
+        let lastTs = 0;
+
+        function stepDock(ts) {
+          const dt = Math.min(0.032, lastTs ? (ts - lastTs) / 1000 : 0.016);
+          lastTs = ts;
+          let moving = false;
+          const stiffness = 240;
+          const damping = 17;
+
+          for (let i = 0; i < items.length; i++) {
+            const st = states[i];
+            const force = (st.target - st.size) * stiffness;
+            st.vel = (st.vel + force * dt) * Math.exp(-damping * dt);
+            st.size += st.vel * dt;
+            if (Math.abs(st.target - st.size) > 0.08 || Math.abs(st.vel) > 0.15) {
+              moving = true;
+            } else {
+              st.size = st.target;
+              st.vel = 0;
+            }
+            const px = st.size.toFixed(2) + 'px';
+            items[i].style.width = px;
+            items[i].style.height = px;
+          }
+
+          if (moving) {
+            dockRaf = requestAnimationFrame(stepDock);
+          } else {
+            dockRaf = null;
+            lastTs = 0;
+          }
+        }
+
+        function wakeDock() {
+          if (!dockRaf) {
+            lastTs = 0;
+            dockRaf = requestAnimationFrame(stepDock);
+          }
+        }
+
         dock.addEventListener('mousemove', (e) => {
-          items.forEach((item) => {
-            const r = item.getBoundingClientRect();
+          for (let i = 0; i < items.length; i++) {
+            const r = items[i].getBoundingClientRect();
             const center = r.left + r.width / 2;
             const dist = Math.abs(e.clientX - center);
-            const scale = Math.max(0, 1 - dist / 130);
-            const size = 42 + scale * scale * 22;
-            item.style.width = size.toFixed(1) + 'px';
-            item.style.height = size.toFixed(1) + 'px';
-          });
+            const norm = Math.max(0, 1 - dist / 140);
+            states[i].target = BASE + (norm * norm * (3 - 2 * norm)) * MAX_ADD;
+          }
+          wakeDock();
         });
+
         dock.addEventListener('mouseleave', () => {
-          items.forEach((item) => {
-            item.style.width = '42px';
-            item.style.height = '42px';
-          });
+          for (let i = 0; i < states.length; i++) states[i].target = BASE;
+          wakeDock();
         });
       }
     })();
