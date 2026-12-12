@@ -25,6 +25,10 @@ urlpatterns = [
     path("api/owner/sessions/<int:token_id>/revoke", owner_views.api_owner_revoke_session, name="api_owner_revoke_session"),
     path("api/owner/waitlist", owner_views.api_owner_waitlist, name="api_owner_waitlist"),
     path("api/owner/export/<str:kind>.csv", owner_views.api_owner_export_csv, name="api_owner_export_csv"),
+    path("api/owner/health-probe", owner_views.api_owner_health_probe, name="api_owner_health_probe"),
+    path("api/owner/sessions/revoke-expired", owner_views.api_owner_revoke_expired_sessions, name="api_owner_revoke_expired_sessions"),
+    path("api/owner/jobs/purge-stale", owner_views.api_owner_purge_stale_jobs, name="api_owner_purge_stale_jobs"),
+    path("api/owner/creations/<str:job_id>/delete", owner_views.api_owner_delete_creation, name="api_owner_delete_creation"),
     # Celora & CeloraPRO Public & Studio Routes
     path("favicon.ico", RedirectView.as_view(url="/static/favicon.ico", permanent=True)),
     path("robots.txt", main_views.robots_txt, name="robots_txt"),

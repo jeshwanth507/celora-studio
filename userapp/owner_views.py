@@ -151,8 +151,53 @@ def api_owner_overview(request):
         if m in mode_counts and row["c"] > mode_counts[m]:
             mode_counts[m] = row["c"]
 
-    top_styles = sorted(style_counts.items(), key=lambda x: -x[1])[:8]
+    _STYLE_LABELS = {
+        "cloud_ghibli": "Pastoral Watercolor",
+        "cloud_pixar": "3D Cinema",
+        "cloud_shinkai": "Celestial Anime",
+        "cloud_comic": "Graphic Novel",
+        "hayao": "Sunlit Meadow",
+        "shinkai": "Twilight Sky",
+        "paprika": "Vivid Dream",
+        "portrait": "Portrait Sketch",
+        "anime": "Anime Classic",
+        "sketch": "Ink Linework",
+        "cartoon": "Flat Cel",
+    }
+    clean_style_counts = {}
+    for k, v in style_counts.items():
+        label = _STYLE_LABELS.get(str(k).strip().lower(), str(k))
+        clean_style_counts[label] = clean_style_counts.get(label, 0) + v
+
+    top_styles = sorted(clean_style_counts.items(), key=lambda x: -x[1])[:8]
     max_style = top_styles[0][1] if top_styles else 1
+
+    # 24-hour hourly pulse (logins + conversions)
+    hourly_pulse = []
+    hour_floor = now.replace(minute=0, second=0, microsecond=0)
+    for h_off in range(23, -1, -1):
+        hs = hour_floor - timedelta(hours=h_off)
+        he = hs + timedelta(hours=1)
+        h_logins = UserActivityLog.objects.filter(
+            event_type="login_success", created_at__gte=hs, created_at__lt=he
+        ).count()
+        h_conv = UserActivityLog.objects.filter(
+            event_type__in=("convert_image", "convert_video", "convert_gif"),
+            created_at__gte=hs,
+            created_at__lt=he,
+        ).count()
+        hourly_pulse.append({
+            "hour": hs.strftime("%H:00"),
+            "logins": h_logins,
+            "conversions": h_conv,
+        })
+
+    jobs_done_24h = ConversionJob.objects.filter(status="done", created_at__gte=since_24h).count()
+    total_finished_24h = jobs_done_24h + failed_jobs_24h
+    job_success_rate_pct = round((jobs_done_24h / total_finished_24h) * 100) if total_finished_24h else 100
+    pro_rate_pct = round((active_pro_users / total_users) * 100) if total_users else 0
+    referral_signups = MyUser.objects.filter(referred_by__isnull=False).count() if hasattr(MyUser, "referred_by") else 0
+    cloud_synced_creations = ConversionJob.objects.filter(status="done", result_json__icontains='"cloud_url": "http').count()
 
     # 7-day trend
     daily = []
@@ -197,7 +242,13 @@ def api_owner_overview(request):
             "failed_jobs_24h": failed_jobs_24h,
             "active_sessions": active_sessions,
             "waitlist_count": waitlist_count,
+            "pro_rate_pct": pro_rate_pct,
+            "referral_signups": referral_signups,
+            "jobs_done_24h": jobs_done_24h,
+            "job_success_rate_pct": job_success_rate_pct,
+            "cloud_synced_creations": cloud_synced_creations,
         },
+        "hourly_pulse": hourly_pulse,
         "mode_breakdown": mode_counts,
         "style_breakdown": [
             {"style": name, "count": cnt, "pct": round((cnt / max_style) * 100)}
@@ -637,3 +688,177 @@ def api_owner_export_csv(request, kind: str):
     resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="{fname}"'
     return _cors(resp)
+
+
+@csrf_exempt
+def api_owner_health_probe(request):
+    """Live telemetry diagnostics for Primary DB, AI Compute Node, Cloud Storage, and Mailer."""
+    if request.method == "OPTIONS":
+        return _cors(HttpResponse(status=204))
+    owner, err = _require_owner(request)
+    if err:
+        return err
+
+    import time
+    import requests as _req
+    from django.db import connection
+    from userapp import cloud_storage
+
+    # 1. Primary DB latency
+    db_ok = True
+    t0 = time.monotonic()
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+    except Exception:
+        db_ok = False
+    db_ms = round((time.monotonic() - t0) * 1000)
+
+    # 2. AI Compute Node probe (short timeout so dashboard stays snappy)
+    ai_status = "offline"
+    ai_ms = None
+    ai_url = os.getenv("ONNX_WORKER_URL", "https://jashu507-celora-studio.hf.space").rstrip("/")
+    t1 = time.monotonic()
+    try:
+        r = _req.get(
+            f"{ai_url}/gradio_api/info",
+            timeout=4,
+            headers={"User-Agent": "Celora-Command-Probe/2.0"},
+        )
+        ai_ms = round((time.monotonic() - t1) * 1000)
+        if r.status_code == 200:
+            ai_status = "online"
+        elif r.status_code in (502, 503, 504):
+            ai_status = "waking"
+        else:
+            ai_status = f"http_{r.status_code}"
+    except Exception:
+        ai_ms = round((time.monotonic() - t1) * 1000)
+        ai_status = "sleeping"
+
+    # 3. Cloud Object Storage & Mailer readiness
+    storage_configured = bool(cloud_storage.is_configured())
+    mailer_configured = bool(
+        os.getenv("BREVO_API_KEY", "").strip()
+        or os.getenv("RESEND_API_KEY", "").strip()
+        or os.getenv("EMAIL_HOST_USER", "").strip()
+    )
+
+    return _cors(JsonResponse({
+        "ok": True,
+        "checked_at": timezone.now().strftime("%H:%M:%S UTC"),
+        "nodes": {
+            "database": {
+                "label": "Primary Database",
+                "status": "online" if db_ok else "error",
+                "latency_ms": db_ms,
+                "engine": settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1],
+            },
+            "ai_compute": {
+                "label": "AI Compute Cluster",
+                "status": ai_status,
+                "latency_ms": ai_ms,
+            },
+            "cloud_storage": {
+                "label": "Cloud Object Storage",
+                "status": "online" if storage_configured else "local_only",
+            },
+            "mailer": {
+                "label": "OTP Mailer Service",
+                "status": "online" if mailer_configured else "unconfigured",
+            },
+        },
+    }))
+
+
+@csrf_exempt
+def api_owner_revoke_expired_sessions(request):
+    """Purge all expired auth tokens in one click."""
+    if request.method == "OPTIONS":
+        return _cors(HttpResponse(status=204))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    owner, err = _require_owner(request)
+    if err:
+        return err
+
+    deleted_count, _ = MobileAuthToken.objects.filter(expires_at__lte=timezone.now()).delete()
+    log_activity(
+        "sessions_revoked",
+        request=request,
+        user=owner,
+        detail=f"Flushed {deleted_count} expired session(s)",
+    )
+    return _cors(JsonResponse({"ok": True, "deleted": deleted_count}))
+
+
+@csrf_exempt
+def api_owner_purge_stale_jobs(request):
+    """Remove failed or stuck (>15m) ConversionJob records."""
+    if request.method == "OPTIONS":
+        return _cors(HttpResponse(status=204))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    owner, err = _require_owner(request)
+    if err:
+        return err
+
+    cutoff = timezone.now() - timedelta(minutes=15)
+    qs = ConversionJob.objects.filter(
+        Q(status="error") | Q(status__in=("queued", "running"), created_at__lt=cutoff)
+    )
+    deleted_count, _ = qs.delete()
+    log_activity(
+        "jobs_purged",
+        request=request,
+        user=owner,
+        detail=f"Purged {deleted_count} stale/failed job(s)",
+    )
+    return _cors(JsonResponse({"ok": True, "deleted": deleted_count}))
+
+
+@csrf_exempt
+def api_owner_delete_creation(request, job_id: str):
+    """Owner force-delete a creation from Cloud Storage, local disk, and Postgres."""
+    if request.method == "OPTIONS":
+        return _cors(HttpResponse(status=204))
+    if request.method not in ("POST", "DELETE"):
+        return _cors(JsonResponse({"ok": False, "error": "POST or DELETE required."}, status=405))
+    owner, err = _require_owner(request)
+    if err:
+        return err
+
+    from userapp import cloud_storage
+
+    job = ConversionJob.objects.filter(job_id=job_id).first()
+    if not job:
+        return _cors(JsonResponse({"ok": False, "error": "Creation not found."}, status=404))
+
+    if job.result_json:
+        try:
+            res = json.loads(job.result_json)
+            storage_path = res.get("cloud_storage_path") or ""
+            if storage_path:
+                try:
+                    cloud_storage.delete_object(storage_path)
+                except Exception:
+                    pass
+            fname = res.get("filename") or ""
+            if fname:
+                out_dir = Path(getattr(settings, "OUTPUT_DIRS", Path(settings.MEDIA_ROOT) / "output"))
+                fp = (out_dir / Path(fname).name).resolve()
+                if _is_path_within(fp, out_dir.resolve()) and fp.exists():
+                    fp.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    target_email = job.owner.email if job.owner else "anonymous"
+    job.delete()
+    log_activity(
+        "creation_deleted",
+        request=request,
+        user=owner,
+        detail=f"Owner deleted creation {job_id} ({target_email})",
+    )
+    return _cors(JsonResponse({"ok": True, "job_id": job_id}))

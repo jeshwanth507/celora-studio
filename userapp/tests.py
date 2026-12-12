@@ -1345,3 +1345,58 @@ class BatchDeleteCreationsTests(TestCase):
         self.assertIn('name="twitter:card"', home_body)
         self.assertIn('application/ld+json', home_body)
 
+    def test_owner_command_v2_telemetry_and_maintenance(self):
+        u = MyUser.objects.create_user(email="cmdv2owner@celora.test", password="Password123!")
+        raw_tok = self.client.post("/api/auth/login", data=json.dumps({"email": "cmdv2owner@celora.test", "password": "Password123!"}), content_type="application/json").json()["token"]
+        hdrs = {"HTTP_AUTHORIZATION": f"Bearer {raw_tok}"}
+
+        # Non-owner gets 404 on all new endpoints
+        self.assertEqual(self.client.get("/api/owner/health-probe", **hdrs).status_code, 404)
+        self.assertEqual(self.client.post("/api/owner/sessions/revoke-expired", **hdrs).status_code, 404)
+        self.assertEqual(self.client.post("/api/owner/jobs/purge-stale", **hdrs).status_code, 404)
+
+        # Promote to admin for owner tests
+        u.is_admin = True
+        u.save(update_fields=["is_admin"])
+
+        ConversionJob.objects.create(
+            job_id="cmdv2done000001",
+            owner=u,
+            status="done",
+            percent=100,
+            result_json=json.dumps({"style_used": "cloud_ghibli", "filename": "a.png", "cloud_url": "https://cdn.example/a.png"}),
+        )
+        ConversionJob.objects.create(
+            job_id="cmdv2fail000001",
+            owner=u,
+            status="error",
+            percent=0,
+            error="GPU timeout",
+        )
+
+        # Overview includes hourly_pulse (24h), pro_rate_pct, cloud_synced_creations, and normalized style name
+        ov = self.client.get("/api/owner/overview", **hdrs)
+        self.assertEqual(ov.status_code, 200)
+        ov_data = ov.json()
+        self.assertEqual(len(ov_data["hourly_pulse"]), 24)
+        self.assertIn("pro_rate_pct", ov_data["kpis"])
+        self.assertEqual(ov_data["kpis"]["cloud_synced_creations"], 1)
+        style_names = [s["style"] for s in ov_data["style_breakdown"]]
+        self.assertIn("Pastoral Watercolor", style_names)
+        self.assertNotIn("cloud_ghibli", style_names)
+
+        # Purge stale/failed jobs removes failed job
+        purge = self.client.post("/api/owner/jobs/purge-stale", **hdrs)
+        self.assertEqual(purge.status_code, 200)
+        self.assertGreaterEqual(purge.json()["deleted"], 1)
+        self.assertFalse(ConversionJob.objects.filter(job_id="cmdv2fail000001").exists())
+
+        # Owner delete creation removes done job
+        dres = self.client.post("/api/owner/creations/cmdv2done000001/delete", **hdrs)
+        self.assertEqual(dres.status_code, 200)
+        self.assertFalse(ConversionJob.objects.filter(job_id="cmdv2done000001").exists())
+
+        # Flush expired sessions returns 200
+        fl = self.client.post("/api/owner/sessions/revoke-expired", **hdrs)
+        self.assertEqual(fl.status_code, 200)
+        self.assertTrue(fl.json()["ok"])
