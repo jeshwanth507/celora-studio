@@ -1,7 +1,16 @@
+import os
+from datetime import date
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from userapp.cartoon_engine import get_available_styles
+
+
+def _canonical_base():
+    return (
+        os.environ.get("CANONICAL_BASE_URL")
+        or getattr(settings, "CANONICAL_BASE_URL", "https://celorastudio.qd.je")
+    ).rstrip("/")
 
 
 def home(request):
@@ -16,6 +25,7 @@ def home(request):
             "cloud_styles": cloud_styles,
             "local_styles": local_styles,
             "google_client_id": getattr(settings, "GOOGLE_CLIENT_ID", ""),
+            "google_site_verification": os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip(),
         },
     )
 
@@ -42,3 +52,45 @@ def privacy(request):
 
 def health(request):
     return JsonResponse({"ok": True})
+
+
+def robots_txt(request):
+    base = _canonical_base()
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /api/",
+        "Disallow: /admin/",
+        "",
+        f"Sitemap: {base}/sitemap.xml",
+        "",
+    ]
+    resp = HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
+    resp["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+def sitemap_xml(request):
+    base = _canonical_base()
+    today = date.today().isoformat()
+    entries = [
+        ("/", "weekly", "1.0"),
+        ("/studio/", "weekly", "0.9"),
+        ("/privacy/", "monthly", "0.3"),
+        ("/terms/", "monthly", "0.3"),
+    ]
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for path_str, freq, prio in entries:
+        parts.append(
+            f"  <url><loc>{base}{path_str}</loc>"
+            f"<lastmod>{today}</lastmod>"
+            f"<changefreq>{freq}</changefreq>"
+            f"<priority>{prio}</priority></url>"
+        )
+    parts.append("</urlset>")
+    resp = HttpResponse("\n".join(parts) + "\n", content_type="application/xml; charset=utf-8")
+    resp["Cache-Control"] = "public, max-age=3600"
+    return resp

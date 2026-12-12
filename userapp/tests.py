@@ -1315,3 +1315,33 @@ class BatchDeleteCreationsTests(TestCase):
         self.assertFalse(ConversionJob.objects.filter(job_id="bd_j1").exists())
         self.assertFalse(ConversionJob.objects.filter(job_id="bd_j2").exists())
         self.assertTrue(ConversionJob.objects.filter(job_id="bd_other").exists())
+
+    def test_seo_robots_sitemap_and_meta_tags(self):
+        robots = self.client.get("/robots.txt")
+        self.assertEqual(robots.status_code, 200)
+        self.assertIn("text/plain", robots["Content-Type"])
+        robots_body = robots.content.decode("utf-8")
+        self.assertIn("Allow: /", robots_body)
+        self.assertIn("Disallow: /api/", robots_body)
+        self.assertIn("Sitemap: https://celorastudio.qd.je/sitemap.xml", robots_body)
+
+        sm = self.client.get("/sitemap.xml")
+        self.assertEqual(sm.status_code, 200)
+        self.assertIn("application/xml", sm["Content-Type"])
+        sm_body = sm.content.decode("utf-8")
+        for loc in [
+            "https://celorastudio.qd.je/",
+            "https://celorastudio.qd.je/studio/",
+            "https://celorastudio.qd.je/privacy/",
+            "https://celorastudio.qd.je/terms/",
+        ]:
+            self.assertIn(f"<loc>{loc}</loc>", sm_body)
+
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        home_body = home.content.decode("utf-8")
+        self.assertIn('rel="canonical" href="https://celorastudio.qd.je/"', home_body)
+        self.assertIn('property="og:image"', home_body)
+        self.assertIn('name="twitter:card"', home_body)
+        self.assertIn('application/ld+json', home_body)
+

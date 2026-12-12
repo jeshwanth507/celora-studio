@@ -27,6 +27,8 @@ urlpatterns = [
     path("api/owner/export/<str:kind>.csv", owner_views.api_owner_export_csv, name="api_owner_export_csv"),
     # Celora & CeloraPRO Public & Studio Routes
     path("favicon.ico", RedirectView.as_view(url="/static/favicon.ico", permanent=True)),
+    path("robots.txt", main_views.robots_txt, name="robots_txt"),
+    path("sitemap.xml", main_views.sitemap_xml, name="sitemap_xml"),
     path("", main_views.home, name="home"),
     path("studio/", main_views.studio, name="studio"),
     path("studio", RedirectView.as_view(url="/studio/", permanent=False)),
