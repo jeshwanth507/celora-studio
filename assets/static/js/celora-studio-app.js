@@ -5,6 +5,16 @@
 (function () {
   'use strict';
 
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    const mimeMatch = (parts[0] || '').match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const bstr = atob(parts[1] || '');
+    const u8 = new Uint8Array(bstr.length);
+    for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
   const E = window.CeloraProEngine;
   if (!E) return;
 
@@ -1830,7 +1840,7 @@
     renderInspector();
     try {
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.9, maxDim: 1200 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'photo.jpg');
       fd.append('target', target);
@@ -2108,7 +2118,7 @@
     renderInspector();
     try {
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const imgBlob = await (await fetch(baseDataUrl)).blob();
+      const imgBlob = dataUrlToBlob(baseDataUrl);
 
       const cv = $('stEditorCanvas');
       const alphaC = document.createElement('canvas');
@@ -2244,7 +2254,7 @@
     renderInspector();
     try {
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'portrait.jpg');
       fd.append('smooth', String(app.retouch.smooth));
@@ -2285,7 +2295,7 @@
     renderInspector();
     try {
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1400 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'expand_src.jpg');
       fd.append('aspect', app.expand.aspect || '16:9');
@@ -2413,7 +2423,7 @@
     renderInspector();
     try {
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'upscale_src.jpg');
       fd.append('scale', String(app.upscale.scale));
@@ -2449,7 +2459,7 @@
     renderInspector();
     try {
       const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'bg_src.jpg');
       fd.append('bg_mode', app.bgStudio.mode);
@@ -2591,7 +2601,7 @@
     renderInspector();
     try {
       const dataUrl = E.exportImage(app.sourceImg, app.state, { format: 'image/jpeg', quality: 0.9, maxDim: 1280 });
-      const blob = await (await fetch(dataUrl)).blob();
+      const blob = dataUrlToBlob(dataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'studio_input.jpg');
       fd.append('file', blob, 'studio_input.jpg');

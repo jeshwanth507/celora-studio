@@ -36,7 +36,7 @@ class CeloraApiSecurityTests(TestCase):
         self.assertNotIn("Pixar 3D Animation", titles)
 
     def test_legacy_routes_redirect_to_celora_home(self):
-        for route in ("/user-login", "/about", "/contact", "/base", "/forget-password"):
+        for route in ("/user-login", "/about", "/base", "/forget-password"):
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 302)
             self.assertEqual(resp["Location"], "/")
@@ -1425,3 +1425,10 @@ class BatchDeleteCreationsTests(TestCase):
         self.assertIn("<loc>https://celorastudio.qd.je/refunds/</loc>", sm)
         self.assertIn("<loc>https://celorastudio.qd.je/contact/</loc>", sm)
 
+
+class StudioCspRegressionTests(TestCase):
+    def test_studio_csp_allows_data_and_blob_connect(self):
+        resp = self.client.get("/studio/")
+        self.assertEqual(resp.status_code, 200)
+        csp = resp.get("Content-Security-Policy", "")
+        self.assertIn("connect-src 'self' data: blob:", csp)

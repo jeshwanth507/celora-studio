@@ -6,6 +6,16 @@
 (function () {
   'use strict';
 
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    const mimeMatch = (parts[0] || '').match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const bstr = atob(parts[1] || '');
+    const u8 = new Uint8Array(bstr.length);
+    for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
   const APP_VERSION = window.CELORA_APP_VERSION || '2.0.0';
   const Engine = window.CeloraProEngine;
@@ -763,7 +773,7 @@
     renderEditorDrawer();
     try {
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.9, maxDim: 1200 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'photo.jpg');
       fd.append('target', target);
@@ -946,7 +956,7 @@
     renderEditorDrawer();
     try {
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const imgBlob = await (await fetch(baseDataUrl)).blob();
+      const imgBlob = dataUrlToBlob(baseDataUrl);
       const cv = $('editorCanvas');
       const alphaC = document.createElement('canvas');
       alphaC.width = cv.width; alphaC.height = cv.height;
@@ -1060,7 +1070,7 @@
     renderEditorDrawer();
     try {
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'portrait.jpg');
       fd.append('smooth', String(ed.retouch.smooth));
@@ -1144,7 +1154,7 @@
     renderEditorDrawer();
     try {
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1400 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'expand_src.jpg');
       fd.append('aspect', ed.expand.aspect || '16:9');
@@ -1244,7 +1254,7 @@
     renderEditorDrawer();
     try {
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'upscale_src.jpg');
       fd.append('scale', String(ed.upscale.scale));
@@ -1274,7 +1284,7 @@
     renderEditorDrawer();
     try {
       const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
-      const blob = await (await fetch(baseDataUrl)).blob();
+      const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'bg_src.jpg');
       fd.append('bg_mode', ed.bgStudio.mode);
@@ -2337,7 +2347,7 @@
     }
     // Convert current edited canvas to JPEG blob for AI stylization
     const dataUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 1280, quality: 0.9 });
-    const blob = await (await fetch(dataUrl)).blob();
+    const blob = dataUrlToBlob(dataUrl);
     const file = new File([blob], 'celora_photo.jpg', { type: 'image/jpeg' });
     await submitAiJob('/api/image', file, 'image');
   }
@@ -2549,7 +2559,7 @@
           return;
         }
       } else if (o.share && navigator.share) {
-        const blob = await (await fetch(dataUrl)).blob();
+        const blob = dataUrlToBlob(dataUrl);
         const f = new File([blob], fname, { type: o.png ? 'image/png' : 'image/jpeg' });
         hideProgress();
         await navigator.share({ files: [f], title: 'CeloraPRO Photo' });

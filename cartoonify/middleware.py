@@ -93,7 +93,7 @@ class CeloraSecurityMiddleware:
                 "font-src 'self' data:; "
                 "img-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co; "
                 "media-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co; "
-                "connect-src 'self' https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co https://accounts.google.com https://oauth2.googleapis.com; "
+                "connect-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co https://accounts.google.com https://oauth2.googleapis.com; "
                 "frame-src 'self' https://accounts.google.com; "
                 "object-src 'none'; "
                 "base-uri 'self'; "
