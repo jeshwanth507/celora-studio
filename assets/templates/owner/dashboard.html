@@ -624,6 +624,70 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
+  
+    /* CELORA_PICK1_HOVER_SIDEBAR */
+    @media (min-width: 861px) {
+      .sidebar {
+        width: 74px;
+        padding: 18px 10px;
+        overflow-x: hidden;
+        transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1), padding 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .sidebar:hover, .sidebar.pinned {
+        width: 248px;
+        padding: 18px 14px;
+      }
+      .sidebar .brand-text-wrap,
+      .sidebar .nav-section-lbl,
+      .sidebar .nav-label,
+      .sidebar .nav-count,
+      .sidebar .side-label,
+      .sidebar .pin-btn {
+        opacity: 0;
+        transform: translateX(-8px);
+        white-space: nowrap;
+        pointer-events: none;
+        transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .sidebar:hover .brand-text-wrap,
+      .sidebar.pinned .brand-text-wrap,
+      .sidebar:hover .nav-section-lbl,
+      .sidebar.pinned .nav-section-lbl,
+      .sidebar:hover .nav-label,
+      .sidebar.pinned .nav-label,
+      .sidebar:hover .nav-count,
+      .sidebar.pinned .nav-count,
+      .sidebar:hover .side-label,
+      .sidebar.pinned .side-label,
+      .sidebar:hover .pin-btn,
+      .sidebar.pinned .pin-btn {
+        opacity: 1;
+        transform: translateX(0);
+        pointer-events: auto;
+      }
+      .sidebar .nav-tab, .sidebar .side-action {
+        justify-content: flex-start;
+        padding-left: 14px;
+      }
+    }
+    .pin-btn {
+      margin-left: auto;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      width: 26px; height: 26px;
+      display: grid; place-items: center;
+      cursor: pointer; flex-shrink: 0;
+      font-size: 12px;
+      transition: all 0.18s ease;
+    }
+    .pin-btn:hover, .sidebar.pinned .pin-btn {
+      color: var(--cyan);
+      border-color: rgba(0, 229, 255, 0.45);
+      background: rgba(0, 229, 255, 0.12);
+    }
+
   </style>
 </head>
 <body>
@@ -677,54 +741,55 @@
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
           </svg>
         </div>
-        <div>
+        <div class="brand-text-wrap">
           <div class="brand-title">CELORA COMMAND</div>
           <div class="brand-sub">MISSION CONTROL v2</div>
         </div>
+        <button id="pinSidebarBtn" class="pin-btn" title="Pin / Auto-collapse sidebar">📌</button>
       </div>
 
       <div class="nav-section-lbl">Telemetry</div>
       <nav id="ownerNavTabs" class="nav-list">
         <button class="nav-tab active" data-tab="overview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          Overview
+          <span class="nav-label">Overview</span>
         </button>
         <button class="nav-tab" data-tab="users">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          Users &amp; Pro
+          <span class="nav-label">Users &amp; Pro</span>
           <span id="ncUsers" class="nav-count">0</span>
         </button>
         <button class="nav-tab" data-tab="activity">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          Audit Log
+          <span class="nav-label">Audit Log</span>
         </button>
         <button class="nav-tab" data-tab="creations">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          Creations
+          <span class="nav-label">Creations</span>
           <span id="ncCreations" class="nav-count">0</span>
         </button>
         <button class="nav-tab" data-tab="sessions">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-          Sessions
+          <span class="nav-label">Sessions</span>
           <span id="ncSessions" class="nav-count">0</span>
         </button>
         <button class="nav-tab" data-tab="waitlist">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2l3 7h7l-5.5 4.2L18.5 21 12 16.5 5.5 21l2-7.8L2 9h7z"/></svg>
-          Pro Waitlist
+          <span class="nav-label">Pro Waitlist</span>
           <span id="ncWaitlist" class="nav-count">0</span>
         </button>
       </nav>
 
       <div class="nav-section-lbl" style="margin-top:14px;">Exports</div>
       <div class="nav-list">
-        <button class="side-action" data-csv="users">↓ Export Users CSV</button>
-        <button class="side-action" data-csv="activity">↓ Export Audit CSV</button>
-        <button class="side-action" data-csv="waitlist">↓ Export Waitlist CSV</button>
+        <button class="side-action" data-csv="users"><span>↓</span><span class="side-label">Export Users CSV</span></button>
+        <button class="side-action" data-csv="activity"><span>↓</span><span class="side-label">Export Audit CSV</span></button>
+        <button class="side-action" data-csv="waitlist"><span>↓</span><span class="side-label">Export Waitlist CSV</span></button>
       </div>
 
       <div class="sidebar-foot">
-        <a class="side-action" href="/">↗ Celora Studio Home</a>
-        <button id="signOutBtn" class="side-action danger">⏻ Lock Command</button>
+        <a class="side-action" href="/"><span>↗</span><span class="side-label">Celora Studio Home</span></a>
+        <button id="signOutBtn" class="side-action danger"><span>⏻</span><span class="side-label">Lock Command</span></button>
       </div>
     </aside>
 
@@ -1937,7 +2002,18 @@
           if (!data.user || !data.user.is_owner) throw new Error('Access denied.');
           token = data.token;
           localStorage.setItem('celora_token', token);
-          bootDashboard();
+    
+      const sidebarEl = document.querySelector('.sidebar');
+      const pinBtn = $('pinSidebarBtn');
+      if (sidebarEl && pinBtn) {
+        if (localStorage.getItem('celora_cmd_pin') === '1') sidebarEl.classList.add('pinned');
+        pinBtn.addEventListener('click', () => {
+          const on = sidebarEl.classList.toggle('pinned');
+          localStorage.setItem('celora_cmd_pin', on ? '1' : '0');
+          toast(on ? 'Sidebar pinned open' : 'Sidebar auto-collapse enabled');
+        });
+      }
+      bootDashboard();
         } catch (err) {
           $('gateErr').textContent = err.message || 'Access denied';
         } finally {

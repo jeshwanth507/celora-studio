@@ -53,6 +53,12 @@
   <link rel="stylesheet" href="/static/css/celora-motion.css" />
 </head>
 <body>
+  <!-- Pick #3: Dismissible Sticky Announcement Banner -->
+  <div id="celoraStickyBanner" class="celora-sticky-banner" role="region" aria-label="Announcement">
+    <span id="celoraStickyMsg">✨ Celora PRO &amp; Android v2.0 are live — Invite a friend &amp; both unlock 3 free days of Unlimited HD.</span>
+    <a id="celoraStickyLink" href="/studio/">Open Studio →</a>
+    <button id="celoraStickyDismiss" class="celora-sticky-dismiss" type="button" aria-label="Dismiss announcement">✕</button>
+  </div>
   <!-- Sticky Frosted Dark Navbar -->
   <header class="nav">
     <div class="wrap nav-inner">
@@ -134,6 +140,33 @@
   </section>
 
   <!-- Interactive Before/After Feature Rows -->
+  
+  <!-- Pick #4: Glowing-Beam Hover/Drag Before-After Compare Showcase -->
+  <section class="compare-showcase" id="compare">
+    <div class="compare-head">
+      <div class="compare-kicker">INTERACTIVE AI PREVIEW</div>
+      <h2>Glide across to see Celora AI in action</h2>
+      <p>Hover or drag the beam to compare an untouched photo against Celora's signature AI stylization engines.</p>
+    </div>
+    <div class="compare-frame">
+      <div id="celoraCompare" class="celora-compare" role="slider" aria-label="Before and after AI style comparison" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+        <img id="compareAfterImg" src="/static/celora_samples/sample_painted_anime.jpg" alt="Celora AI Styled Result" />
+        <img id="compareBeforeImg" class="celora-compare-before" src="/static/celora_samples/sample_orig.jpg" alt="Original Untouched Photo" />
+        <span class="celora-compare-pill left">ORIGINAL</span>
+        <span id="compareAfterLabel" class="celora-compare-pill right">PASTORAL WATERCOLOR</span>
+        <div class="celora-compare-beam" aria-hidden="true">
+          <div class="celora-compare-knob">⇄</div>
+        </div>
+      </div>
+      <div id="compareStylesBar" class="compare-styles-bar">
+        <button type="button" class="compare-style-btn active" data-src="/static/celora_samples/sample_painted_anime.jpg" data-label="PASTORAL WATERCOLOR">Pastoral Watercolor</button>
+        <button type="button" class="compare-style-btn" data-src="/static/celora_samples/sample_stylized_3d.jpg" data-label="3D CINEMA">3D Cinema</button>
+        <button type="button" class="compare-style-btn" data-src="/static/celora_samples/sample_shinkai.jpg" data-label="CELESTIAL ANIME">Celestial Anime</button>
+        <button type="button" class="compare-style-btn" data-src="/static/celora_samples/sample_comic.jpg" data-label="GRAPHIC NOVEL">Graphic Novel</button>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="features">
     <div class="wrap">
       <div class="split-row">
@@ -704,6 +737,119 @@
           document.getElementById('helperAnswerBox').innerHTML = `<div class="helper-reply">${c.dataset.ans}</div>`;
         });
       });
+    })();
+  </script>
+
+  <!-- Pick #2: Magnetic macOS Floating Dock -->
+  <div class="celora-dock-wrap" aria-label="Quick Navigation Dock">
+    <nav id="celoraFloatingDock" class="celora-dock">
+      <a class="celora-dock-item" href="#" aria-label="Top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span class="celora-dock-tip">Home</span>
+      </a>
+      <a class="celora-dock-item" href="#compare" aria-label="Compare AI">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+        <span class="celora-dock-tip">Before / After</span>
+      </a>
+      <a class="celora-dock-item" href="#features" aria-label="Features">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+        <span class="celora-dock-tip">AI &amp; Darkroom</span>
+      </a>
+      <a class="celora-dock-item" href="#mobile" aria-label="Android App">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span class="celora-dock-tip">Android APK</span>
+      </a>
+      <a class="celora-dock-item" href="#pricing" aria-label="Pricing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 18h18v2H3v-2zm0-2l2-10 5 4 2-6 2 6 5-4 2 10H3z"/></svg>
+        <span class="celora-dock-tip">Celora PRO</span>
+      </a>
+      <a class="celora-dock-item accent" href="/studio/" aria-label="Open Studio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span class="celora-dock-tip">Open Studio</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function initCeloraLandingPicks() {
+      // Pick #3: Sticky Banner with dynamic ?ref= detection & dismiss persistence
+      const banner = document.getElementById('celoraStickyBanner');
+      const dismissBtn = document.getElementById('celoraStickyDismiss');
+      const msgEl = document.getElementById('celoraStickyMsg');
+      const linkEl = document.getElementById('celoraStickyLink');
+      if (banner) {
+        const params = new URLSearchParams(window.location.search);
+        const ref = (params.get('ref') || '').trim();
+        if (ref) {
+          if (msgEl) msgEl.textContent = `🎁 You were invited to Celora! Sign up free to claim 3 days of Celora PRO.`;
+          if (linkEl) linkEl.textContent = 'Claim 3 Days PRO →';
+        } else if (localStorage.getItem('celora_home_banner_v1') === '1') {
+          banner.classList.add('hidden');
+        }
+        if (dismissBtn) {
+          dismissBtn.addEventListener('click', () => {
+            banner.classList.add('hidden');
+            localStorage.setItem('celora_home_banner_v1', '1');
+          });
+        }
+      }
+
+      // Pick #4: Glowing-Beam Hover/Drag Before-After Compare
+      const cmp = document.getElementById('celoraCompare');
+      if (cmp) {
+        let dragging = false;
+        function setPosFromClientX(clientX) {
+          const r = cmp.getBoundingClientRect();
+          const pct = Math.max(2, Math.min(98, ((clientX - r.left) / r.width) * 100));
+          cmp.style.setProperty('--pos', pct.toFixed(2) + '%');
+          cmp.setAttribute('aria-valuenow', String(Math.round(pct)));
+        }
+        cmp.addEventListener('mousemove', (e) => setPosFromClientX(e.clientX));
+        cmp.addEventListener('pointerdown', (e) => { dragging = true; setPosFromClientX(e.clientX); });
+        window.addEventListener('pointermove', (e) => { if (dragging) setPosFromClientX(e.clientX); });
+        window.addEventListener('pointerup', () => { dragging = false; });
+        cmp.addEventListener('keydown', (e) => {
+          const cur = Number(cmp.getAttribute('aria-valuenow') || 50);
+          if (e.key === 'ArrowLeft') { cmp.style.setProperty('--pos', Math.max(2, cur - 5) + '%'); cmp.setAttribute('aria-valuenow', String(Math.max(2, cur - 5))); }
+          if (e.key === 'ArrowRight') { cmp.style.setProperty('--pos', Math.min(98, cur + 5) + '%'); cmp.setAttribute('aria-valuenow', String(Math.min(98, cur + 5))); }
+        });
+
+        const bar = document.getElementById('compareStylesBar');
+        const afterImg = document.getElementById('compareAfterImg');
+        const afterLbl = document.getElementById('compareAfterLabel');
+        if (bar && afterImg) {
+          bar.addEventListener('click', (e) => {
+            const btn = e.target.closest('.compare-style-btn');
+            if (!btn) return;
+            bar.querySelectorAll('.compare-style-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            afterImg.src = btn.dataset.src;
+            if (afterLbl) afterLbl.textContent = btn.dataset.label;
+          });
+        }
+      }
+
+      // Pick #2: Magnetic macOS Floating Dock magnification
+      const dock = document.getElementById('celoraFloatingDock');
+      if (dock && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const items = Array.from(dock.querySelectorAll('.celora-dock-item'));
+        dock.addEventListener('mousemove', (e) => {
+          items.forEach((item) => {
+            const r = item.getBoundingClientRect();
+            const center = r.left + r.width / 2;
+            const dist = Math.abs(e.clientX - center);
+            const scale = Math.max(0, 1 - dist / 130);
+            const size = 42 + scale * scale * 22;
+            item.style.width = size.toFixed(1) + 'px';
+            item.style.height = size.toFixed(1) + 'px';
+          });
+        });
+        dock.addEventListener('mouseleave', () => {
+          items.forEach((item) => {
+            item.style.width = '42px';
+            item.style.height = '42px';
+          });
+        });
+      }
     })();
   </script>
 </body>

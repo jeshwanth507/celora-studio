@@ -1100,3 +1100,270 @@ body.celora-is-pro .celora-pro-micro-badge {
     animation: none !important;
   }
 }
+
+
+/* CELORA_LANDING_PICKS_2_3_4 */
+
+/* Pick #3: Sticky Announcement Banner */
+.celora-sticky-banner {
+  position: sticky;
+  top: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 9px 44px 9px 16px;
+  background: linear-gradient(90deg, #4338CA, #5B6CFF 50%, #00B8D4);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 26px rgba(91, 108, 255, 0.28);
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.celora-sticky-banner.hidden { display: none; }
+.celora-sticky-banner a {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-left: 6px;
+}
+.celora-sticky-dismiss {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px; height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255,255,255,0.16);
+  color: #fff;
+  cursor: pointer;
+  display: grid; place-items: center;
+  font-size: 13px;
+  transition: background 0.18s ease;
+}
+.celora-sticky-dismiss:hover { background: rgba(255,255,255,0.3); }
+
+/* Pick #4: Glowing-Beam Hover/Drag Before-After Compare */
+.compare-showcase {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 36px 24px 68px;
+}
+.compare-head {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 28px;
+}
+.compare-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7B8BFF;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(91, 108, 255, 0.12);
+  border: 1px solid rgba(91, 108, 255, 0.32);
+  margin-bottom: 12px;
+}
+.compare-head h2 {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 42px);
+  margin: 0 0 10px;
+  letter-spacing: -0.02em;
+}
+.compare-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.compare-frame {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 12px;
+  border-radius: 26px;
+  background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(91,108,255,0.08));
+  border: 1px solid var(--border-hi);
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.58), 0 0 50px rgba(91, 108, 255, 0.14);
+}
+.celora-compare {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+  background: #0B0D16;
+  --pos: 50%;
+}
+.celora-compare img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.celora-compare-before {
+  clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+}
+.celora-compare-beam {
+  position: absolute;
+  top: 0; bottom: 0;
+  left: var(--pos);
+  width: 2px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, transparent, #00E5FF 20%, #5B6CFF 50%, #00E5FF 80%, transparent);
+  box-shadow: 0 0 18px #00E5FF, 0 0 36px rgba(91, 108, 255, 0.85);
+  pointer-events: none;
+  z-index: 4;
+}
+.celora-compare-beam::before {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: -18px; width: 38px;
+  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.22), transparent);
+}
+.celora-compare-knob {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: rgba(12, 16, 30, 0.88);
+  border: 1.5px solid #00E5FF;
+  color: #fff;
+  display: grid; place-items: center;
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.55);
+  font-size: 13px;
+}
+.celora-compare-pill {
+  position: absolute;
+  top: 14px;
+  z-index: 5;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(8, 10, 18, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.16);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: #F4F7FF;
+  pointer-events: none;
+}
+.celora-compare-pill.left { left: 14px; }
+.celora-compare-pill.right { right: 14px; border-color: rgba(0, 229, 255, 0.45); color: #00E5FF; }
+
+.compare-styles-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.compare-style-btn {
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.035);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.compare-style-btn:hover { color: #fff; border-color: var(--border-hi); }
+.compare-style-btn.active {
+  background: linear-gradient(135deg, rgba(91, 108, 255, 0.3), rgba(0, 229, 255, 0.18));
+  border-color: #7B8BFF;
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(91, 108, 255, 0.25);
+}
+
+/* Pick #2: Magnetic macOS Floating Dock */
+.celora-dock-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 85;
+  pointer-events: none;
+}
+.celora-dock {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 14px;
+  height: 62px;
+  border-radius: 22px;
+  background: rgba(14, 17, 28, 0.78);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255,255,255,0.12);
+}
+.celora-dock-item {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #DCE4FA;
+  text-decoration: none;
+  transform-origin: bottom center;
+  transition: width 0.14s cubic-bezier(0.22, 1, 0.36, 1), height 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease;
+}
+.celora-dock-item svg { width: 50%; height: 50%; }
+.celora-dock-item:hover {
+  background: linear-gradient(135deg, rgba(91, 108, 255, 0.36), rgba(0, 229, 255, 0.24));
+  border-color: rgba(0, 229, 255, 0.55);
+  color: #fff;
+}
+.celora-dock-item.accent {
+  background: linear-gradient(135deg, #5B6CFF, #00B8D4);
+  border-color: rgba(255,255,255,0.35);
+  color: #fff;
+}
+.celora-dock-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(9, 12, 22, 0.94);
+  border: 1px solid rgba(255,255,255,0.14);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.celora-dock-item:hover .celora-dock-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+@media (max-width: 720px) {
+  .celora-dock-wrap { bottom: 12px; }
+  .celora-dock { gap: 6px; padding: 8px 10px; height: 54px; }
+  .celora-dock-item { width: 38px; height: 38px; }
+}

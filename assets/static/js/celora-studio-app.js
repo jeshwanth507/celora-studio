@@ -3320,3 +3320,31 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
+
+
+  // Pick #3: Contextual Sticky Banner (shown only to Free-tier signed-in users)
+  function initStudioStickyBanner() {
+    const bar = document.getElementById('stStickyBanner');
+    const closeBtn = document.getElementById('stStickyClose');
+    const ctaBtn = document.getElementById('stStickyCta');
+    if (!bar) return;
+    const isPro = !!(state.user && (state.user.has_active_pro || state.user.is_pro || state.user.is_admin || state.user.is_owner));
+    const dismissed = localStorage.getItem('celora_st_banner_v1') === '1';
+    bar.style.display = (!isPro && state.user && !dismissed) ? 'flex' : 'none';
+    if (closeBtn && !closeBtn.dataset.wired) {
+      closeBtn.dataset.wired = '1';
+      closeBtn.addEventListener('click', () => {
+        bar.style.display = 'none';
+        localStorage.setItem('celora_st_banner_v1', '1');
+      });
+    }
+    if (ctaBtn && !ctaBtn.dataset.wired) {
+      ctaBtn.dataset.wired = '1';
+      ctaBtn.addEventListener('click', () => {
+        const acc = document.getElementById('stAccBtn');
+        if (acc) acc.click();
+      });
+    }
+  }
+
+  setTimeout(initStudioStickyBanner, 1200);
