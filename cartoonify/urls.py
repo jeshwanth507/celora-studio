@@ -40,6 +40,10 @@ urlpatterns = [
     path("terms", RedirectView.as_view(url="/terms/", permanent=False)),
     path("privacy/", main_views.privacy, name="privacy"),
     path("privacy", RedirectView.as_view(url="/privacy/", permanent=False)),
+    path("refunds/", main_views.refunds, name="refunds"),
+    path("refunds", RedirectView.as_view(url="/refunds/", permanent=False)),
+    path("contact/", main_views.contact, name="contact"),
+    path("contact", RedirectView.as_view(url="/contact/", permanent=False)),
     path("health", main_views.health, name="health"),
     # Secure Mobile & Web Auth (Email 6-digit OTP + SHA-256 hashed Bearer tokens)
     path("api/auth/send-otp", user_views.api_auth_send_otp, name="api_auth_send_otp"),

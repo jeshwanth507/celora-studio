@@ -287,6 +287,10 @@
               <input id="waitlistEmail" type="email" placeholder="you@email.com" style="flex:1;padding:10px 14px;border-radius:999px;background:#101014;border:1px solid var(--border-hi);color:#fff;font-size:13.5px;outline:none;" />
               <button class="btn-blue" id="waitlistBtn" type="button">Join Pro</button>
             </div>
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:var(--muted);margin-top:10px;cursor:pointer;line-height:1.45;">
+              <input type="checkbox" id="waitlistConsent" style="margin-top:2px;accent-color:var(--blue);" />
+              <span>I confirm I am 18+ and consent to Celora storing my email for Celora PRO launch updates (<a href="/privacy/" target="_blank" style="color:var(--blue-hi);">Privacy Policy</a>). You can withdraw anytime.</span>
+            </label>
             <div id="waitlistMsg" style="font-size:12.5px;color:var(--blue-hi);margin-top:8px;"></div>
           </div>
         </div>
@@ -371,6 +375,10 @@
         <a href="#pricing">Pricing</a>
         <a href="#faq">FAQ</a>
       </div>
+    </div>
+      <div class="wrap" style="border-top:1px solid var(--border);margin-top:18px;padding-top:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);">
+      <span>Operated by <strong style="color:var(--text);">Jeshwanth Pamidi</strong> · Hyderabad, Telangana, India (18+ Digital Service)</span>
+      <span>Support &amp; Grievance Officer: <a href="mailto:jeshwanthpamidig36python@gmail.com" style="color:var(--blue-hi);">jeshwanthpamidig36python@gmail.com</a> · Mon–Sat, 10 AM – 6 PM IST</span>
     </div>
   </footer>
 
@@ -721,6 +729,8 @@
         const email = document.getElementById('waitlistEmail').value.trim();
         const msg = document.getElementById('waitlistMsg');
         if (!email) { msg.textContent = 'Enter your email address first.'; return; }
+        const wlConsent = document.getElementById('waitlistConsent');
+        if (wlConsent && !wlConsent.checked) { msg.textContent = 'Please tick the 18+ privacy consent box to join.'; return; }
         try {
           const r = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
           const d = await r.json();

@@ -50,6 +50,14 @@ def privacy(request):
     return render(request, "main/privacy.html")
 
 
+def refunds(request):
+    return render(request, "main/refunds.html")
+
+
+def contact(request):
+    return render(request, "main/contact.html")
+
+
 def health(request):
     return JsonResponse({"ok": True})
 
@@ -78,6 +86,8 @@ def sitemap_xml(request):
         ("/studio/", "weekly", "0.9"),
         ("/privacy/", "monthly", "0.3"),
         ("/terms/", "monthly", "0.3"),
+        ("/refunds/", "monthly", "0.3"),
+        ("/contact/", "monthly", "0.4"),
     ]
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',

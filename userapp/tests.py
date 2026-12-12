@@ -1400,3 +1400,28 @@ class BatchDeleteCreationsTests(TestCase):
         fl = self.client.post("/api/owner/sessions/revoke-expired", **hdrs)
         self.assertEqual(fl.status_code, 200)
         self.assertTrue(fl.json()["ok"])
+
+    def test_india_compliance_pages_and_sitemap(self):
+        priv = self.client.get("/privacy/")
+        self.assertEqual(priv.status_code, 200)
+        p_body = priv.content.decode("utf-8")
+        self.assertIn("Data Protection Board of India", p_body)
+        self.assertIn("Jeshwanth Pamidi", p_body)
+        self.assertIn("jeshwanthpamidig36python@gmail.com", p_body)
+
+        ref = self.client.get("/refunds/")
+        self.assertEqual(ref.status_code, 200)
+        r_body = ref.content.decode("utf-8")
+        self.assertIn("7 calendar days", r_body)
+        self.assertIn("5–7 business days", r_body)
+
+        cnt = self.client.get("/contact/")
+        self.assertEqual(cnt.status_code, 200)
+        c_body = cnt.content.decode("utf-8")
+        self.assertIn("Hyderabad, Telangana, India", c_body)
+        self.assertIn("jeshwanthpamidig36python@gmail.com", c_body)
+
+        sm = self.client.get("/sitemap.xml").content.decode("utf-8")
+        self.assertIn("<loc>https://celorastudio.qd.je/refunds/</loc>", sm)
+        self.assertIn("<loc>https://celorastudio.qd.je/contact/</loc>", sm)
+
