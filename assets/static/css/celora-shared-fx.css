@@ -1,0 +1,241 @@
+/* ==========================================================================
+   CELORA DROP C — 10 SHARED UI & ANIMATION UPGRADES (WEB + MOBILE)
+   Buttery-smooth deliberate pacing: 360ms–540ms cubic-bezier(0.22, 1, 0.36, 1)
+   ========================================================================== */
+
+:root {
+  --celora-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --celora-indigo: #5B6CFF;
+  --celora-cyan: #00E5FF;
+  --celora-gold: #F5C451;
+}
+
+/* 1. Shimmering Primary CTA Sweeps (Magic UI Shimmer Button) */
+@keyframes celoraCtaSweep {
+  0%, 72% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  78% { opacity: 0.72; }
+  94% { opacity: 0.72; }
+  100% { transform: translateX(240%) skewX(-22deg); opacity: 0; }
+}
+.btn-primary,
+.btn-blue,
+.celora-select-btn,
+.hero-cta,
+#aiApplyBtn {
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::before,
+.btn-blue::before,
+.celora-select-btn::before,
+.hero-cta::before,
+#aiApplyBtn::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-140%) skewX(-22deg);
+  pointer-events: none;
+  animation: celoraCtaSweep 4.8s var(--celora-ease) infinite;
+}
+
+/* 2. Animated Shiny PRO & Status Badges (Magic UI Shiny Text) */
+@keyframes celoraBadgeShine {
+  0% { background-position: -180% center; }
+  100% { background-position: 180% center; }
+}
+.celora-pro-micro-badge,
+.celora-card-badge,
+.pro-badge,
+.badge-pro {
+  background-image: linear-gradient(
+    110deg,
+    rgba(245, 196, 81, 0.16) 28%,
+    rgba(255, 240, 194, 0.42) 50%,
+    rgba(91, 108, 255, 0.2) 72%
+  ) !important;
+  background-size: 240% 100% !important;
+  animation: celoraBadgeShine 4.2s linear infinite;
+}
+
+/* 3. Scroll Progress Hairline Bar (Magic UI Scroll Progress) */
+#celoraScrollBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2.5px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--celora-indigo), var(--celora-cyan), var(--celora-gold));
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.55);
+  z-index: 9996;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease, transform 0.12s linear;
+}
+#celoraScrollBar.visible {
+  opacity: 1;
+}
+
+/* 4. Blur-Fade Staggered Reveal Engine (Magic UI Blur Fade) */
+.celora-bf-pending {
+  opacity: 0;
+  filter: blur(7px);
+  transform: translateY(14px) scale(0.985);
+}
+.celora-bf-in {
+  opacity: 1 !important;
+  filter: blur(0px) !important;
+  transform: translateY(0) scale(1) !important;
+  transition:
+    opacity 0.52s var(--celora-ease) var(--bf-delay, 0ms),
+    filter 0.52s var(--celora-ease) var(--bf-delay, 0ms),
+    transform 0.54s var(--celora-ease) var(--bf-delay, 0ms);
+}
+
+/* 5. Magnetic Pointer Spotlight on Dark Cards (Magic Card) */
+.celora-spot-card {
+  position: relative;
+  overflow: hidden;
+}
+.celora-spot-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(91, 108, 255, 0.16),
+    rgba(0, 229, 255, 0.06) 42%,
+    transparent 72%
+  );
+  transition: opacity 0.42s var(--celora-ease);
+  z-index: 0;
+}
+.celora-spot-card:hover::after {
+  opacity: 1;
+}
+
+/* 6. Spring-Scale Modal & Dialog Transitions */
+.modal-bg,
+.sheet-backdrop,
+.auth-screen {
+  transition: opacity 0.36s var(--celora-ease), backdrop-filter 0.36s var(--celora-ease);
+}
+.modal-bg .modal-card,
+.modal-bg .celora-card-modal,
+.auth-screen .auth-card,
+.sheet-backdrop .progress-card {
+  transition: transform 0.42s var(--celora-ease), opacity 0.36s var(--celora-ease);
+}
+.modal-bg:not(.open):not(.show):not(.active) .modal-card,
+.modal-bg:not(.open):not(.show):not(.active) .celora-card-modal,
+.auth-screen:not(.open):not(.show):not(.active) .auth-card {
+  transform: translateY(12px) scale(0.95);
+  opacity: 0.2;
+}
+
+/* 7. Tactile Touch / Click Ripple Halo */
+@keyframes celoraRippleOut {
+  0% { transform: translate(-50%, -50%) scale(0.15); opacity: 0.55; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+.celora-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.48) 0%, rgba(0, 229, 255, 0.22) 60%, transparent 100%);
+  pointer-events: none;
+  z-index: 4;
+  animation: celoraRippleOut 0.54s var(--celora-ease) forwards;
+}
+
+/* 8. Precision Darkroom Range Sliders (Glowing Live-Fill Track) */
+input[type="range"].celora-range-fx {
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(
+    90deg,
+    var(--celora-indigo) 0%,
+    var(--celora-cyan) var(--celora-pct, 50%),
+    rgba(255, 255, 255, 0.14) var(--celora-pct, 50%),
+    rgba(255, 255, 255, 0.14) 100%
+  ) !important;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  transition: filter 0.24s ease;
+}
+input[type="range"].celora-range-fx::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #F8FAFC;
+  border: 2px solid var(--celora-indigo);
+  box-shadow: 0 0 10px rgba(91, 108, 255, 0.65);
+  cursor: pointer;
+  transition: transform 0.22s var(--celora-ease), box-shadow 0.24s ease, border-color 0.24s ease;
+}
+input[type="range"].celora-range-fx:active::-webkit-slider-thumb {
+  transform: scale(1.24);
+  border-color: var(--celora-cyan);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.85);
+}
+input[type="range"].celora-range-fx::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #F8FAFC;
+  border: 2px solid var(--celora-indigo);
+  box-shadow: 0 0 10px rgba(91, 108, 255, 0.65);
+  cursor: pointer;
+  transition: transform 0.22s var(--celora-ease), box-shadow 0.24s ease;
+}
+
+/* 9. Interactive Copy-to-Clipboard Confirmation Morph */
+@keyframes celoraCopiedPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.92); }
+  75% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.celora-copied-ok {
+  animation: celoraCopiedPop 0.42s var(--celora-ease);
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.6), 0 6px 20px rgba(16, 185, 129, 0.35) !important;
+  border-color: rgba(52, 211, 153, 0.85) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary::before,
+  .btn-blue::before,
+  .celora-select-btn::before,
+  .hero-cta::before,
+  #aiApplyBtn::before,
+  .celora-pro-micro-badge,
+  .celora-card-badge,
+  .pro-badge,
+  .badge-pro,
+  .celora-ripple-wave,
+  .celora-copied-ok {
+    animation: none !important;
+  }
+  .celora-bf-pending,
+  .celora-bf-in,
+  #celoraScrollBar,
+  .celora-spot-card::after,
+  .modal-bg,
+  .sheet-backdrop,
+  .auth-screen {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
