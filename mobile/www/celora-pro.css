@@ -2045,3 +2045,198 @@ body.celora-is-pro .celora-pro-micro-badge {
   transform: translateY(-1px);
   box-shadow: 0 8px 24px rgba(37, 99, 235, 0.48);
 }
+/* CELORA_DROP_B_MOBILE_10 */
+/* 1. Bottom Sheet Drag Handle & Smooth Spring Dismiss */
+.celora-drag-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  margin: 8px auto 6px;
+  flex-shrink: 0;
+  transition: background 0.28s ease, width 0.28s ease;
+}
+.sheet-panel:active .celora-drag-handle {
+  width: 54px;
+  background: rgba(123, 139, 255, 0.72);
+}
+
+/* 3. Tactile Neo-Glass Toggle Switches (Uiverse.io-inspired) */
+.ios-switch {
+  transition: background 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ios-switch::after {
+  transition: transform 0.38s cubic-bezier(0.34, 1.45, 0.64, 1), box-shadow 0.32s ease !important;
+}
+.ios-switch.on {
+  background: linear-gradient(135deg, #5B6CFF, #00E5FF) !important;
+  box-shadow: 0 0 16px rgba(91, 108, 255, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+}
+
+/* 4. Haptic-Style 3D Pressable Action Buttons */
+.btn-blue,
+.btn-primary,
+.celora-select-btn,
+#aiApplyBtn {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, filter 0.26s ease !important;
+  box-shadow: 0 6px 18px rgba(91, 108, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+.btn-blue:active,
+.btn-primary:active,
+.celora-select-btn:active,
+#aiApplyBtn:active {
+  transform: translateY(2px) scale(0.97) !important;
+  box-shadow: 0 2px 8px rgba(91, 108, 255, 0.25), inset 0 2px 4px rgba(0, 0, 0, 0.22) !important;
+  filter: brightness(0.96);
+}
+
+/* 5. Sliding Segmented Pill Control (Photo AI | Video AI | GIF AI + Cloud Filters) */
+.celora-seg-wrap {
+  position: relative !important;
+  isolation: isolate;
+}
+.celora-seg-wrap > button {
+  position: relative;
+  z-index: 2;
+  transition: color 0.32s ease, border-color 0.32s ease;
+}
+.celora-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(91, 108, 255, 0.34), rgba(0, 229, 255, 0.22));
+  border: 1px solid rgba(123, 139, 255, 0.55);
+  box-shadow: 0 4px 14px rgba(91, 108, 255, 0.28);
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), width 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+/* 6. Obsidian Shimmer Skeleton Cards & Smooth Image Decode */
+@keyframes celoraMobShimmer {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+.celora-img-loading {
+  opacity: 0.18 !important;
+  background: linear-gradient(110deg, #111524 25%, #1F2640 48%, #111524 72%);
+  background-size: 220% 100%;
+  animation: celoraMobShimmer 1.55s ease-in-out infinite;
+}
+.photo-grid img,
+.gal-grid img,
+.recent-strip img,
+.thumb-box img {
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 7. Floating Speed-Dial FAB Stagger (#fabAddPop) */
+#fabAddPop .pop-item {
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fabAddPop.open .pop-item,
+#fabAddPop.show .pop-item {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+#fabAddPop.open .pop-item:nth-child(1),
+#fabAddPop.show .pop-item:nth-child(1) { transition-delay: 45ms; }
+#fabAddPop.open .pop-item:nth-child(2),
+#fabAddPop.show .pop-item:nth-child(2) { transition-delay: 110ms; }
+#fabAddPop.open .pop-item:nth-child(3),
+#fabAddPop.show .pop-item:nth-child(3) { transition-delay: 175ms; }
+
+/* 8. Animated Circular Progress Ring inside #progressModal */
+.celora-prog-ring-wrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.celora-prog-ring-svg {
+  width: 84px;
+  height: 84px;
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 0 12px rgba(91, 108, 255, 0.42));
+}
+.celora-prog-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 6;
+}
+#progRingArc {
+  fill: none;
+  stroke: url(#celoraRingGrad);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 226.2;
+  stroke-dashoffset: 226.2;
+  transition: stroke-dashoffset 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#progRingVal {
+  position: absolute;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #F8FAFC;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 9. Dynamic-Island Swipeable Toast Pill */
+#toastPill {
+  border-radius: 999px !important;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid rgba(123, 139, 255, 0.28);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 18px rgba(91, 108, 255, 0.18);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.34s ease !important;
+  touch-action: pan-y;
+}
+
+/* 10. Animated Star / Favorite Micro-Burst */
+@keyframes celoraFavPop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.36) rotate(-10deg); }
+  72% { transform: scale(0.92) rotate(5deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.celora-fav-pop {
+  animation: celoraFavPop 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes celoraStarSpark {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0.2); }
+}
+.celora-star-spark {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #FFE49E 0%, #F5C451 65%, #00E5FF 100%);
+  pointer-events: none;
+  z-index: 9998;
+  animation: celoraStarSpark 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celora-seg-thumb,
+  #fabAddPop .pop-item,
+  #progRingArc,
+  #toastPill,
+  .ios-switch,
+  .ios-switch::after,
+  .celora-fav-pop,
+  .celora-star-spark,
+  .celora-img-loading {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -536,6 +536,20 @@
   <!-- Progress Modal (Save Photo / AI Render) -->
   <div class="sheet-backdrop" id="progressModal">
     <div class="progress-card">
+      <div class="celora-prog-ring-wrap" aria-hidden="true">
+        <svg class="celora-prog-ring-svg" viewBox="0 0 84 84">
+          <defs>
+            <linearGradient id="celoraRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#5B6CFF" />
+              <stop offset="55%" stop-color="#00E5FF" />
+              <stop offset="100%" stop-color="#F5C451" />
+            </linearGradient>
+          </defs>
+          <circle class="celora-prog-ring-bg" cx="42" cy="42" r="36"></circle>
+          <circle id="progRingArc" cx="42" cy="42" r="36"></circle>
+        </svg>
+        <span id="progRingVal">0%</span>
+      </div>
       <div style="font-size:16px;font-weight:600;" id="progTitle">Save Photo</div>
       <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:8px;">
         <span id="progSub">Exporting...</span>
@@ -652,5 +666,6 @@
 
   <script src="celora-motion.js"></script>
   <script src="celora-pro-app.js"></script>
+  <script src="celora-mobile-fx.js"></script>
 </body>
 </html>
