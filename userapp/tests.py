@@ -1432,3 +1432,31 @@ class StudioCspRegressionTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         csp = resp.get("Content-Security-Policy", "")
         self.assertIn("connect-src 'self' data: blob:", csp)
+
+    def test_cloud_busy_auto_falls_back_without_provider_leak(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import numpy as np
+        from PIL import Image as _PILImage
+        from userapp import cartoon_engine
+
+        with tempfile.TemporaryDirectory() as td:
+            in_p = Path(td) / "in.jpg"
+            out_p = Path(td) / "out.jpg"
+            _PILImage.new("RGB", (64, 64), (100, 140, 210)).save(in_p, format="JPEG")
+            fake_fb = np.full((64, 64, 3), 120, dtype=np.uint8)
+
+            # 1. Direct _run_cloud_hd_bgr error must not leak internal provider names
+            with patch.object(cartoon_engine, "_run_qwen_fast_bgr", side_effect=RuntimeError("busy")),                  patch.object(cartoon_engine, "_run_qwen_official_bgr", side_effect=RuntimeError("busy")),                  patch.object(cartoon_engine, "_run_flux_kontext_bgr", side_effect=RuntimeError("busy")):
+                with self.assertRaises(RuntimeError) as cm:
+                    cartoon_engine._run_cloud_hd_bgr(in_p, "cloud_ghibli")
+                self.assertNotIn("FLUX", str(cm.exception))
+                self.assertNotIn("Qwen", str(cm.exception))
+
+            # 2. cartoonize_image auto-falls back to Celora Studio ONNX seamlessly
+            with patch.object(cartoon_engine, "_run_cloud_hd_bgr", side_effect=RuntimeError("busy")),                  patch.object(cartoon_engine, "stylize_frame_bgr", return_value=fake_fb) as mock_fb:
+                meta = cartoon_engine.cartoonize_image(in_p, out_p, style_id="cloud_ghibli")
+            self.assertTrue(out_p.exists())
+            self.assertEqual(meta["engine_used"], "Celora Studio")
+            mock_fb.assert_called_once()

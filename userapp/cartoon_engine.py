@@ -511,8 +511,7 @@ def _run_cloud_hd_bgr(
                 logger.warning("Cloud HD tier '%s' failed: %s", label, exc)
                 errors.append(f"{label}: {exc}")
         raise RuntimeError(
-            "High-detail studio capacity is busy right now — please try an Instant style. "
-            f"({errors[-1] if errors else 'unavailable'})"
+            "Celora Studio cloud capacity is busy right now — please try again in a moment."
         )
     finally:
         clean_path.unlink(missing_ok=True)
@@ -862,12 +861,33 @@ def cartoonize_image(
                 tmp_clean = Path(tempfile.gettempdir()) / f"denoise_{input_path.name}.png"
                 cv2.imwrite(str(tmp_clean), cleaned)
                 working_path = tmp_clean
-            result, engine_used = _run_cloud_hd_bgr(
-                working_path,
-                style_id,
-                hf_token_override=hf_token_override,
-                cancel_check=cancel_check,
-            )
+            try:
+                result, engine_used = _run_cloud_hd_bgr(
+                    working_path,
+                    style_id,
+                    hf_token_override=hf_token_override,
+                    cancel_check=cancel_check,
+                )
+            except JobCancelledError:
+                raise
+            except Exception as cloud_exc:
+                _fallback_map = {
+                    "cloud_ghibli": "AnimeGANv3_Hayao_36",
+                    "cloud_pixar": "face_paint_512_v2_0",
+                    "cloud_anime_hd": "Shinkai_53",
+                    "cloud_comic": "opencv_comic",
+                }
+                fb_style = _fallback_map.get(style_id, "AnimeGANv3_Hayao_36")
+                logger.warning("Cloud HD busy for %s (%s); falling back to Celora Studio '%s'", style_id, cloud_exc, fb_style)
+                result = stylize_frame_bgr(
+                    img_bgr,
+                    style_id=fb_style,
+                    denoise=denoise,
+                    auto_brightness=False,
+                    use_remote=True,
+                    cancel_check=cancel_check,
+                )
+                engine_used = "Celora Studio"
             if auto_brightness:
                 result = match_brightness_bgr(img_bgr, result)
         finally:
