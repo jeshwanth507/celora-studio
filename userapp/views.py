@@ -1386,6 +1386,9 @@ def _delete_user_files(user: MyUser) -> None:
             res = json.loads(job.result_json)
             _safe_unlink_under(output_root, res.get("out_rel", ""))
             _safe_unlink_under(output_root, res.get("gif_rel", ""))
+            cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
+            if cloud_path:
+                cloud_storage.delete_object(cloud_path)
         except Exception:
             pass
 
@@ -2704,3 +2707,57 @@ def api_referral_redeem(request):
         return _cors(JsonResponse({"ok": False, "error": msg}, status=400))
     _audit("referral_redeem", request, user=user, detail=f"Redeemed referral code {code}")
     return _cors(JsonResponse({"ok": True, "message": msg, "user": _user_auth_payload(user)}))
+
+
+_LAST_GLOBAL_PURGE_TS = 0.0
+_GLOBAL_PURGE_INTERVAL_S = 6 * 3600
+
+
+def purge_expired_cloud_creations(days: int = None) -> int:
+    """Purge all ConversionJobs older than retention_days, including Supabase Storage objects."""
+    retention_days = int(days if days is not None else cloud_storage.RETENTION_DAYS)
+    cutoff = timezone.now() - timedelta(days=retention_days)
+    output_root = Path(settings.OUTPUT_DIRS)
+    expired = ConversionJob.objects.filter(created_at__lt=cutoff)
+    deleted_count = 0
+    ids_to_delete = []
+    for job in expired:
+        if job.result_json:
+            try:
+                res = json.loads(job.result_json)
+                _safe_unlink_under(output_root, res.get("out_rel", ""))
+                _safe_unlink_under(output_root, res.get("gif_rel", ""))
+                cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
+                if cloud_path:
+                    cloud_storage.delete_object(cloud_path)
+            except Exception:
+                pass
+        ids_to_delete.append(job.job_id)
+    if ids_to_delete:
+        deleted_count = ConversionJob.objects.filter(job_id__in=ids_to_delete).delete()[0]
+    return deleted_count
+
+
+def _maybe_trigger_background_purge() -> None:
+    """Run a non-blocking global 7-day purge at most once every 6 hours."""
+    global _LAST_GLOBAL_PURGE_TS
+    now = time.time()
+    if now - _LAST_GLOBAL_PURGE_TS < _GLOBAL_PURGE_INTERVAL_S:
+        return
+    _LAST_GLOBAL_PURGE_TS = now
+    threading.Thread(target=purge_expired_cloud_creations, daemon=True).start()
+
+
+def download_android_apk(request):
+    """Server-side 302 redirect to the latest Celora Android APK release."""
+    from django.http import HttpResponseRedirect
+    resp = api_app_version(request)
+    repo_slug = os.getenv("GITHUB_REPO", "jeshwanth507/celora-studio").strip()
+    target = f"https://github.com/{repo_slug}/releases/latest/download/Celora.apk"
+    try:
+        payload = json.loads(resp.content.decode("utf-8"))
+        if payload.get("download_url"):
+            target = payload["download_url"]
+    except Exception:
+        pass
+    return HttpResponseRedirect(target)

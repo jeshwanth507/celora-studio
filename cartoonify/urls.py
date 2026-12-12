@@ -67,6 +67,7 @@ urlpatterns = [
     path("api/file/<str:signed_token>", user_views.api_signed_file, name="api_signed_file"),
     # Conversion Studio JSON APIs
     path("api/app/version", user_views.api_app_version, name="api_app_version"),
+    path("download/android", user_views.download_android_apk, name="download_android_apk"),
     path("api/waitlist", user_views.api_pro_waitlist, name="api_pro_waitlist"),
     path("api/referral/status", user_views.api_referral_status, name="api_referral_status"),
     path("api/referral/redeem", user_views.api_referral_redeem, name="api_referral_redeem"),
