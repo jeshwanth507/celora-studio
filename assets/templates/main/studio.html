@@ -39,15 +39,15 @@
       </a>
       <div class="st-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input id="stSearchInput" type="text" placeholder="Search in All Photos..." />
+        <input id="stSearchInput" type="text" placeholder="Search photos or press Ctrl+K for commands..." />
       </div>
       <div class="st-top-right">
         <a class="pill-btn ghost" id="stApkLink" href="/#mobile">Mobile v2.0</a>
-        <button class="icon-btn" id="stSyncBtn" title="Sync Cloud Gallery">
+        <button class="icon-btn" id="stSyncBtn" title="Sync Cloud Gallery" data-shortcut-tip="Sync Cloud · S">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
         </button>
         <button class="celora-usage-pill" id="stUsagePill" style="display:none;" title="Plan &amp; Daily AI Usage"><span class="celora-usage-dot"></span><span id="stUsagePillTxt">5/5 Free AI left</span></button>
-        <button class="icon-btn" id="stShortcutsBtn" title="Keyboard Shortcuts (?)">
+        <button class="icon-btn" id="stShortcutsBtn" title="Keyboard Shortcuts (?)" data-shortcut-tip="Shortcuts · ?">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
         <button class="icon-btn celora-crown-host" id="stAccBtn" style="border:1px solid var(--border-hi);border-radius:50%;font-weight:600;"><span id="stAccInitial">U</span></button>
@@ -455,5 +455,13 @@
   <script src="/static/js/celora-pro-engine.js"></script>
   <script src="/static/js/celora-motion.js"></script>
   <script src="/static/js/celora-studio-app.js"></script>
+
+  <!-- Drop A #8: Studio Quick Command Palette (Ctrl+K) -->
+  <div id="stCmdBackdrop" class="st-cmd-backdrop" aria-hidden="true">
+    <div class="st-cmd-dialog" role="dialog" aria-label="Studio Command Palette">
+      <input id="stCmdInput" class="st-cmd-input" type="text" placeholder="Jump to view, upload media, sync cloud, or shortcuts..." />
+      <div id="stCmdList" class="st-cmd-list"></div>
+    </div>
+  </div>
 </body>
 </html>

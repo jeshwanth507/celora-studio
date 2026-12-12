@@ -953,3 +953,88 @@ body.celora-is-pro .celora-pro-micro-badge {
   .st-left-rail.celora-expand-rail .rail-spacer,
   .st-left-rail.celora-expand-rail .rail-foot-link { display: none; }
 }
+
+
+/* CELORA_STUDIO_DROP_A_8_9_10 */
+
+/* #8 Flowbite-style Ctrl+K Command Palette */
+.st-cmd-backdrop {
+  position: fixed; inset: 0; z-index: 120;
+  background: rgba(5, 6, 12, 0.72);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 13vh 16px 24px;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.st-cmd-backdrop.open { opacity: 1; pointer-events: auto; }
+.st-cmd-dialog {
+  width: 100%; max-width: 520px;
+  border-radius: 18px;
+  background: rgba(18, 20, 30, 0.96);
+  border: 1px solid rgba(91, 108, 255, 0.38);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  transform: translateY(14px) scale(0.97);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.st-cmd-backdrop.open .st-cmd-dialog { transform: translateY(0) scale(1); }
+.st-cmd-input {
+  width: 100%; padding: 15px 18px; border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent; color: var(--text); font-size: 14.5px; outline: none;
+}
+.st-cmd-list { max-height: 300px; overflow-y: auto; padding: 8px; }
+.st-cmd-item {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px; border: none; border-radius: 10px;
+  background: transparent; color: #DCE4FA; font-size: 13px; font-weight: 550;
+  cursor: pointer; text-align: left;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+.st-cmd-item:hover { background: rgba(91, 108, 255, 0.22); color: #fff; transform: translateX(3px); }
+.st-cmd-kbd {
+  font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px;
+  border-radius: 6px; background: rgba(255,255,255,0.08); color: var(--muted);
+}
+
+/* #9 Gliding Spring Active Pill on Studio Tabs / Rail */
+.st-left-rail.celora-expand-rail .rail-btn.active {
+  background: linear-gradient(90deg, rgba(91, 108, 255, 0.26), rgba(0, 229, 255, 0.1));
+  box-shadow: inset 3px 0 0 #00E5FF;
+  transition: background 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
+}
+.st-view.active {
+  animation: stViewGlide 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes stViewGlide {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* #10 Delayed-Hover Shortcut Popover Tooltips */
+[data-shortcut-tip] { position: relative; }
+[data-shortcut-tip]::after {
+  content: attr(data-shortcut-tip);
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(12, 15, 26, 0.96);
+  border: 1px solid rgba(91, 108, 255, 0.38);
+  color: #F4F7FF;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 90;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.22s ease 140ms, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) 140ms;
+}
+[data-shortcut-tip]:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}

@@ -3348,3 +3348,59 @@
   }
 
   setTimeout(initStudioStickyBanner, 1200);
+
+  // Drop A #8: Flowbite-style Ctrl+K Command Palette for Web Studio
+  (function initStudioCommandPalette() {
+    const backdrop = document.getElementById('stCmdBackdrop');
+    const input = document.getElementById('stCmdInput');
+    const list = document.getElementById('stCmdList');
+    if (!backdrop || !input || !list) return;
+
+    const actions = [
+      { label: 'Upload Photos to Studio', kbd: 'U', run: () => { const p = document.getElementById('stPhotoInput'); if (p) p.click(); } },
+      { label: 'Upload Video or GIF for AI', kbd: 'V', run: () => { const v = document.getElementById('stVideoInput'); if (v) v.click(); } },
+      { label: 'Go to Studio Home', kbd: '1', run: () => { const b = document.querySelector('.rail-btn[data-view="home"]'); if (b) b.click(); } },
+      { label: 'Go to My Library', kbd: '2', run: () => { const b = document.querySelector('.rail-btn[data-view="photos"]'); if (b) b.click(); } },
+      { label: 'Go to AI Styles & Presets', kbd: '3', run: () => { const b = document.querySelector('.rail-btn[data-view="styles"]'); if (b) b.click(); } },
+      { label: 'Sync 7-Day Cloud Gallery', kbd: 'S', run: () => { const b = document.getElementById('stSyncBtn'); if (b) b.click(); } },
+      { label: 'Open Account & Celora PRO', kbd: 'A', run: () => { const b = document.getElementById('stAccBtn'); if (b) b.click(); } },
+      { label: 'View Keyboard Shortcuts', kbd: '?', run: () => { const b = document.getElementById('stShortcutsBtn'); if (b) b.click(); } },
+    ];
+
+    function render(q) {
+      list.innerHTML = '';
+      const low = (q || '').trim().toLowerCase();
+      actions.filter((a) => !low || a.label.toLowerCase().includes(low)).forEach((a) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'st-cmd-item';
+        const sp1 = document.createElement('span'); sp1.textContent = a.label;
+        const sp2 = document.createElement('span'); sp2.className = 'st-cmd-kbd'; sp2.textContent = a.kbd;
+        btn.append(sp1, sp2);
+        btn.addEventListener('click', () => { close(); a.run(); });
+        list.appendChild(btn);
+      });
+    }
+    function open() {
+      backdrop.classList.add('open');
+      backdrop.setAttribute('aria-hidden', 'false');
+      input.value = '';
+      render('');
+      setTimeout(() => input.focus(), 40);
+    }
+    function close() {
+      backdrop.classList.remove('open');
+      backdrop.setAttribute('aria-hidden', 'true');
+    }
+    input.addEventListener('input', (e) => render(e.target.value));
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (backdrop.classList.contains('open')) close(); else open();
+      } else if (e.key === 'Escape' && backdrop.classList.contains('open')) {
+        close();
+      }
+    });
+  })();
+
