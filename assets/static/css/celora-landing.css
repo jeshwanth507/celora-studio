@@ -24,9 +24,9 @@
   --card: #16161B;
   --border: rgba(255, 255, 255, 0.09);
   --border-hi: rgba(255, 255, 255, 0.16);
-  --blue: #2680EB;
-  --blue-hi: #3B82F6;
-  --blue-soft: rgba(38, 128, 235, 0.16);
+  --blue: #5B6CFF;
+  --blue-hi: #7B8BFF;
+  --blue-soft: rgba(91, 108, 255, 0.16);
   --text: #F5F5F7;
   --muted: #9A9AA3;
   --font-display: 'Clash Display', -apple-system, sans-serif;
@@ -180,7 +180,7 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
 .hero {
   position: relative;
   padding: 76px 0 64px;
-  background: radial-gradient(70% 55% at 72% 28%, rgba(38, 128, 235, 0.14), transparent 70%);
+  background: radial-gradient(70% 55% at 72% 28%, rgba(91, 108, 255, 0.14), transparent 70%);
 }
 .hero-grid {
   display: grid;
@@ -355,7 +355,7 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
 }
 .p-card.pro {
   border-color: rgba(59, 130, 246, 0.55);
-  background: linear-gradient(180deg, rgba(38, 128, 235, 0.11), var(--card) 48%);
+  background: linear-gradient(180deg, rgba(91, 108, 255, 0.11), var(--card) 48%);
 }
 .p-card h3 { margin: 0 0 6px; font-size: 20px; font-family: var(--font-display); }
 .p-price { font-size: 32px; font-weight: 700; font-family: var(--font-display); margin: 8px 0 16px; }
@@ -416,7 +416,7 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 30px rgba(38, 128, 235, 0.45);
+  box-shadow: 0 10px 30px rgba(91, 108, 255, 0.45);
 }
 .helper-drawer {
   position: fixed;
@@ -457,7 +457,7 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
 .helper-reply {
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(38, 128, 235, 0.14);
+  background: rgba(91, 108, 255, 0.14);
   border: 1px solid rgba(59, 130, 246, 0.3);
   font-size: 13px;
   color: #E4E4EB;
@@ -534,12 +534,12 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   box-shadow: 0 24px 60px rgba(0,0,0,0.65);
 }
 .p-card.pro {
-  border-color: rgba(38,128,235,0.55) !important;
-  box-shadow: 0 22px 64px rgba(38,128,235,0.18);
+  border-color: rgba(91, 108, 255,0.55) !important;
+  box-shadow: 0 22px 64px rgba(91, 108, 255,0.18);
 }
 .p-card.pro:hover {
   border-color: #3B82F6 !important;
-  box-shadow: 0 28px 76px rgba(38,128,235,0.28);
+  box-shadow: 0 28px 76px rgba(91, 108, 255,0.28);
 }
 .p-card-hero {
   position: relative; height: 158px; overflow: hidden; background: #09090C;
@@ -563,7 +563,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   letter-spacing: 0.05em; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
 }
 .p-card.pro .p-tier-pill {
-  background: rgba(38,128,235,0.25); border-color: rgba(59,130,246,0.65); color: #93C5FD;
+  background: rgba(91, 108, 255,0.25); border-color: rgba(59,130,246,0.65); color: #93C5FD;
 }
 .p-card-body { padding: 22px 26px 26px; }
 

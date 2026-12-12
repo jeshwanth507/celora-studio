@@ -107,7 +107,7 @@ CLOUD_STYLES = [
         "qwen_lora": "Anime-V2",
         "prompt": (
             "Transform into a crisp modern Japanese anime movie frame in the style "
-            "of Makoto Shinkai with clean ink line art, vibrant cinematic lighting, glowing highlights, "
+            "of luminous contemporary anime cinema with clean ink line art, vibrant cinematic lighting, glowing highlights, "
             "and detailed cel shading while preserving the exact face, pose, and composition."
         ),
     },

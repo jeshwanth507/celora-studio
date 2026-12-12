@@ -1,12 +1,12 @@
 /**
- * Celora Lightroom-Grade GPU Photo Edit Engine (WebGL2 + Canvas 2D Fallback)
+ * Celora Celora Darkroom GPU Photo Edit Engine (WebGL2 + Canvas 2D Fallback)
  * Ported & adapted from LightPhotos' open-source (MIT/Apache-2.0) develop pipeline:
  * Step 1: Exposure, 6-Zone Tone, White Balance, Vibrance/Sat, Monochrome,
  *         4-Channel Cubic Spline Tone Curve, 8-Band HSL Mixer, 3-Way Color Grading,
  *         Clarity/Texture/Dehaze/Sharpen, Vignette, Film Grain, Crop/Straighten/Flip,
  *         Auto-Tone, Presets, and Live RGB Histogram.
  * Step 2: Up to 4 Non-Destructive Local Masks (Linear Gradient, Radial Gradient,
- *         Freehand Brush + Eraser, Invert, Feather, Ruby Overlay) + Adobe Lightroom
+ *         Freehand Brush + Eraser, Invert, Feather, Ruby Overlay) + Celora Darkroom
  *         .XMP Preset Importer.
  */
 (function (global) {
@@ -210,7 +210,7 @@
     }
   ];
 
-  // Adobe Lightroom .XMP Preset Parser (ported from LightPhotos lr_preset.rs)
+  // ISO .XMP Preset Parser (ported from LightPhotos lr_preset.rs)
   function parseXmpPreset(xmlText, fallbackName) {
     const text = String(xmlText || '');
     const values = {};
@@ -899,12 +899,12 @@
       gl.deleteShader(fs);
       return ok;
     } catch (err) {
-      console.warn('CeloraLightroom WebGL2 probe failed, using 2D fallback:', err);
+      console.warn('CeloraDarkroom WebGL2 probe failed, using 2D fallback:', err);
       return false;
     }
   }
 
-  class LightroomEngine {
+  class CeloraDarkroomEngine {
     constructor(canvas) {
       this.canvas = canvas;
       this.gl = null;
@@ -940,7 +940,7 @@
               } catch (_) {}
             }, false);
           } catch (err) {
-            console.warn('CeloraLightroom WebGL2 init error:', err);
+            console.warn('CeloraDarkroom WebGL2 init error:', err);
             this.useWebGL = false;
           }
         }
@@ -1199,7 +1199,7 @@
     exportFullRes(mimeType, quality) {
       if (!this.image) return null;
       const expCanvas = document.createElement('canvas');
-      const expEngine = new LightroomEngine(expCanvas);
+      const expEngine = new CeloraDarkroomEngine(expCanvas);
       expEngine.adj = cloneAdjustments(this.adj);
       expEngine.overlayMaskIdx = -1; // never bake ruby preview overlay into export
       expEngine._maskDirty = true;
@@ -1335,7 +1335,7 @@
     return { temperature, tint };
   }
 
-  global.CeloraLightroom = {
+  global.CeloraDarkroom = {
     MAX_MASKS,
     HSL_BANDS,
     PRESETS,
@@ -1348,6 +1348,6 @@
     computeAutoWhiteBalance,
     pickWhiteBalanceAt,
     renderHistogram,
-    LightroomEngine
+    CeloraDarkroomEngine
   };
 })(window);

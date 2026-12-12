@@ -1,5 +1,5 @@
 /**
- * Celora Web Photo Edit Studio — Full 10-Panel Lightroom-Grade Darkroom UI
+ * Celora Web Photo Edit Studio — Full 10-Panel Celora Darkroom UI
  * Inspired by pro 3-column studio workspaces:
  * - Left floating toolbar: Presets (+ .XMP), Light, Color, 4-Ch Tone Curve,
  *   8-Band HSL Mixer, 3-Way Color Grading, Detail/Effects, Crop/Lens/Perspective,
@@ -1127,7 +1127,7 @@
     const emptyBox = document.createElement('div');
     emptyBox.className = 'cps-empty';
     const emptyText = document.createElement('p');
-    emptyText.textContent = 'Upload a photo to edit with full GPU-accelerated Lightroom controls.';
+    emptyText.textContent = 'Upload a photo to edit with full GPU-accelerated Celora Darkroom controls.';
     const emptyBtn = document.createElement('button');
     emptyBtn.type = 'button';
     emptyBtn.className = 'cps-btn-primary';
@@ -1811,7 +1811,7 @@
           });
           grid.appendChild(card);
         });
-        const xmpBtn = mkTopBtn('Import Lightroom .XMP Preset', () => { if (requireProAccess()) xmpInput.click(); });
+        const xmpBtn = mkTopBtn('Import .XMP Preset', () => { if (requireProAccess()) xmpInput.click(); });
         xmpBtn.style.width = '100%';
         xmpBtn.style.justifyContent = 'center';
         panelBody.append(grid, xmpBtn);
