@@ -8,7 +8,7 @@
 
   /* 1. Bottom Sheet Swipe-Down-to-Dismiss Gesture (Flowbite-style) */
   function wireSheetSwipe() {
-    document.querySelectorAll('.sheet-backdrop').forEach((backdrop) => {
+    document.querySelectorAll('.sheet-backdrop:not(.fullscreen)').forEach((backdrop) => {
       const sheet = backdrop.querySelector('.sheet-panel, .sheet, .bottom-sheet, .modal-card');
       if (!sheet || sheet.dataset.swipeWired || sheet.classList.contains('progress-card')) return;
       sheet.dataset.swipeWired = '1';
@@ -48,6 +48,7 @@
         if (curDy > 95) {
           sheet.style.transform = 'translateY(110%)';
           setTimeout(() => {
+            backdrop.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (_) {} });
             backdrop.classList.remove('open', 'show', 'active');
             sheet.style.transform = '';
           }, 280);
@@ -245,21 +246,14 @@
     }
     document.querySelectorAll('.photo-grid img, .gal-grid img, .recent-strip img, .thumb-box img').forEach(enhance);
 
-    const mo = new MutationObserver((muts) => {
-      let scanSeg = false;
-      muts.forEach((m) => {
-        m.addedNodes.forEach((n) => {
-          if (n.nodeType !== 1) return;
-          if (n.tagName === 'IMG') enhance(n);
-          else if (n.querySelectorAll) {
-            n.querySelectorAll('img').forEach(enhance);
-            if (n.classList.contains('ai-mode-pills') || n.querySelector('.ai-mode-pills')) {
-              scanSeg = true;
-            }
-          }
-        });
+    let moRaf = 0;
+    const mo = new MutationObserver(() => {
+      if (moRaf) return;
+      moRaf = requestAnimationFrame(() => {
+        moRaf = 0;
+        document.querySelectorAll('.photo-grid img:not([data-shimmer-wired]), .gal-grid img:not([data-shimmer-wired]), .recent-strip img:not([data-shimmer-wired]), .thumb-box img:not([data-shimmer-wired])').forEach(enhance);
+        if (document.querySelector('.ai-mode-pills:not([data-seg-wired])')) wireSegmentedPills();
       });
-      if (scanSeg) wireSegmentedPills();
     });
     mo.observe(document.body, { childList: true, subtree: true });
   }

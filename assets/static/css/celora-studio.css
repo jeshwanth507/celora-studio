@@ -1038,3 +1038,18 @@ body.celora-is-pro .celora-pro-micro-badge {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* CELORA_UNIFIED_STUDIO_ADAPTABILITY */
+html, body, .studio-shell {
+  min-height: 100dvh;
+}
+@media (max-width: 768px) {
+  .studio-shell {
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .modal-card, .celora-card-modal {
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+}

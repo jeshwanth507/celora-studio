@@ -1,11 +1,10 @@
 /**
  * Celora Drop C — 10 Shared UI & Animation Upgrades (Web + Mobile)
- * Deliberate, buttery-smooth pacing (360ms-540ms) with prefers-reduced-motion safety.
+ * Optimized: rAF-debounced observers, spectrum-safe sliders, reduced-motion aware.
  */
 (function initCeloraSharedDropC() {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* 3. Scroll Progress Hairline Bar (auto-hides on non-scrolling app views) */
   function wireScrollProgress() {
     if (document.getElementById('celoraScrollBar')) return;
     const bar = document.createElement('div');
@@ -31,7 +30,6 @@
     update();
   }
 
-  /* 4. Blur-Fade Staggered Reveal Engine */
   function wireBlurFade() {
     if (reduced || !('IntersectionObserver' in window)) return;
     const targets = document.querySelectorAll('.bento-card, .pricing-card, .faq-item, .feature-card, .gal-card');
@@ -58,7 +56,6 @@
     });
   }
 
-  /* 5. Magnetic Pointer Spotlight on Dark Cards */
   function wireCardSpotlight() {
     if (reduced || (window.matchMedia && window.matchMedia('(hover: none)').matches)) return;
     const selector = '.modal-card, .celora-card-modal, .auth-card, .progress-card, .bento-card, .pricing-card';
@@ -74,7 +71,6 @@
     }, { passive: true });
   }
 
-  /* 7. Tactile Touch / Click Ripple Halo */
   function wireRippleHalo() {
     if (reduced) return;
     const selector = '.btn-primary, .btn-blue, .celora-select-btn, .celora-filter-chip, .ed-chip-btn, .pop-item, .hero-cta';
@@ -86,7 +82,7 @@
       if (cs.overflow !== 'hidden') btn.style.overflow = 'hidden';
 
       const r = btn.getBoundingClientRect();
-      const size = Math.max(r.width, r.height) * 0.72;
+      const size = Math.max(r.width, r.height) * 0.7;
       const wave = document.createElement('span');
       wave.className = 'celora-ripple-wave';
       wave.style.width = `${size}px`;
@@ -94,14 +90,25 @@
       wave.style.left = `${e.clientX - r.left}px`;
       wave.style.top = `${e.clientY - r.top}px`;
       btn.appendChild(wave);
-      setTimeout(() => wave.remove(), 560);
+      setTimeout(() => wave.remove(), 520);
     }, { passive: true });
   }
 
-  /* 8. Precision Darkroom Range Sliders (live fill track sync) */
+  function isSpectrumSlider(el) {
+    if (el.dataset.spectrum === '1') return true;
+    const inlineBg = (el.getAttribute('style') || '').toLowerCase();
+    const cls = (el.className || '').toLowerCase();
+    if (inlineBg.includes('gradient') || /temp|tint|hue|hsl|sat|lum|color|spectrum|rainbow/.test(cls + ' ' + (el.id || ''))) {
+      el.dataset.spectrum = '1';
+      return true;
+    }
+    return false;
+  }
+
   function syncRange(el) {
     if (!el || el.type !== 'range') return;
     el.classList.add('celora-range-fx');
+    if (isSpectrumSlider(el)) return;
     const min = parseFloat(el.min || '0');
     const max = parseFloat(el.max || '100');
     const val = parseFloat(el.value || '0');
@@ -112,24 +119,22 @@
   function wireRangeSliders() {
     document.querySelectorAll('input[type="range"]').forEach(syncRange);
     document.addEventListener('input', (e) => {
-      if (e.target && e.target.matches && e.target.matches('input[type="range"]')) {
+      if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'range') {
         syncRange(e.target);
       }
     }, true);
 
-    const mo = new MutationObserver((muts) => {
-      muts.forEach((m) => {
-        m.addedNodes.forEach((n) => {
-          if (n.nodeType !== 1) return;
-          if (n.tagName === 'INPUT' && n.type === 'range') syncRange(n);
-          else if (n.querySelectorAll) n.querySelectorAll('input[type="range"]').forEach(syncRange);
-        });
+    let pendingRaf = 0;
+    const mo = new MutationObserver(() => {
+      if (pendingRaf) return;
+      pendingRaf = requestAnimationFrame(() => {
+        pendingRaf = 0;
+        document.querySelectorAll('input[type="range"]:not(.celora-range-fx)').forEach(syncRange);
       });
     });
     mo.observe(document.body, { childList: true, subtree: true });
   }
 
-  /* 9. Interactive Copy-to-Clipboard Confirmation Morph */
   function wireCopyMorph() {
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-copy], #copyRefBtn, #mobCopyRefBtn, #stCopyRefBtn, .copy-btn');
@@ -141,7 +146,6 @@
     }, true);
   }
 
-  /* 10. Number Ticker Smooth Counter */
   function wireNumberTickers() {
     if (reduced || !('IntersectionObserver' in window)) return;
     const els = document.querySelectorAll('[data-ticker], .stat-val, .kpi-val');
@@ -164,7 +168,7 @@
         const suffix = m[3];
         if (!isFinite(target) || target === 0) return;
 
-        const dur = 680;
+        const dur = 640;
         const start = performance.now();
         function step(now) {
           const t = Math.min(1, (now - start) / dur);

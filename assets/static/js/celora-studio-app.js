@@ -15,6 +15,33 @@
     for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
     return new Blob([u8], { type: mime });
   }
+
+  async function celoraFetch(url, opts, timeoutMs) {
+    const ms = timeoutMs || 45000;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+    try {
+      const merged = Object.assign({}, opts || {}, ctrl ? { signal: ctrl.signal } : {});
+      return await fetch(url, merged);
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('Request timed out — server may be waking up, please retry.');
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function safeJson(res) {
+    const text = await res.text();
+    try {
+      return text ? JSON.parse(text) : {};
+    } catch (_) {
+      if (!res.ok) throw new Error('Server is waking up (HTTP ' + res.status + ') — please try again in a few seconds.');
+      return {};
+    }
+  }
   const E = window.CeloraProEngine;
   if (!E) return;
 
@@ -339,9 +366,9 @@
 
   async function fetchApkLink() {
     try {
-      const res = await fetch('/api/app/version');
+      const res = await celoraFetch('/api/app/version');
       if (!res.ok) return;
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data && data.download_url) {
         const topLink = $('stApkLink');
         if (topLink) {
@@ -357,8 +384,8 @@
 
   async function fetchAuthAndCloud() {
     try {
-      const res = await fetch('/api/auth/me', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
-      const data = await res.json();
+      const res = await celoraFetch('/api/auth/me', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const data = await safeJson(res);
       if (res.ok && data && (data.authenticated || data.ok) && data.user) {
         app.user = data.user;
         try { localStorage.setItem('celora_user', JSON.stringify(data.user)); } catch (_) {}
@@ -417,9 +444,9 @@
       return;
     }
     try {
-      const res = await fetch('/api/history', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const res = await celoraFetch('/api/history', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) throw new Error('Sync failed');
-      const data = await res.json();
+      const data = await safeJson(res);
       const items = (data.history || data.items || []).map((item) => {
         const url = item.output_url || item.url || item.result_url || '';
         const isVid = /\.mp4(\?|$)/i.test(url) || (item.kind || '').includes('video') || (item.mode || '').includes('video');
@@ -554,7 +581,7 @@
     const cloudJobIds = selected.filter((p) => p.cloud && p.jobId).map((p) => p.jobId);
     if (cloudJobIds.length) {
       try {
-        const r = await fetch('/api/creations/batch-delete', {
+        const r = await celoraFetch('/api/creations/batch-delete', {
           method: 'POST',
           credentials: 'include',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -1844,10 +1871,10 @@
       const fd = new FormData();
       fd.append('image', blob, 'photo.jpg');
       fd.append('target', target);
-      const res = await fetch('/api/mask/auto', {
+      const res = await celoraFetch('/api/mask/auto', {
         method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (!res.ok || !data.ok || !data.mask_data) throw new Error(data.error || 'Auto-mask failed');
 
       pushUndo();
@@ -2150,10 +2177,10 @@
       }
       fd.append('use_pro_token', getProEngineFlag());
 
-      const res = await fetch('/api/inpaint', {
+      const res = await celoraFetch('/api/inpaint', {
         method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Removal failed');
 
       app.healUndoStack.push(app.sourceImg.src);
@@ -2262,10 +2289,10 @@
       fd.append('brighten', String(app.retouch.brighten));
       fd.append('eyes', String(app.retouch.eyes));
       fd.append('teeth', String(app.retouch.teeth));
-      const res = await fetch('/api/retouch', {
+      const res = await celoraFetch('/api/retouch', {
         method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || 'Retouch failed');
 
       app.healUndoStack.push(app.sourceImg.src);
@@ -2306,10 +2333,10 @@
       }
       fd.append('use_pro_token', getProEngineFlag());
 
-      const res = await fetch('/api/expand', {
+      const res = await celoraFetch('/api/expand', {
         method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Expand failed');
 
       app.healUndoStack.push(app.sourceImg.src);
@@ -2429,8 +2456,8 @@
       fd.append('scale', String(app.upscale.scale));
       fd.append('sharpen', String(app.upscale.sharpen));
       fd.append('denoise', String(app.upscale.denoise));
-      const res = await fetch('/api/upscale', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
-      const data = await res.json();
+      const res = await celoraFetch('/api/upscale', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const data = await safeJson(res);
       if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || data.message || 'Upscale failed');
 
       app.healUndoStack.push(app.sourceImg.src);
@@ -2464,8 +2491,8 @@
       fd.append('image', blob, 'bg_src.jpg');
       fd.append('bg_mode', app.bgStudio.mode);
       fd.append('blur_strength', String(app.bgStudio.blur));
-      const res = await fetch('/api/bg-remove', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
-      const data = await res.json();
+      const res = await celoraFetch('/api/bg-remove', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const data = await safeJson(res);
       if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || 'Background studio failed');
 
       if (data.bg_mode === 'transparent') {
@@ -2617,8 +2644,8 @@
 
       fd.append('use_pro_token', getProEngineFlag());
       const endpoint = app.aiTab === 'photo' ? '/api/image' : (app.aiTab === 'video' ? '/api/video/generate' : '/api/gif');
-      const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
-      const data = await res.json();
+      const res = await celoraFetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
 
       let resultUrl = data.output_url || data.url || data.result_url || '';
@@ -2658,9 +2685,9 @@
   async function pollAiJob(jobId) {
     for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await fetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const res = await celoraFetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) continue;
-      const data = await res.json();
+      const data = await safeJson(res);
       if (data.status === 'failed' || data.error) throw new Error(data.error || 'AI job failed');
       const out = data.output_url || data.url || data.result_url;
       if (out && (data.status === 'completed' || data.status === 'done' || data.status === 'succeeded' || !data.status)) {
@@ -2725,7 +2752,7 @@
     // Sync to Cloud Gallery if signed in
     if (app.user) {
       try {
-        await fetch('/api/creations/save', {
+        await celoraFetch('/api/creations/save', {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           credentials: 'include',
@@ -2773,11 +2800,11 @@
     try {
       if (app.authMode === 'forgot') {
         if (!otp || !password) { $('stAuthErr').textContent = 'Enter your 6-digit code and new password.'; return; }
-        const res = await fetch('/api/auth/reset-password', {
+        const res = await celoraFetch('/api/auth/reset-password', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, otp_code: otp, new_password: password }),
         });
-        const data = await res.json();
+        const data = await safeJson(res);
         if (!res.ok || !data.ok) throw new Error(data.error || 'Password reset failed');
         showToast('Password updated — please sign in');
         openAuthModal('login', !app.user);
@@ -2797,7 +2824,7 @@
         credentials: 'include',
         body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const data = await safeJson(res);
       if (!res.ok || !data.ok) throw new Error(data.error || 'Authentication failed');
       if (data.token) {
         app.token = data.token;
@@ -2904,7 +2931,7 @@
         if (!code) { msg.style.color = '#F87171'; msg.textContent = 'Enter a referral code first.'; return; }
         msg.style.color = 'var(--muted)'; msg.textContent = 'Redeeming...';
         try {
-          const r = await fetch('/api/referral/redeem', {
+          const r = await celoraFetch('/api/referral/redeem', {
             method: 'POST',
             credentials: 'include',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -2936,7 +2963,7 @@
     $('stSignInOutBtn').addEventListener('click', async () => {
       closeAllPopovers();
       if (app.user) {
-        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+        await celoraFetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
         app.token = ''; localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
         await fetchAuthAndCloud();
         showToast('Signed out');
@@ -3203,7 +3230,7 @@
         const res = await fetch(ep, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
         });
-        const data = await res.json();
+        const data = await safeJson(res);
         if (!res.ok || !data.ok) throw new Error(data.error || 'Could not send code');
         showToast('6-digit code sent to ' + email);
       } catch (err) {
@@ -3217,11 +3244,11 @@
       if (!email || !email.includes('@')) { msg.style.color = '#F87171'; msg.textContent = 'Enter a valid email address.'; return; }
       $('stProWaitBtn').disabled = true;
       try {
-        const res = await fetch('/api/waitlist', {
+        const res = await celoraFetch('/api/waitlist', {
           method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ email, source: 'web_studio_pro_gate' }),
         });
-        const data = await res.json();
+        const data = await safeJson(res);
         if (!res.ok || !data.ok) throw new Error(data.error || 'Could not join waitlist');
         msg.style.color = 'var(--success)';
         msg.textContent = "You're on the CeloraPRO priority waitlist!";

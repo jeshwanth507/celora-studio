@@ -978,10 +978,31 @@
 
         ctx.restore();
       }
-      if (!REDUCED_MOTION) {
+      if (!REDUCED_MOTION && isVisible && !document.hidden) {
+        rafId = requestAnimationFrame(draw);
+      } else {
+        rafId = 0;
+      }
+    }
+
+    let isVisible = true;
+    function resumeDraw() {
+      if (!REDUCED_MOTION && isVisible && !document.hidden && !rafId) {
         rafId = requestAnimationFrame(draw);
       }
     }
+    if ('IntersectionObserver' in window) {
+      const visIo = new IntersectionObserver((entries) => {
+        isVisible = !!entries[0]?.isIntersecting;
+        if (isVisible) resumeDraw();
+        else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      }, { threshold: 0.05 });
+      visIo.observe(canvas);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      else resumeDraw();
+    });
 
     draw(performance.now());
 
@@ -1365,6 +1386,7 @@
     if (REDUCED_MOTION) return;
 
     setInterval(() => {
+      if (document.hidden) return;
       colNodes.forEach((c) => {
         setTimeout(() => {
           const prev = c.nodes[c.idx];
