@@ -25,9 +25,9 @@
   --panel-2: #222227;
   --border: rgba(255, 255, 255, 0.08);
   --border-hi: rgba(255, 255, 255, 0.16);
-  --blue: #5B6CFF;
-  --blue-hi: #7B8BFF;
-  --blue-soft: rgba(91, 108, 255, 0.18);
+  --blue: #2563EB;
+  --blue-hi: #3B82F6;
+  --blue-soft: rgba(37, 99, 235, 0.18);
   --text: #F2F2F5;
   --muted: #8E8E98;
   --danger: #EF4444;
@@ -121,7 +121,7 @@ a { color: inherit; text-decoration: none; }
   background: var(--blue); color: #fff;
   display: flex; align-items: center; justify-content: center;
   font-size: 20px; font-weight: 500; margin-bottom: 6px;
-  box-shadow: 0 6px 18px rgba(91, 108, 255, 0.42);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.42);
 }
 .rail-plus:hover { background: var(--blue-hi); }
 .rail-btn {
@@ -881,7 +881,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   font-weight: 550;
   position: relative;
   z-index: 35;
-  box-shadow: 0 4px 18px rgba(91, 108, 255, 0.25);
+  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.25);
 }
 .st-sticky-inner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .st-sticky-cta {
@@ -972,7 +972,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   width: 100%; max-width: 520px;
   border-radius: 18px;
   background: rgba(18, 20, 30, 0.96);
-  border: 1px solid rgba(91, 108, 255, 0.38);
+  border: 1px solid rgba(37, 99, 235, 0.38);
   box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
   overflow: hidden;
   transform: translateY(14px) scale(0.97);
@@ -992,7 +992,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   cursor: pointer; text-align: left;
   transition: background 0.18s ease, transform 0.18s ease;
 }
-.st-cmd-item:hover { background: rgba(91, 108, 255, 0.22); color: #fff; transform: translateX(3px); }
+.st-cmd-item:hover { background: rgba(37, 99, 235, 0.22); color: #fff; transform: translateX(3px); }
 .st-cmd-kbd {
   font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px;
   border-radius: 6px; background: rgba(255,255,255,0.08); color: var(--muted);
@@ -1000,7 +1000,7 @@ body.celora-is-pro .celora-pro-micro-badge {
 
 /* #9 Gliding Spring Active Pill on Studio Tabs / Rail */
 .st-left-rail.celora-expand-rail .rail-btn.active {
-  background: linear-gradient(90deg, rgba(91, 108, 255, 0.26), rgba(0, 229, 255, 0.1));
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.26), rgba(0, 229, 255, 0.1));
   box-shadow: inset 3px 0 0 #00E5FF;
   transition: background 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
 }
@@ -1023,7 +1023,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   padding: 5px 10px;
   border-radius: 9px;
   background: rgba(12, 15, 26, 0.96);
-  border: 1px solid rgba(91, 108, 255, 0.38);
+  border: 1px solid rgba(37, 99, 235, 0.38);
   color: #F4F7FF;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1115,4 +1115,175 @@ textarea:focus-visible,
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   pointer-events: none;
+}
+
+
+/* =========================================================================
+   CELORA WEB STUDIO — DARKROOM CRAFT & ERGONOMICS POLISH (Operate Mode)
+   ========================================================================= */
+:root {
+  --bg: #09090B;
+  --rail: #101014;
+  --panel: #16161B;
+  --panel-2: #1E1E24;
+}
+
+/* Precision Thin Darkroom Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.26); }
+
+/* Search Bar Ctrl+K Hint Badge */
+.st-search input {
+  padding-right: 64px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.st-search input:focus {
+  background: #131318;
+  border-color: var(--blue-hi);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+}
+.st-kbd-hint {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+.st-kbd-hint:hover {
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Crisp Left Rail Active Indicator */
+.rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--blue-hi);
+}
+
+/* Tactile Drop Card, Workflow Cards & Media Tiles */
+.drop-card {
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.05) 0%, var(--panel) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.drop-card:hover {
+  border-color: rgba(59, 130, 246, 0.48);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.drop-card.dragover {
+  transform: scale(1.012);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.wf-btn {
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.wf-btn svg {
+  color: #60A5FA;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+.wf-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgba(59, 130, 246, 0.45);
+  background: #1A1A22;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+.wf-btn:hover svg {
+  transform: scale(1.1);
+  color: #93C5FD;
+}
+.wf-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.promo-card img,
+.media-tile img {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.promo-card:hover img {
+  transform: scale(1.03);
+}
+.media-tile {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.media-tile:hover {
+  border-color: rgba(59, 130, 246, 0.42);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+.media-tile:hover img {
+  transform: scale(1.03);
+}
+
+/* Pro Lightroom-Grade Range Sliders in Darkroom Inspector */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #F5F5F7;
+  border: 2px solid var(--blue-hi);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.25);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #F5F5F7;
+  border: 2px solid var(--blue-hi);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+/* Tactile Pill Buttons */
+.pill-btn {
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+.pill-btn:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

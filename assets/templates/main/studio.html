@@ -40,7 +40,7 @@
       </a>
       <div class="st-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input id="stSearchInput" type="text" placeholder="Search photos or press Ctrl+K for commands..." />
+        <input id="stSearchInput" type="text" placeholder="Search photos or commands..." /><kbd class="st-kbd-hint" title="Open Command Palette (Ctrl+K)" onclick="window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))">Ctrl K</kbd>
       </div>
       <div class="st-top-right">
         <a class="pill-btn ghost" id="stApkLink" href="/#mobile">Mobile v2.0</a>
@@ -106,7 +106,7 @@
               <div class="check-grid" id="stChecklistGrid"></div>
             </div>
             <div class="promo-card">
-              <img src="/static/celora-app-showcase.jpg" alt="CeloraPRO Mobile v2.0" width="1152" height="864" decoding="async" loading="lazy" />
+              <picture><source type="image/webp" srcset="/static/celora-app-showcase.webp" /><img src="/static/celora-app-showcase.jpg" alt="CeloraPRO Mobile v2.0" width="1152" height="864" decoding="async" loading="lazy" /></picture>
               <div class="promo-card-body">
                 <div>
                   <div style="font-weight:600;margin-bottom:4px;">Sync with CeloraPRO Mobile v2.0</div>
