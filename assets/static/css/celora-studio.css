@@ -450,7 +450,7 @@ input:-webkit-autofill:active {
 
 /* Mandatory Guest Lock Blur */
 body.studio-locked .studio-shell {
-  filter: blur(12px) brightness(0.55);
+  filter: brightness(0.42);
   pointer-events: none;
   user-select: none;
 }
@@ -1286,4 +1286,47 @@ input[type="range"]::-moz-range-thumb {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+
+/* =========================================================================
+   STUDIO QA OVERHAUL FIXES — Promo Framing, Auth Badge & Tracking
+   ========================================================================= */
+.promo-card picture {
+  display: block;
+  width: 100%;
+  height: 152px;
+  overflow: hidden;
+}
+.promo-card picture img,
+.promo-card img {
+  width: 100%;
+  height: 152px !important;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+.celora-card-badge {
+  background: rgba(10, 12, 18, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-radius: 999px !important;
+  padding: 5px 12px 5px 6px !important;
+}
+.celora-card-visual picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.celora-card-visual picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+h1, h2, h3, strong {
+  letter-spacing: -0.012em;
 }

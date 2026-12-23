@@ -1889,7 +1889,7 @@ html, body {
 .hero [data-enter="5"] { animation-delay: 0.18s; }
 
 .hero h1 {
-  letter-spacing: -0.036em;
+  letter-spacing: -0.015em;
   line-height: 1.04;
 }
 .hero-visual {
@@ -2013,4 +2013,155 @@ html, body {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* =========================================================================
+   QA OVERHAUL FIXES — Image Framing, Typography, Reveal, Dock & Footer Safety
+   ========================================================================= */
+/* 1. Fix <picture> wrapping inside 3-column feature cards & pricing headers */
+.f-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.f-card picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #0D0D12;
+  flex-shrink: 0;
+}
+.f-card picture img,
+.f-card > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+.f-card-body {
+  flex: 1;
+}
+
+.p-card {
+  display: flex;
+  flex-direction: column;
+}
+.p-card-hero {
+  position: relative;
+  height: 168px;
+  overflow: hidden;
+}
+.p-card-hero picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.p-card-hero picture img,
+.p-card-hero > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+.p-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.p-list {
+  flex: 1;
+}
+
+/* 2. Crisp dark-mode checkbox styling (no stark white native box) */
+input[type="checkbox"] {
+  color-scheme: dark;
+  accent-color: var(--blue);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+/* 3. Clean Sticky Announcement Dismiss Button (visible crisp X) */
+.celora-sticky-dismiss {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+.celora-sticky-dismiss:hover {
+  background: rgba(255, 255, 255, 0.28) !important;
+}
+
+/* 4. Fix Clash Display kerning & prevent single-word orphan wraps */
+h1, h2, h3, .sec-h2 {
+  letter-spacing: -0.015em !important;
+  text-wrap: balance;
+}
+.lead, .sec-p, .compare-head p {
+  text-wrap: pretty;
+}
+
+/* 5. Remove blur trap from scroll-reveal so FAQ & sections are always crisp */
+.celora-reveal {
+  filter: none !important;
+}
+
+/* 6. Bento AI Style Pills (replacing unlabeled equalizer bars) */
+.bento-style-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.bento-style-pills span {
+  font-size: 12px;
+  font-weight: 500;
+  color: #D8E4FF;
+  background: rgba(37, 99, 235, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+/* 7. Fix Auth Modal two-tone badge seam */
+.celora-card-badge {
+  background: rgba(10, 12, 18, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-radius: 999px !important;
+  padding: 5px 12px 5px 6px !important;
+}
+
+/* 8. Ensure floating dock never overlaps & footer has clearance for helper FAB */
+.celora-dock-wrap {
+  display: none !important;
+}
+.footer {
+  padding-bottom: 84px !important;
+}
+
+/* 9. Subtle Cobalt-matched footer Share button (no clashing neon purple) */
+.celora-share-tt-btn {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #F5F5F7 !important;
+  box-shadow: none !important;
+}
+.celora-share-tt-btn:hover {
+  background: rgba(37, 99, 235, 0.22) !important;
+  border-color: rgba(59, 130, 246, 0.45) !important;
 }
