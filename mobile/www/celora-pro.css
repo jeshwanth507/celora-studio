@@ -521,15 +521,19 @@ button {
 
 /* Floating Liquid Glass Bottom Dock */
 .bottom-dock {
-  position: fixed;
-  left: 14px;
-  right: 14px;
-  bottom: calc(var(--safe-bottom) + 6px);
+  position: fixed !important;
+  left: max(14px, var(--safe-left));
+  right: max(14px, var(--safe-right));
+  width: auto;
+  max-width: calc(100vw - max(28px, var(--safe-left) + var(--safe-right)));
+  bottom: calc(var(--safe-bottom) + 10px);
   z-index: 50;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: 5px;
   gap: 2px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 .dock-btn {
   display: flex;
@@ -2291,11 +2295,123 @@ html, body, #appShell {
     margin-right: auto;
     border-radius: 22px;
   }
+  .bottom-dock,
   .bottom-bar {
-    max-width: 560px;
     left: 50%;
+    right: auto;
+    width: min(560px, calc(100vw - 32px));
+    max-width: 560px;
     transform: translateX(-50%);
     border-radius: 999px;
     bottom: max(14px, var(--safe-bottom));
+  }
+}
+
+
+/* =========================================================
+   CELORA OPENING LAUNCH ANIMATION (Pure Obsidian + Prism Aura)
+   ========================================================= */
+.celora-launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: radial-gradient(circle at 50% 44%, rgba(91, 108, 255, 0.22) 0%, rgba(0, 229, 255, 0.08) 28%, #000000 66%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.celora-launch-splash.exiting {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+.celora-launch-ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: celoraSplashPop 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.celora-launch-ring::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 36px;
+  background: conic-gradient(from 0deg, #5B6CFF, #00E5FF, #F5C451, #5B6CFF);
+  filter: blur(12px);
+  opacity: 0.72;
+  animation: celoraSplashSpin 2.4s linear infinite;
+}
+.celora-launch-ring img {
+  position: relative;
+  z-index: 2;
+  width: 96px;
+  height: 96px;
+  border-radius: 26px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.celora-launch-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: celoraSplashText 0.62s 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.celora-launch-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #FFFFFF;
+}
+.celora-launch-title em {
+  font-style: normal;
+  background: linear-gradient(135deg, #5B6CFF 0%, #00E5FF 55%, #F5C451 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.celora-launch-bar {
+  width: 96px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.celora-launch-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5B6CFF 0%, #00E5FF 60%, #F5C451 100%);
+  transform-origin: left center;
+  animation: celoraSplashBar 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes celoraSplashPop {
+  0% { opacity: 0; transform: scale(0.72) translateY(14px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes celoraSplashText {
+  0% { opacity: 0; transform: translateY(10px); filter: blur(6px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+@keyframes celoraSplashSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes celoraSplashBar {
+  0% { transform: scaleX(0.05); }
+  100% { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celora-launch-ring,
+  .celora-launch-ring::before,
+  .celora-launch-brand,
+  .celora-launch-bar-fill {
+    animation: none !important;
   }
 }

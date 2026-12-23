@@ -258,7 +258,27 @@
     mo.observe(document.body, { childList: true, subtree: true });
   }
 
+  
+  /* 0. Celora Opening Launch Splash Dismiss (smooth 1.3s cinematic intro, zero blocking) */
+  function wireOpeningSplash() {
+    const el = document.getElementById('celoraLaunchSplash');
+    if (!el || el.dataset.dismissWired) return;
+    el.dataset.dismissWired = '1';
+    const holdMs = reduced ? 240 : 1220;
+    const dismiss = () => {
+      if (el.classList.contains('exiting')) return;
+      el.classList.add('exiting');
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, reduced ? 120 : 520);
+    };
+    setTimeout(dismiss, holdMs);
+    // Hard fail-safe so splash can never stick
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2400);
+  }
+
   function boot() {
+    wireOpeningSplash();
     wireSheetSwipe();
     wireCircularProgressRing();
     wireSegmentedPills();

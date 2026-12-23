@@ -194,10 +194,10 @@
 }
 
 /* --- MOBILE 1: Liquid Glass Dock Pill Morph --- */
-.dock-bar,
-.bottom-dock {
+.dock-bar {
   position: relative;
 }
+/* Note: .bottom-dock stays position:fixed (already a containing block for .cm-dock-indicator) */
 .cm-dock-indicator {
   position: absolute;
   top: 4px;
