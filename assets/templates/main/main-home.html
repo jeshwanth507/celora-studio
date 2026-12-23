@@ -54,6 +54,7 @@
   <link rel="stylesheet" href="/static/css/celora-shared-fx.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <!-- Pick #3: Dismissible Sticky Announcement Banner -->
   <div id="celoraStickyBanner" class="celora-sticky-banner" role="region" aria-label="Announcement">
     <span id="celoraStickyMsg">✨ Celora PRO &amp; Android v2.0 are live — Invite a friend &amp; both unlock 3 free days of Unlimited HD.</span>
@@ -75,6 +76,7 @@
         <a href="#faq">FAQ</a>
         <a href="/terms/">Terms &amp; Conditions</a>
         <a href="/privacy/">Privacy Policy</a>
+          <a href="/notices/">Open-Source Notices</a>
       </nav>
       <div class="nav-actions">
         <a class="btn-blue" href="/studio/">Open Studio</a>
@@ -96,7 +98,7 @@
   </header>
 
   <!-- Hero -->
-  <section class="hero">
+  <section id="main-content" class="hero">
     <div class="celora-hero-lamp" aria-hidden="true"></div>
     <div class="wrap hero-grid">
       <div>
@@ -136,7 +138,7 @@
         </div>
       </div>
       <div class="hero-visual">
-        <img src="/static/celora-pro-hero.jpg" alt="CeloraPRO Studio showcase" width="1344" height="756" decoding="async" fetchpriority="high" />
+        <picture><source type="image/webp" srcset="/static/celora-pro-hero.webp" /><img src="/static/celora-pro-hero.jpg" alt="CeloraPRO Studio showcase" width="1344" height="756" decoding="async" fetchpriority="high" /></picture>
       </div>
     </div>
   </section>
@@ -251,21 +253,21 @@
       <p class="sec-p">Start an edit on your phone with gesture-locked Liquid Glass controls, then pick it up on your laptop with keyboard shortcuts and a full-bleed canvas.</p>
       <div class="cards-3">
         <div class="f-card">
-          <img src="/static/celora-app-showcase.jpg" alt="CeloraPRO Mobile v2.0" width="1152" height="864" decoding="async" loading="lazy" />
+          <picture><source type="image/webp" srcset="/static/celora-app-showcase.webp" /><img src="/static/celora-app-showcase.jpg" alt="CeloraPRO Mobile v2.0" width="1152" height="864" decoding="async" loading="lazy" /></picture>
           <div class="f-card-body">
             <h3>CeloraPRO Mobile v2.0</h3>
             <p>Liquid Glass dark UI, scroll-safe sliders, double-tap reset, pinch-to-zoom, and automatic in-app APK updates.</p>
           </div>
         </div>
         <div class="f-card">
-          <img src="/static/celora-faq-darkroom.jpg" alt="Pro Darkroom" width="760" height="780" decoding="async" loading="lazy" />
+          <picture><source type="image/webp" srcset="/static/celora-faq-darkroom.webp" /><img src="/static/celora-faq-darkroom.jpg" alt="Pro Darkroom" width="760" height="780" decoding="async" loading="lazy" /></picture>
           <div class="f-card-body">
             <h3>Desktop Web Studio</h3>
             <p>Pinned live RGB histogram, collapsible pro inspector, Ctrl+V paste, drag-and-drop, and full keyboard shortcuts.</p>
           </div>
         </div>
         <div class="f-card">
-          <img src="/static/celora-pricing-showcase.jpg" alt="Cloud Sync" width="960" height="540" decoding="async" loading="lazy" />
+          <picture><source type="image/webp" srcset="/static/celora-pricing-showcase.webp" /><img src="/static/celora-pricing-showcase.jpg" alt="Cloud Sync" width="960" height="540" decoding="async" loading="lazy" /></picture>
           <div class="f-card-body">
             <h3>7-Day Cloud Gallery</h3>
             <p>Every AI photo, video, GIF, and edited export syncs privately to your account across devices automatically.</p>
@@ -374,7 +376,7 @@
       <div class="price-grid" style="text-align:left;">
         <div class="p-card">
           <div class="p-card-hero">
-            <img src="/static/celora-pro-hero.jpg" alt="Celora Free" width="1344" height="756" decoding="async" loading="lazy" />
+            <picture><source type="image/webp" srcset="/static/celora-pro-hero.webp" /><img src="/static/celora-pro-hero.jpg" alt="Celora Free" width="1344" height="756" decoding="async" loading="lazy" /></picture>
             <div class="p-card-hero-inner">
               <span id="priceFreeMascot" style="width:32px;height:32px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(255,255,255,0.16);display:inline-flex;align-items:center;justify-content:center;"></span>
               <h3 style="margin:0;font-size:20px;">Celora Free</h3>
@@ -394,7 +396,7 @@
         </div>
         <div class="p-card pro">
           <div class="p-card-hero">
-            <img src="/static/celora-pricing-showcase.jpg" alt="CeloraPRO" width="960" height="540" decoding="async" loading="lazy" />
+            <picture><source type="image/webp" srcset="/static/celora-pricing-showcase.webp" /><img src="/static/celora-pricing-showcase.jpg" alt="CeloraPRO" width="960" height="540" decoding="async" loading="lazy" /></picture>
             <div class="p-card-hero-inner">
               <span id="priceProMascot" style="width:32px;height:32px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(59,130,246,0.55);display:inline-flex;align-items:center;justify-content:center;"></span>
               <h3 style="margin:0;font-size:20px;">CeloraPRO</h3>
@@ -433,7 +435,7 @@
       </div>
       <div class="faq-split">
         <div class="faq-visual-card">
-          <img src="/static/celora-faq-darkroom.jpg" alt="CeloraPRO Darkroom" width="760" height="780" decoding="async" loading="lazy" />
+          <picture><source type="image/webp" srcset="/static/celora-faq-darkroom.webp" /><img src="/static/celora-faq-darkroom.jpg" alt="CeloraPRO Darkroom" width="760" height="780" decoding="async" loading="lazy" /></picture>
           <div class="faq-visual-body">
             <div class="celora-card-badge">
               <span id="faqMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
@@ -531,7 +533,7 @@
   <div class="land-modal-bg" id="landAuthModal">
     <div class="celora-card-modal">
       <div class="celora-card-visual">
-        <img src="/static/celora-auth-showcase.jpg" alt="CeloraPRO Studio" width="864" height="1152" decoding="async" loading="lazy" />
+        <picture><source type="image/webp" srcset="/static/celora-auth-showcase.webp" /><img src="/static/celora-auth-showcase.jpg" alt="CeloraPRO Studio" width="864" height="1152" decoding="async" loading="lazy" /></picture>
         <div class="celora-card-vbody">
           <div class="celora-card-badge">
             <span id="landAuthMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
@@ -556,7 +558,7 @@
         </div>
         <label id="landAuthConsentRow" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:2px 0 12px;cursor:pointer;">
           <input type="checkbox" id="landAuthConsent" style="margin-top:2px;accent-color:var(--blue);" />
-          <span>I agree to Celora's <a href="/terms/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Terms &amp; Conditions</a> and <a href="/privacy/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Privacy Policy</a>.</span>
+          <span>I accept Celora's <a href="/terms/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Terms &amp; Conditions</a> and acknowledge the <a href="/privacy/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Privacy Policy</a>.</span>
         </label>
         <button class="btn-blue" id="landAuthSubmitBtn" style="width:100%;justify-content:center;padding:11px;">Sign In</button>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;">
@@ -1188,6 +1190,6 @@
       }
     })();
   </script>
-  <script src="/static/js/celora-shared-fx.js"></script>
+  <script src="/static/js/celora-shared-fx.js" defer></script>
 </body>
 </html>

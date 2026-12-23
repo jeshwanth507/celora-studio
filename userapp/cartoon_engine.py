@@ -831,6 +831,34 @@ def stylize_frame_bgr(
     return result
 
 
+def _save_ai_tagged_image(output_path: Path, bgr_img, style_id: str = "") -> None:
+    """Save AI-styled image with machine-readable EXIF/PNG metadata (EU AI Act Art. 50)."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    ext = output_path.suffix.lower()
+    note = f"AI-Generated / Edited with Celora Studio ({style_id or 'AI Style'})"
+    try:
+        from PIL import Image as _PilImage, PngImagePlugin as _PngPlugin
+        rgb = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2RGB)
+        pil_im = _PilImage.fromarray(rgb)
+        if ext == ".png":
+            meta = _PngPlugin.PngInfo()
+            meta.add_text("Software", "Celora AI Studio")
+            meta.add_text("Comment", note)
+            meta.add_text("AI-Generated", "true")
+            pil_im.save(str(output_path), format="PNG", pnginfo=meta, optimize=True)
+            return
+        elif ext in (".jpg", ".jpeg", ".webp"):
+            exif = pil_im.getexif()
+            exif[0x0131] = "Celora AI Studio"   # Software
+            exif[0x010E] = note                 # ImageDescription
+            fmt = "WEBP" if ext == ".webp" else "JPEG"
+            pil_im.save(str(output_path), format=fmt, quality=92, exif=exif.tobytes())
+            return
+    except Exception:
+        pass
+    cv2.imwrite(str(output_path), bgr_img)
+
+
 def cartoonize_image(
     input_path: Path,
     output_path: Path,
@@ -915,8 +943,7 @@ def cartoonize_image(
         result = upscale_bgr(result, scale=2)
 
     _check_cancelled(cancel_check)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(output_path), result)
+    _save_ai_tagged_image(output_path, result, style_id=style_id)
     elapsed = round(time.perf_counter() - t0, 2)
     return {
         "elapsed_s": elapsed,

@@ -16,21 +16,42 @@
     return new Blob([u8], { type: mime });
   }
 
+  const _inFlightGets = new Map();
+
   async function celoraFetch(url, opts, timeoutMs) {
-    const ms = timeoutMs || 45000;
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
-    try {
-      const merged = Object.assign({}, opts || {}, ctrl ? { signal: ctrl.signal } : {});
-      return await fetch(url, merged);
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('Request timed out — server may be waking up, please retry.');
-      }
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
+    const method = ((opts && opts.method) || 'GET').toUpperCase();
+    const isGet = method === 'GET';
+    const dedupKey = isGet ? (url + '|' + ((opts && opts.headers && opts.headers.Authorization) || '')) : null;
+    if (dedupKey && _inFlightGets.has(dedupKey)) {
+      const shared = await _inFlightGets.get(dedupKey);
+      return shared.clone();
     }
+    const run = (async () => {
+      const ms = timeoutMs || 45000;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+      try {
+        const merged = Object.assign({}, opts || {}, ctrl ? { signal: ctrl.signal } : {});
+        return await fetch(url, merged);
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          throw new Error('Request timed out — server may be waking up, please retry.');
+        }
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    })();
+    if (dedupKey) {
+      _inFlightGets.set(dedupKey, run);
+      try {
+        const res = await run;
+        return res.clone();
+      } finally {
+        _inFlightGets.delete(dedupKey);
+      }
+    }
+    return run;
   }
 
   async function safeJson(res) {
@@ -443,10 +464,22 @@
       }
       return;
     }
+    const showSkel = !app.photos.length;
+    if (showSkel) {
+      ['stRecentGrid', 'stPhotosGrid'].forEach((gid) => {
+        const g = $(gid);
+        if (g && !g.children.length) {
+          g.innerHTML = Array.from({ length: 6 }, () => '<div class="celora-skeleton-card" aria-hidden="true"></div>').join('');
+        }
+      });
+    }
     try {
-      const res = await celoraFetch('/api/history', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const res = await celoraFetch('/api/history?limit=36&offset=0', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) throw new Error('Sync failed');
       const data = await safeJson(res);
+      if (typeof data.trash_count === 'number' && $('stTrashBadge')) {
+        $('stTrashBadge').textContent = String(data.trash_count);
+      }
       const items = (data.history || data.items || []).map((item) => {
         const url = item.output_url || item.url || item.result_url || '';
         const isVid = /\.mp4(\?|$)/i.test(url) || (item.kind || '').includes('video') || (item.mode || '').includes('video');
@@ -577,8 +610,19 @@
 
   async function executeWebBatchDelete() {
     if (!webSelectedKeys.size) return;
-    const selected = app.photos.filter((p) => webSelectedKeys.has(getPhotoFavKey(p)));
+    const delSet = new Set(webSelectedKeys);
+    const prevPhotos = app.photos.slice();
+    const prevFavs = new Set(favIds);
+    const selected = app.photos.filter((p) => delSet.has(getPhotoFavKey(p)));
     const cloudJobIds = selected.filter((p) => p.cloud && p.jobId).map((p) => p.jobId);
+    const n = selected.length;
+
+    // Optimistic UI update: remove immediately, roll back if server rejects
+    app.photos = app.photos.filter((p) => !delSet.has(getPhotoFavKey(p)));
+    delSet.forEach((k) => favIds.delete(k));
+    saveFavs();
+    setWebSelectMode(false);
+
     if (cloudJobIds.length) {
       try {
         const r = await celoraFetch('/api/creations/batch-delete', {
@@ -589,21 +633,29 @@
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) {
-          showToast(d.error || 'Could not delete cloud items');
+          app.photos = prevPhotos;
+          favIds = prevFavs;
+          saveFavs();
+          renderRecentGrid();
+          renderPhotosGrid();
+          showToast(d.error || 'Could not move items to Trash');
           return;
         }
+        if ($('stTrashBadge')) {
+          const cur = parseInt($('stTrashBadge').textContent || '0', 10) || 0;
+          $('stTrashBadge').textContent = String(cur + (d.deleted_count || cloudJobIds.length));
+        }
       } catch (_) {
-        showToast('Network error deleting cloud items');
+        app.photos = prevPhotos;
+        favIds = prevFavs;
+        saveFavs();
+        renderRecentGrid();
+        renderPhotosGrid();
+        showToast('Network error — restored items');
         return;
       }
     }
-    const delSet = new Set(webSelectedKeys);
-    app.photos = app.photos.filter((p) => !delSet.has(getPhotoFavKey(p)));
-    delSet.forEach((k) => favIds.delete(k));
-    saveFavs();
-    const n = selected.length;
-    setWebSelectMode(false);
-    showToast('Deleted ' + n + (n === 1 ? ' item' : ' items') + ' permanently');
+    showToast('Moved ' + n + (n === 1 ? ' item' : ' items') + ' to Trash (restorable for 7 days)');
   }
 
   function makeMediaTile(photo) {
@@ -642,6 +694,12 @@
         b.className = 'tile-badge';
         b.textContent = photo.mediaType === 'gif' ? 'GIF' : (photo.kind === 'edited' ? 'EDITED' : 'CLOUD');
         tile.appendChild(b);
+      }
+      if (photo.kind === 'ai') {
+        const aiB = document.createElement('span');
+        aiB.className = 'celora-ai-badge';
+        aiB.textContent = 'AI Styled';
+        tile.appendChild(aiB);
       }
     }
     const chk = document.createElement('span');
@@ -3333,6 +3391,186 @@
     });
   }
 
+
+  // =========================================================================
+  // COMPLIANCE & DATA-LOSS SAFETY UI (Data Export, Typed Delete, Trash, A11y)
+  // =========================================================================
+  function bindComplianceAndSafetyUI() {
+    let lastFocusEl = null;
+    const openModalA11y = (id) => {
+      lastFocusEl = document.activeElement;
+      const m = $(id);
+      if (m) {
+        m.classList.add('open');
+        const firstInput = m.querySelector('input, button');
+        if (firstInput) setTimeout(() => firstInput.focus(), 40);
+      }
+    };
+    const closeModalA11y = (id) => {
+      const m = $(id);
+      if (m) m.classList.remove('open');
+      if (lastFocusEl && typeof lastFocusEl.focus === 'function') {
+        try { lastFocusEl.focus(); } catch (_) {}
+      }
+    };
+
+    // WCAG 2.2 AA: Escape closes any open dialog/modal and returns focus
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ['stDeleteAccModal', 'stTrashModal', 'stProModal', 'stPresetModal'].forEach((id) => {
+          const m = $(id);
+          if (m && m.classList.contains('open')) closeModalA11y(id);
+        });
+      }
+    });
+
+    // Self-service JSON Data Export (#13)
+    const expBtn = $('stExportDataBtn');
+    if (expBtn) {
+      expBtn.addEventListener('click', async () => {
+        closeAllPopovers();
+        if (!app.user) { openAuthModal('login'); return; }
+        showToast('Preparing your data export...');
+        try {
+          const r = await celoraFetch('/api/account/export', { credentials: 'include', headers: authHeaders() });
+          if (!r.ok) throw new Error('Export failed');
+          const blob = await r.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'celora-account-export.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast('Downloaded celora-account-export.json');
+        } catch (_) {
+          showToast('Could not export account data');
+        }
+      });
+    }
+
+    // Typed-Confirmation Delete Account (#10)
+    const delAccBtn = $('stDeleteAccountBtn');
+    const delAccInput = $('stDelAccInput');
+    const delAccConfirm = $('stDelAccConfirmBtn');
+    const delAccErr = $('stDelAccErr');
+    if (delAccBtn) {
+      delAccBtn.addEventListener('click', () => {
+        closeAllPopovers();
+        if (!app.user) { openAuthModal('login'); return; }
+        if (delAccInput) delAccInput.value = '';
+        if (delAccErr) delAccErr.textContent = '';
+        if (delAccConfirm) { delAccConfirm.disabled = true; delAccConfirm.style.opacity = '0.45'; }
+        openModalA11y('stDeleteAccModal');
+      });
+    }
+    if (delAccInput && delAccConfirm) {
+      delAccInput.addEventListener('input', () => {
+        const ok = delAccInput.value.trim().toUpperCase() === 'DELETE';
+        delAccConfirm.disabled = !ok;
+        delAccConfirm.style.opacity = ok ? '1' : '0.45';
+      });
+    }
+    ['stDelAccCloseBtn', 'stDelAccCancelBtn'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('click', () => closeModalA11y('stDeleteAccModal'));
+    });
+    if (delAccConfirm) {
+      delAccConfirm.addEventListener('click', async () => {
+        if (!delAccInput || delAccInput.value.trim().toUpperCase() !== 'DELETE') return;
+        delAccConfirm.disabled = true;
+        try {
+          const r = await celoraFetch('/api/auth/delete-account', {
+            method: 'POST',
+            credentials: 'include',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+          });
+          if (!r.ok) throw new Error('Delete failed');
+          localStorage.clear();
+          app.user = null;
+          app.token = '';
+          closeModalA11y('stDeleteAccModal');
+          showToast('Account permanently deleted');
+          setTimeout(() => window.location.href = '/', 900);
+        } catch (_) {
+          if (delAccErr) delAccErr.textContent = 'Could not delete account. Please try again.';
+          delAccConfirm.disabled = false;
+        }
+      });
+    }
+
+    // Soft-Delete Trash & Restore (#11)
+    async function renderWebTrash() {
+      const listEl = $('stTrashList');
+      if (!listEl) return;
+      listEl.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12.5px;">Loading Trash...</div>';
+      try {
+        const r = await celoraFetch('/api/creations/trash', { credentials: 'include', headers: authHeaders() });
+        const d = await safeJson(r);
+        const items = (d && d.items) || [];
+        if ($('stTrashBadge')) $('stTrashBadge').textContent = String(items.length);
+        if (!items.length) {
+          listEl.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:13px;padding:18px 0;text-align:center;">Trash is empty.</div>';
+          return;
+        }
+        listEl.innerHTML = '';
+        items.forEach((it) => {
+          const card = document.createElement('div');
+          card.style.cssText = 'border:1px solid var(--border);border-radius:10px;overflow:hidden;background:rgba(255,255,255,0.03);display:flex;flex-direction:column;';
+          card.innerHTML = `
+            <img src="${it.output_url}" alt="${it.style || 'Trashed item'}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;" />
+            <div style="padding:7px;display:flex;flex-direction:column;gap:5px;">
+              <span style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.style || 'Creation'} · ${it.expires_in_days}d left</span>
+              <button type="button" class="pill-btn ghost" style="padding:4px 8px;font-size:11px;justify-content:center;">Restore</button>
+            </div>`;
+          card.querySelector('button').addEventListener('click', async () => {
+            try {
+              const rr = await celoraFetch('/api/creations/' + encodeURIComponent(it.job_id) + '/restore', {
+                method: 'POST',
+                credentials: 'include',
+                headers: authHeaders(),
+              });
+              if (rr.ok) {
+                showToast('Restored to Cloud Gallery');
+                await Promise.allSettled([renderWebTrash(), syncCloudGallery(true)]);
+              }
+            } catch (_) { showToast('Could not restore item'); }
+          });
+          listEl.appendChild(card);
+        });
+      } catch (_) {
+        listEl.innerHTML = '<div style="grid-column:1/-1;color:#F87171;font-size:12.5px;">Could not load Trash.</div>';
+      }
+    }
+
+    if ($('stOpenTrashBtn')) {
+      $('stOpenTrashBtn').addEventListener('click', () => {
+        closeAllPopovers();
+        if (!app.user) { openAuthModal('login'); return; }
+        openModalA11y('stTrashModal');
+        renderWebTrash();
+      });
+    }
+    ['stTrashCloseBtn', 'stTrashDoneBtn'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('click', () => closeModalA11y('stTrashModal'));
+    });
+    if ($('stTrashEmptyBtn')) {
+      $('stTrashEmptyBtn').addEventListener('click', async () => {
+        try {
+          const r = await celoraFetch('/api/creations/trash/empty', {
+            method: 'POST',
+            credentials: 'include',
+            headers: authHeaders(),
+          });
+          if (r.ok) {
+            showToast('Trash emptied permanently');
+            renderWebTrash();
+          }
+        } catch (_) { showToast('Could not empty Trash'); }
+      });
+    }
+  }
+
   // =========================================================================
   // BOOT
   // =========================================================================
@@ -3341,8 +3579,8 @@
     renderChecklist();
     renderWorkflows();
     bindEvents();
-    fetchApkLink();
-    fetchAuthAndCloud();
+    bindComplianceAndSafetyUI();
+    Promise.allSettled([fetchApkLink(), fetchAuthAndCloud()]);
 
     // Support direct ?tool=ai or ?view=styles deep links from landing page
     const params = new URLSearchParams(window.location.search);

@@ -160,9 +160,15 @@ class ConversionJob(models.Model):
     result_json = models.TextField(blank=True, default="")
     error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         db_table = "conversion_jobs"
+        indexes = [
+            models.Index(fields=["owner", "-created_at"], name="idx_convjob_owner_created"),
+            models.Index(fields=["owner", "deleted_at", "-created_at"], name="idx_convjob_owner_del_created"),
+            models.Index(fields=["status", "created_at"], name="idx_convjob_status_created"),
+        ]
 
 
 class ProWaitlist(models.Model):
@@ -191,3 +197,26 @@ class UserActivityLog(models.Model):
     class Meta:
         db_table = "user_activity_logs"
         ordering = ["-created_at"]
+
+
+class TermsAcceptance(models.Model):
+    """Append-only record proving which Terms/Privacy version a user accepted and when."""
+    user = models.ForeignKey(
+        MyUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="terms_acceptances"
+    )
+    email = models.CharField(max_length=255, db_index=True, blank=True, default="")
+    doc_type = models.CharField(max_length=32, db_index=True)  # "terms" | "privacy"
+    version = models.CharField(max_length=32, default="2026-12")
+    method = models.CharField(max_length=40, default="email_signup")
+    ip_address = models.CharField(max_length=64, blank=True, default="")
+    accepted_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "terms_acceptances"
+        ordering = ["-accepted_at"]
+        indexes = [
+            models.Index(fields=["user", "doc_type", "-accepted_at"], name="idx_terms_user_doc_date"),
+        ]
+
+    def __str__(self):
+        return f"{self.email} · {self.doc_type} v{self.version}"

@@ -58,6 +58,15 @@ def contact(request):
     return render(request, "main/contact.html")
 
 
+def notices(request):
+    notices_path = settings.BASE_DIR / "THIRD_PARTY_NOTICES.md"
+    try:
+        notices_text = notices_path.read_text(encoding="utf-8")
+    except Exception:
+        notices_text = "Third-party notices unavailable."
+    return render(request, "main/notices.html", {"notices_text": notices_text})
+
+
 def health(request):
     return JsonResponse({"ok": True})
 
@@ -88,6 +97,7 @@ def sitemap_xml(request):
         ("/terms/", "monthly", "0.3"),
         ("/refunds/", "monthly", "0.3"),
         ("/contact/", "monthly", "0.4"),
+        ("/notices/", "monthly", "0.3"),
     ]
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',

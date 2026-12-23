@@ -381,11 +381,38 @@
     renderAllLibraries();
   }
 
+  const _mobInFlightGets = new Map();
+  async function dedupMobFetch(url, opts) {
+    const method = ((opts && opts.method) || 'GET').toUpperCase();
+    if (method !== 'GET') return fetch(url, opts);
+    const key = url + '|' + ((opts && opts.headers && opts.headers.Authorization) || '');
+    if (_mobInFlightGets.has(key)) {
+      const shared = await _mobInFlightGets.get(key);
+      return shared.clone();
+    }
+    const prom = fetch(url, opts);
+    _mobInFlightGets.set(key, prom);
+    try {
+      const res = await prom;
+      return res.clone();
+    } finally {
+      _mobInFlightGets.delete(key);
+    }
+  }
+
   async function executeMobBatchDelete() {
     if (!app.selectedIds.size) return;
     const selIds = new Set(app.selectedIds);
+    const prevCloud = app.cloudItems.slice();
+    const prevDevice = app.devicePhotos.slice();
     const cloudMatches = app.cloudItems.filter((it) => selIds.has(it.id));
     const cloudJobIds = cloudMatches.map((it) => it.jobId || it.id).filter(Boolean);
+    const delCount = selIds.size;
+
+    // Optimistic UI update: remove immediately, roll back if server rejects
+    app.cloudItems = app.cloudItems.filter((it) => !selIds.has(it.id));
+    app.devicePhotos = app.devicePhotos.filter((it) => !selIds.has(it.id));
+    exitMobSelectMode();
 
     if (cloudJobIds.length && app.token) {
       try {
@@ -396,20 +423,22 @@
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) {
-          showToast(d.error || 'Could not delete cloud items');
+          app.cloudItems = prevCloud;
+          app.devicePhotos = prevDevice;
+          renderAllLibraries();
+          showToast(d.error || 'Could not move items to Trash');
           return;
         }
       } catch (_) {
-        showToast('Network error deleting cloud items');
+        app.cloudItems = prevCloud;
+        app.devicePhotos = prevDevice;
+        renderAllLibraries();
+        showToast('Network error — restored items');
         return;
       }
     }
-    const delCount = selIds.size;
-    app.cloudItems = app.cloudItems.filter((it) => !selIds.has(it.id));
-    app.devicePhotos = app.devicePhotos.filter((it) => !selIds.has(it.id));
-    exitMobSelectMode();
     haptic('SUCCESS');
-    showToast('Deleted ' + delCount + (delCount === 1 ? ' item' : ' items') + ' permanently');
+    showToast('Moved ' + delCount + (delCount === 1 ? ' item' : ' items') + ' to Trash (7-day restore)');
   }
 
   function renderPhotoGrid(gridEl, emptyEl, items, countEl) {
@@ -431,6 +460,7 @@
       cell.innerHTML = `
         ${isVid ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${item.src}" alt="${item.name || ''}" loading="lazy" />`}
         ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${item.badge}</span>` : '')}
+        ${(!isVid && item.kind === 'ai') ? '<span class="celora-ai-badge">AI Styled</span>' : ''}
         <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
       let lpTimer = null;
       let lpFired = false;
@@ -2583,11 +2613,18 @@
   // =========================================================
   async function loadCloudHistory() {
     if (!app.token) return;
+    const cloudGrid = $('celoraCloudGrid');
+    if (cloudGrid && !app.cloudItems.length && !cloudGrid.children.length) {
+      cloudGrid.innerHTML = Array.from({ length: 6 }, () => '<div class="celora-skeleton-card" aria-hidden="true"></div>').join('');
+    }
     try {
-      const r = await fetch(app.serverUrl + '/api/history', {
+      const r = await dedupMobFetch(app.serverUrl + '/api/history?limit=36&offset=0', {
         headers: { 'Authorization': 'Bearer ' + app.token },
       });
       const d = await r.json();
+      if (typeof d.trash_count === 'number' && $('setTrashBadge')) {
+        $('setTrashBadge').textContent = d.trash_count + ' ›';
+      }
       if (r.ok && d.ok && Array.isArray(d.items)) {
         app.cloudItems = d.items.map((it) => {
           const raw = it.output_url || it.download_url || '';
@@ -3370,22 +3407,168 @@
         openAuthScreen('login');
       }
     });
-    $('setDeleteAccBtn').addEventListener('click', async () => {
+    // Typed-Confirmation Delete Account Modal (Data-Loss Control #10)
+    $('setDeleteAccBtn').addEventListener('click', () => {
       if (!app.token) return;
-      if (!confirm('Permanently delete your CeloraPRO account and cloud creations?')) return;
+      closeSheet('settingsSheet');
+      const inp = $('mobDelAccInput');
+      const btn = $('mobDelAccConfirmBtn');
+      if (inp) inp.value = '';
+      if (btn) { btn.disabled = true; btn.style.opacity = '0.45'; }
+      if ($('mobDeleteAccModal')) $('mobDeleteAccModal').classList.add('open');
+    });
+    if ($('mobDelAccInput') && $('mobDelAccConfirmBtn')) {
+      $('mobDelAccInput').addEventListener('input', () => {
+        const ok = $('mobDelAccInput').value.trim().toUpperCase() === 'DELETE';
+        $('mobDelAccConfirmBtn').disabled = !ok;
+        $('mobDelAccConfirmBtn').style.opacity = ok ? '1' : '0.45';
+      });
+    }
+    if ($('mobDelAccCancelBtn')) {
+      $('mobDelAccCancelBtn').addEventListener('click', () => {
+        if ($('mobDeleteAccModal')) $('mobDeleteAccModal').classList.remove('open');
+      });
+    }
+    if ($('mobDelAccConfirmBtn')) {
+      $('mobDelAccConfirmBtn').addEventListener('click', async () => {
+        if (!app.token || !$('mobDelAccInput') || $('mobDelAccInput').value.trim().toUpperCase() !== 'DELETE') return;
+        $('mobDelAccConfirmBtn').disabled = true;
+        try {
+          const r = await fetch(app.serverUrl + '/api/auth/delete-account', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + app.token },
+          });
+          if (r.ok) {
+            app.token = ''; app.user = null;
+            localStorage.clear();
+            if ($('mobDeleteAccModal')) $('mobDeleteAccModal').classList.remove('open');
+            updateSettingsUI();
+            showToast('Account deleted permanently');
+          }
+        } catch (_) {
+          showToast('Could not delete account');
+          $('mobDelAccConfirmBtn').disabled = false;
+        }
+      });
+    }
+
+    // Download My Data (JSON) — Launch Checklist #13
+    if ($('setExportDataBtn')) {
+      $('setExportDataBtn').addEventListener('click', async () => {
+        if (!app.token) { showToast('Sign in to export your data'); return; }
+        showToast('Exporting account data...');
+        try {
+          const r = await fetch(app.serverUrl + '/api/account/export', {
+            headers: { 'Authorization': 'Bearer ' + app.token },
+          });
+          if (!r.ok) throw new Error('Export failed');
+          const blob = await r.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'celora-account-export.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast('Downloaded celora-account-export.json');
+        } catch (_) { showToast('Could not export account data'); }
+      });
+    }
+
+    // Open-Source Licenses Modal — Launch Checklist #34
+    if ($('setNoticesBtn')) {
+      $('setNoticesBtn').addEventListener('click', () => {
+        closeSheet('settingsSheet');
+        if ($('mobNoticesModal')) $('mobNoticesModal').classList.add('open');
+      });
+    }
+    if ($('mobNoticesCloseBtn')) {
+      $('mobNoticesCloseBtn').addEventListener('click', () => {
+        if ($('mobNoticesModal')) $('mobNoticesModal').classList.remove('open');
+      });
+    }
+
+    // Soft-Delete Cloud Trash & Restore — Data-Loss Control #11
+    async function renderMobTrash() {
+      const listEl = $('mobTrashList');
+      if (!listEl || !app.token) return;
+      listEl.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;text-align:center;">Loading Trash...</div>';
       try {
-        const r = await fetch(app.serverUrl + '/api/auth/delete-account', {
-          method: 'POST',
+        const r = await fetch(app.serverUrl + '/api/creations/trash', {
           headers: { 'Authorization': 'Bearer ' + app.token },
         });
-        if (r.ok) {
-          app.token = ''; app.user = null;
-          localStorage.clear();
-          closeSheet('settingsSheet');
-          updateSettingsUI();
-          showToast('Account deleted');
+        const d = await r.json();
+        const items = (d && d.items) || [];
+        if ($('setTrashBadge')) $('setTrashBadge').textContent = items.length + ' ›';
+        if (!items.length) {
+          listEl.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12.5px;padding:16px 0;text-align:center;">Trash is empty.</div>';
+          return;
         }
-      } catch (_) { showToast('Could not delete account'); }
+        listEl.innerHTML = '';
+        items.forEach((it) => {
+          const raw = it.output_url || '';
+          const src = raw.startsWith('http') ? raw : (raw ? app.serverUrl + raw : '');
+          const card = document.createElement('div');
+          card.style.cssText = 'border:1px solid rgba(255,255,255,0.1);border-radius:10px;overflow:hidden;background:rgba(255,255,255,0.03);';
+          card.innerHTML = `
+            <img src="${src}" alt="${it.style || 'Trashed item'}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;" />
+            <div style="padding:6px;display:flex;flex-direction:column;gap:4px;">
+              <span style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.expires_in_days}d left</span>
+              <button type="button" class="ed-chip-btn" style="padding:4px 6px;font-size:11px;width:100%;">Restore</button>
+            </div>`;
+          card.querySelector('button').addEventListener('click', async () => {
+            try {
+              const rr = await fetch(app.serverUrl + '/api/creations/' + encodeURIComponent(it.job_id) + '/restore', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + app.token },
+              });
+              if (rr.ok) {
+                showToast('Restored to Cloud Gallery');
+                await Promise.allSettled([renderMobTrash(), loadCloudHistory()]);
+              }
+            } catch (_) { showToast('Could not restore item'); }
+          });
+          listEl.appendChild(card);
+        });
+      } catch (_) {
+        listEl.innerHTML = '<div style="grid-column:1/-1;color:#F87171;font-size:12px;">Could not load Trash.</div>';
+      }
+    }
+    if ($('setTrashBtn')) {
+      $('setTrashBtn').addEventListener('click', () => {
+        if (!app.token) { showToast('Sign in to view Cloud Trash'); return; }
+        closeSheet('settingsSheet');
+        if ($('mobTrashModal')) $('mobTrashModal').classList.add('open');
+        renderMobTrash();
+      });
+    }
+    ['mobTrashCloseBtn', 'mobTrashDoneBtn'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('click', () => {
+        if ($('mobTrashModal')) $('mobTrashModal').classList.remove('open');
+      });
+    });
+    if ($('mobTrashEmptyBtn')) {
+      $('mobTrashEmptyBtn').addEventListener('click', async () => {
+        if (!app.token) return;
+        try {
+          const r = await fetch(app.serverUrl + '/api/creations/trash/empty', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + app.token },
+          });
+          if (r.ok) {
+            showToast('Trash emptied permanently');
+            renderMobTrash();
+          }
+        } catch (_) { showToast('Could not empty Trash'); }
+      });
+    }
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ['mobDeleteAccModal', 'mobTrashModal', 'mobNoticesModal', 'mobDeleteConfirmModal'].forEach((id) => {
+          if ($(id)) $(id).classList.remove('open');
+        });
+      }
     });
 
     // Update Sheet buttons
@@ -3572,12 +3755,11 @@
   updateSettingsUI();
   renderAllLibraries();
   renderStylesShowcase();
-  loadServerStyles();
   if (!app.token) {
+    loadServerStyles();
     openAuthScreen('login');
   } else {
-    refreshUserProfile();
-    loadCloudHistory();
+    Promise.allSettled([loadServerStyles(), refreshUserProfile(), loadCloudHistory()]);
   }
   setTimeout(() => checkForUpdates(false), 3200);
 })();

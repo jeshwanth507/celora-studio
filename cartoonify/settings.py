@@ -82,6 +82,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.middleware.gzip.GZipMiddleware",
     "cartoonify.middleware.CeloraSecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -120,6 +121,7 @@ if DATABASE_URL:
         "default": dj_database_url.parse(
             DATABASE_URL,
             conn_max_age=600,
+            conn_health_checks=True,
             ssl_require=True,
         )
     }
@@ -132,6 +134,7 @@ elif os.getenv("DB_ENGINE", "sqlite").lower() == "mysql":
             "PASSWORD": os.getenv("DB_PASSWORD", ""),
             "HOST": os.getenv("DB_HOST", "localhost"),
             "PORT": os.getenv("DB_PORT", "3306"),
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 else:
@@ -139,6 +142,7 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 
@@ -210,6 +214,8 @@ else:
 # Upload size limits (30 MB ceiling to protect Render memory)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 31457280
 FILE_UPLOAD_MAX_MEMORY_SIZE = 31457280
+
+WHITENOISE_MAX_AGE = 31536000  # 1 year immutable cache for WhiteNoise static assets
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

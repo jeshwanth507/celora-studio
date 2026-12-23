@@ -34,7 +34,8 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login as django_auth_login, logout as django_auth_logout
 from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -58,6 +59,8 @@ from userapp.models import (
     MobileAuthToken,
     MyUser,
     Profile,
+    TermsAcceptance,
+    UserActivityLog,
     Video_c,
 )
 
@@ -576,6 +579,40 @@ def api_auth_send_otp(request):
     return _cors(JsonResponse({"ok": True, "message": "6-digit verification code sent to your email."}))
 
 
+
+CURRENT_TERMS_VERSION = "2026-12"
+CURRENT_PRIVACY_VERSION = "2026-12"
+MAX_BATCH_DELETE = 50
+
+
+def _record_terms_acceptance(user, request, method: str = "email_signup") -> None:
+    """Append-only record of Terms acceptance & Privacy Policy acknowledgement (Launch #04)."""
+    if not user:
+        return
+    ip = _client_ip(request)
+    try:
+        TermsAcceptance.objects.bulk_create([
+            TermsAcceptance(
+                user=user,
+                email=user.email,
+                doc_type="terms",
+                version=CURRENT_TERMS_VERSION,
+                method=method,
+                ip_address=ip,
+            ),
+            TermsAcceptance(
+                user=user,
+                email=user.email,
+                doc_type="privacy",
+                version=CURRENT_PRIVACY_VERSION,
+                method=method,
+                ip_address=ip,
+            ),
+        ])
+    except Exception as exc:
+        logger.warning("TermsAcceptance log skipped: %s", exc)
+
+
 @csrf_exempt
 def api_auth_register(request):
     if request.method == "OPTIONS":
@@ -638,6 +675,8 @@ def api_auth_register(request):
             ref_msg = msg_txt
 
     token = _issue_token(user, device)
+    if terms_accepted:
+        _record_terms_acceptance(user, request, method="email_signup")
     _audit("register", request, user=user, device_name=device, detail="New account registered (Terms & Privacy accepted)" if terms_accepted else "New account registered")
     resp_data = {"ok": True, "token": token, "user": _user_auth_payload(user)}
     if ref_msg:
@@ -759,6 +798,7 @@ def api_auth_google(request):
         user.set_unusable_password()
         user.save()
         created = True
+        _record_terms_acceptance(user, request, method="google_oauth")
     else:
         if not user.is_active:
             _audit("login_failed", request, user=user, email=email, device_name=device, detail="Suspended account attempted Google sign-in")
@@ -1414,11 +1454,99 @@ def api_auth_delete_account(request):
     user, err = _require_auth(request)
     if err:
         return err
-    _audit("account_deleted", request, email=user.email, detail="User deleted their own account")
+    user_email = user.email
+    user_pk = user.pk
+    creations_count = ConversionJob.objects.filter(owner=user).count()
+    _audit(
+        "account_deleted",
+        request,
+        email=user_email,
+        detail=f"User id={user_pk} deleted account (creations={creations_count}, outcome=success)",
+    )
     _delete_user_files(user)
-    MobileAuthToken.objects.filter(user=user).delete()
-    user.delete()
+    with transaction.atomic():
+        MobileAuthToken.objects.filter(user=user).delete()
+        user.delete()
     return _cors(JsonResponse({"ok": True, "message": "Account and associated files deleted."}))
+
+
+@csrf_exempt
+def api_account_export(request):
+    """Self-service JSON export of user profile, creations metadata, policy acceptances, and activity (GDPR/CCPA #13)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "GET":
+        return _cors(JsonResponse({"ok": False, "error": "GET required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    jobs = (
+        ConversionJob.objects.filter(owner=user)
+        .only("job_id", "status", "created_at", "deleted_at", "result_json")
+        .order_by("-created_at")[:200]
+    )
+    creations = []
+    for j in jobs:
+        try:
+            res = json.loads(j.result_json or "{}")
+        except Exception:
+            res = {}
+        creations.append({
+            "job_id": j.job_id,
+            "status": j.status,
+            "style": res.get("style_used", "Celora"),
+            "media_type": res.get("media_type", "image"),
+            "filename": res.get("filename", ""),
+            "created_at": j.created_at.isoformat() if j.created_at else None,
+            "in_trash": bool(j.deleted_at),
+            "deleted_at": j.deleted_at.isoformat() if j.deleted_at else None,
+        })
+
+    acceptances = [
+        {
+            "doc_type": a.doc_type,
+            "version": a.version,
+            "method": a.method,
+            "accepted_at": a.accepted_at.isoformat() if a.accepted_at else None,
+        }
+        for a in TermsAcceptance.objects.filter(user=user).order_by("-accepted_at")[:50]
+    ]
+
+    activities = [
+        {
+            "event_type": log.event_type,
+            "device_name": log.device_name,
+            "detail": log.detail,
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+        }
+        for log in UserActivityLog.objects.filter(user=user).order_by("-created_at")[:100]
+    ]
+
+    export_payload = {
+        "exported_at_utc": timezone.now().isoformat(),
+        "service": "Celora Studio",
+        "account": {
+            "email": user.email,
+            "fullname": user.fullname,
+            "city": user.city,
+            "is_pro": bool(user.has_active_pro),
+            "pro_expires_at": user.pro_expires_at.isoformat() if user.pro_expires_at else None,
+            "referral_code": user.referral_code,
+            "referral_count": user.referral_count,
+            "last_login": user.last_login.isoformat() if user.last_login else None,
+        },
+        "policy_acceptances": acceptances,
+        "creations": creations,
+        "recent_activity": activities,
+    }
+    _audit("account_data_export", request, user=user, detail=f"Exported personal data JSON ({len(creations)} creations)")
+    resp = HttpResponse(
+        json.dumps(export_payload, indent=2, ensure_ascii=False),
+        content_type="application/json; charset=utf-8",
+    )
+    resp["Content-Disposition"] = 'attachment; filename="celora-account-export.json"'
+    return _cors(resp)
 
 
 def _infer_media_type(filename: str, explicit_type: str = "") -> str:
@@ -1442,9 +1570,27 @@ def api_history(request):
 
     output_root = Path(settings.OUTPUT_DIRS).resolve()
     now = timezone.now()
+    _maybe_trigger_background_purge()
     retention_days = cloud_storage.RETENTION_DAYS
     cutoff = now - timedelta(days=retention_days)
-    jobs = ConversionJob.objects.filter(owner=user, status="done").order_by("-created_at")[:60]
+    try:
+        req_limit = int(request.GET.get("limit", 36))
+    except (TypeError, ValueError):
+        req_limit = 36
+    req_limit = max(1, min(req_limit, 60))
+    try:
+        req_offset = max(0, int(request.GET.get("offset", 0)))
+    except (TypeError, ValueError):
+        req_offset = 0
+
+    base_qs = ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=True)
+    total_count = base_qs.count()
+    trash_count = ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=False).count()
+    fetch_window = min(req_limit + 16, 80)
+    jobs = (
+        base_qs.only("job_id", "owner_id", "result_json", "created_at")
+        .order_by("-created_at")[req_offset : req_offset + fetch_window]
+    )
     items = []
     stale_job_ids = []
 
@@ -1503,17 +1649,25 @@ def api_history(request):
             "is_pro_edit": bool(res.get("is_pro_edit")),
             "prompt": res.get("prompt", ""),
         })
-        if len(items) >= 36:
+        if len(items) >= req_limit:
             break
 
     if stale_job_ids:
         ConversionJob.objects.filter(job_id__in=stale_job_ids, owner=user).delete()
 
+    next_offset = req_offset + len(items)
     return _cors(JsonResponse({
         "ok": True,
         "items": items,
         "retention_days": retention_days,
         "cloud_enabled": cloud_storage.is_configured(),
+        "trash_count": trash_count,
+        "pagination": {
+            "offset": req_offset,
+            "limit": req_limit,
+            "total": max(total_count - len(stale_job_ids), len(items)),
+            "has_more": next_offset < max(total_count - len(stale_job_ids), 0),
+        },
     }))
 
 
@@ -1868,9 +2022,31 @@ def api_creations_save(request):
     }))
 
 
+def _hard_delete_job_files(job, output_root: Path) -> None:
+    try:
+        res = json.loads(job.result_json or "{}")
+    except Exception:
+        res = {}
+    storage_path = (res.get("storage_path") or res.get("cloud_storage_path") or "").strip()
+    if storage_path:
+        try:
+            cloud_storage.delete_object(storage_path)
+        except Exception:
+            pass
+    for key in ("out_rel", "gif_rel"):
+        rel = res.get(key)
+        if rel:
+            target = (output_root / str(rel).lstrip("/")).resolve()
+            if _is_path_within(output_root, target):
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+
 @csrf_exempt
 def api_creation_delete(request, job_id):
-    """Delete a single creation from Supabase Storage, local disk, and Postgres."""
+    """Soft-delete a creation to Trash (restorable within 7 days), or permanently delete if permanent=1 or already trashed."""
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     if request.method not in ("DELETE", "POST"):
@@ -1885,32 +2061,28 @@ def api_creation_delete(request, job_id):
         return _cors(JsonResponse({"ok": False, "error": "Creation not found."}, status=404))
 
     try:
-        res = json.loads(job.result_json or "{}")
+        body = json.loads(request.body.decode("utf-8")) if request.body else {}
     except Exception:
-        res = {}
+        body = {}
+    permanent = _is_truthy(request.GET.get("permanent")) or _is_truthy(body.get("permanent")) or (job.deleted_at is not None)
 
-    storage_path = (res.get("storage_path") or "").strip()
-    if storage_path:
-        cloud_storage.delete_object(storage_path)
+    if permanent:
+        _hard_delete_job_files(job, Path(settings.OUTPUT_DIRS).resolve())
+        with transaction.atomic():
+            job.delete()
+        _audit("delete_creation_permanent", request, user=user, detail=f"Permanently deleted creation {job_id} (outcome=success)")
+        return _cors(JsonResponse({"ok": True, "deleted": job_id, "permanent": True}))
 
-    out_rel = res.get("out_rel")
-    if out_rel:
-        output_root = Path(settings.OUTPUT_DIRS).resolve()
-        target = (output_root / str(out_rel).lstrip("/")).resolve()
-        if _is_path_within(output_root, target):
-            try:
-                target.unlink(missing_ok=True)
-            except OSError:
-                pass
-
-    job.delete()
-    return _cors(JsonResponse({"ok": True, "deleted": job_id}))
-
+    with transaction.atomic():
+        job.deleted_at = timezone.now()
+        job.save(update_fields=["deleted_at"])
+    _audit("trash_creation", request, user=user, detail=f"Moved creation {job_id} to Trash (outcome=success)")
+    return _cors(JsonResponse({"ok": True, "deleted": job_id, "trashed": True, "restorable": True}))
 
 
 @csrf_exempt
 def api_creations_batch_delete(request):
-    """Batch-delete user-selected creations from Supabase Storage, local disk, and Postgres."""
+    """Atomic batch soft-delete (or permanent delete) with strict server-side cap (Data-Loss Controls #05, #08, #11, #18)."""
     if request.method == "OPTIONS":
         return _cors(JsonResponse({"ok": True}))
     if request.method not in ("POST", "DELETE"):
@@ -1929,44 +2101,151 @@ def api_creations_batch_delete(request):
     if not isinstance(raw_ids, list) or not raw_ids:
         return _cors(JsonResponse({"ok": False, "error": "No items selected for deletion."}, status=400))
 
-    clean_ids = [str(x).strip()[:64] for x in raw_ids if str(x).strip()][:100]
+    clean_ids = list(dict.fromkeys(str(x).strip()[:64] for x in raw_ids if str(x).strip()))
+    if not clean_ids:
+        return _cors(JsonResponse({"ok": False, "error": "No valid item IDs provided."}, status=400))
+
+    # Strict atomic limit: reject oversized batch instead of silently truncating
+    if len(clean_ids) > MAX_BATCH_DELETE:
+        _audit(
+            "batch_delete_rejected",
+            request,
+            user=user,
+            detail=f"Rejected oversized batch delete: {len(clean_ids)} requested (max {MAX_BATCH_DELETE}); nothing deleted",
+        )
+        return _cors(JsonResponse({
+            "ok": False,
+            "error": f"Too many items selected ({len(clean_ids)} requested, max {MAX_BATCH_DELETE}). Nothing deleted.",
+        }, status=400))
+
+    permanent = _is_truthy(request.GET.get("permanent")) or _is_truthy(body.get("permanent"))
     jobs = list(ConversionJob.objects.filter(job_id__in=clean_ids, owner=user))
-    output_root = Path(settings.OUTPUT_DIRS).resolve()
-    deleted_ids = []
+    deleted_ids = [j.job_id for j in jobs]
+    sample_ids = ",".join(deleted_ids[:8]) + ("..." if len(deleted_ids) > 8 else "")
 
-    for job in jobs:
-        try:
-            res = json.loads(job.result_json or "{}")
-        except Exception:
-            res = {}
-
-        storage_path = (res.get("storage_path") or "").strip()
-        if storage_path:
-            try:
-                cloud_storage.delete_object(storage_path)
-            except Exception:
-                pass
-
-        out_rel = res.get("out_rel")
-        if out_rel:
-            target = (output_root / str(out_rel).lstrip("/")).resolve()
-            if _is_path_within(output_root, target):
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    pass
-
-        deleted_ids.append(job.job_id)
-        job.delete()
-
-    if deleted_ids:
-        _audit("batch_delete_creations", request, user=user, detail=f"Deleted {len(deleted_ids)} creation(s)")
+    if permanent:
+        output_root = Path(settings.OUTPUT_DIRS).resolve()
+        for job in jobs:
+            _hard_delete_job_files(job, output_root)
+        with transaction.atomic():
+            ConversionJob.objects.filter(job_id__in=deleted_ids, owner=user).delete()
+        if deleted_ids:
+            _audit(
+                "batch_delete_permanent",
+                request,
+                user=user,
+                detail=f"Permanently deleted {len(deleted_ids)} creation(s) [{sample_ids}] (outcome=success)",
+            )
+    else:
+        now = timezone.now()
+        with transaction.atomic():
+            ConversionJob.objects.filter(job_id__in=deleted_ids, owner=user).update(deleted_at=now)
+        if deleted_ids:
+            _audit(
+                "batch_trash_creations",
+                request,
+                user=user,
+                detail=f"Moved {len(deleted_ids)} creation(s) to Trash [{sample_ids}] (outcome=success)",
+            )
 
     return _cors(JsonResponse({
         "ok": True,
         "deleted_ids": deleted_ids,
         "deleted_count": len(deleted_ids),
+        "trashed": not permanent,
+        "restorable": not permanent,
     }))
+
+
+@csrf_exempt
+def api_creations_trash(request):
+    """List soft-deleted creations currently in Trash (restorable before 7-day purge)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    output_root = Path(settings.OUTPUT_DIRS).resolve()
+    retention_days = cloud_storage.RETENTION_DAYS
+    now = timezone.now()
+    jobs = (
+        ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=False)
+        .only("job_id", "owner_id", "result_json", "created_at", "deleted_at")
+        .order_by("-deleted_at")[:60]
+    )
+    items = []
+    for j in jobs:
+        try:
+            res = json.loads(j.result_json or "{}")
+        except Exception:
+            continue
+        filename = res.get("filename", "celora_output")
+        media_type = _infer_media_type(filename, res.get("media_type", ""))
+        cloud_url = (res.get("cloud_url") or "").strip()
+        out_rel = res.get("out_rel") or f"{media_type}/{filename}"
+        if cloud_url:
+            fresh_url = cloud_url
+        else:
+            target = (output_root / str(out_rel).lstrip("/")).resolve()
+            if not _is_path_within(output_root, target) or not target.is_file():
+                continue
+            fresh_url = _signed_file_url(request, "output", out_rel, owner_id=user.id)
+        remaining_sec = max(0, int((j.created_at + timedelta(days=retention_days) - now).total_seconds()))
+        items.append({
+            "job_id": j.job_id,
+            "style": res.get("style_used", "Celora"),
+            "media_type": media_type,
+            "output_url": fresh_url,
+            "filename": filename,
+            "deleted_at": j.deleted_at.strftime("%b %d, %H:%M") if j.deleted_at else "",
+            "expires_in_days": max(1, (remaining_sec + 86399) // 86400),
+        })
+    return _cors(JsonResponse({"ok": True, "items": items, "count": len(items)}))
+
+
+@csrf_exempt
+def api_creation_restore(request, job_id):
+    """Restore a soft-deleted creation from Trash back to the active Cloud Gallery."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    job = ConversionJob.objects.filter(job_id=job_id, owner=user, deleted_at__isnull=False).first()
+    if not job:
+        return _cors(JsonResponse({"ok": False, "error": "Item not found in Trash."}, status=404))
+    with transaction.atomic():
+        job.deleted_at = None
+        job.save(update_fields=["deleted_at"])
+    _audit("restore_creation", request, user=user, detail=f"Restored creation {job_id} from Trash (outcome=success)")
+    return _cors(JsonResponse({"ok": True, "restored": job_id}))
+
+
+@csrf_exempt
+def api_creations_trash_empty(request):
+    """Permanently purge all items currently in the user's Trash."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method not in ("POST", "DELETE"):
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    trashed = list(ConversionJob.objects.filter(owner=user, deleted_at__isnull=False))
+    output_root = Path(settings.OUTPUT_DIRS).resolve()
+    ids = [j.job_id for j in trashed]
+    for job in trashed:
+        _hard_delete_job_files(job, output_root)
+    with transaction.atomic():
+        ConversionJob.objects.filter(job_id__in=ids, owner=user).delete()
+    if ids:
+        _audit("empty_trash", request, user=user, detail=f"Emptied Trash ({len(ids)} creation(s) permanently deleted)")
+    return _cors(JsonResponse({"ok": True, "purged_count": len(ids)}))
 
 @csrf_exempt
 def api_video_generate(request):
@@ -2718,7 +2997,7 @@ def purge_expired_cloud_creations(days: int = None) -> int:
     retention_days = int(days if days is not None else cloud_storage.RETENTION_DAYS)
     cutoff = timezone.now() - timedelta(days=retention_days)
     output_root = Path(settings.OUTPUT_DIRS)
-    expired = ConversionJob.objects.filter(created_at__lt=cutoff)
+    expired = ConversionJob.objects.filter(Q(created_at__lt=cutoff) | Q(deleted_at__lt=cutoff))
     deleted_count = 0
     ids_to_delete = []
     for job in expired:
@@ -2745,7 +3024,17 @@ def _maybe_trigger_background_purge() -> None:
     if now - _LAST_GLOBAL_PURGE_TS < _GLOBAL_PURGE_INTERVAL_S:
         return
     _LAST_GLOBAL_PURGE_TS = now
-    threading.Thread(target=purge_expired_cloud_creations, daemon=True).start()
+
+    def _safe_purge():
+        from django.db import close_old_connections
+        try:
+            purge_expired_cloud_creations()
+        except Exception as exc:
+            logger.debug("Background 7-day purge skipped: %s", exc)
+        finally:
+            close_old_connections()
+
+    threading.Thread(target=_safe_purge, daemon=True).start()
 
 
 def download_android_apk(request):

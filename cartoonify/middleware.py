@@ -70,6 +70,9 @@ class CeloraSecurityMiddleware:
 
         if request.path.startswith("/api/"):
             apply_cors_headers(response, request)
+            response.setdefault("Cache-Control", "private, no-store")
+        elif request.method == "GET" and request.path in ("/terms/", "/privacy/", "/refunds/", "/notices/", "/contact/"):
+            response.setdefault("Cache-Control", "public, max-age=300")
 
         return self._add_security_headers(response, request)
 
