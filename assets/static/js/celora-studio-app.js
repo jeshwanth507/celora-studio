@@ -3454,7 +3454,7 @@
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          showToast('Downloaded celora-account-export.json');
+          showToast('Downloaded celora-account-export.zip');
         } catch (_) {
           showToast('Could not export account data');
         }
@@ -3708,3 +3708,99 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
+
+
+/* Batch 5 (#8): Web Studio UI Wiring for Batch 4 APIs (Share Links, Revoke Devices, Cloud Workspace Sync) */
+(function wireBatch4StudioUI() {
+  async function getAuthHdrs(extra) {
+    const h = Object.assign({}, extra || {});
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) h['X-User-Timezone'] = tz;
+    } catch (_) {}
+    const tok = localStorage.getItem('celora_token') || localStorage.getItem('celora_auth_token') || '';
+    if (tok) h['Authorization'] = 'Bearer ' + tok;
+    return h;
+  }
+
+  window.celoraShareCreation = async function (jobId, expiresHours) {
+    if (!jobId) return;
+    try {
+      const r = await fetch('/api/creations/' + encodeURIComponent(jobId) + '/share', {
+        method: 'POST',
+        credentials: 'include',
+        headers: await getAuthHdrs({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expires_hours: expiresHours || 72, allow_download: true }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.share_url) throw new Error(data.error || 'Could not create share link');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(data.share_url).catch(() => {});
+      }
+      if (typeof showToast === 'function') showToast('Expiring share link copied to clipboard!');
+      return data.share_url;
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(err.message || 'Share failed');
+      return null;
+    }
+  };
+
+  window.celoraRevokeOtherDevices = async function () {
+    try {
+      const r = await fetch('/api/account/sessions/revoke-all', {
+        method: 'POST',
+        credentials: 'include',
+        headers: await getAuthHdrs({ 'Content-Type': 'application/json' }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Could not revoke sessions');
+      const n = Number(data.revoked_count || 0);
+      if (typeof showToast === 'function') {
+        showToast(n > 0 ? ('Signed out ' + n + ' other device' + (n === 1 ? '' : 's')) : 'No other active devices found');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(err.message || 'Could not revoke devices');
+    }
+  };
+
+  window.celoraSyncWorkspaceToCloud = async function () {
+    try {
+      const presets = JSON.parse(localStorage.getItem('celora_user_presets_v1') || '[]');
+      const favs = JSON.parse(localStorage.getItem('celora_fav_styles_v1') || '[]');
+      await fetch('/api/workspace/sync', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: await getAuthHdrs({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ custom_presets: presets, favorite_styles: favs }),
+      });
+    } catch (_) {}
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const expBtn = document.getElementById('stExportDataBtn');
+    if (expBtn && expBtn.parentElement && !document.getElementById('stRevokeDevicesBtn')) {
+      const revBtn = document.createElement('button');
+      revBtn.id = 'stRevokeDevicesBtn';
+      revBtn.type = 'button';
+      revBtn.className = expBtn.className || 'st-btn';
+      revBtn.style.marginLeft = '8px';
+      revBtn.textContent = 'Sign Out Other Devices';
+      revBtn.addEventListener('click', () => window.celoraRevokeOtherDevices());
+      expBtn.insertAdjacentElement('afterend', revBtn);
+    }
+
+    setTimeout(async () => {
+      try {
+        const r = await fetch('/api/workspace/sync', { credentials: 'include', headers: await getAuthHdrs() });
+        if (!r.ok) return;
+        const data = await r.json();
+        if (Array.isArray(data.custom_presets) && data.custom_presets.length) {
+          localStorage.setItem('celora_user_presets_v1', JSON.stringify(data.custom_presets));
+        }
+        if (Array.isArray(data.favorite_styles) && data.favorite_styles.length) {
+          localStorage.setItem('celora_fav_styles_v1', JSON.stringify(data.favorite_styles));
+        }
+      } catch (_) {}
+    }, 1500);
+  });
+})();

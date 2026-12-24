@@ -88,8 +88,10 @@ def _check_sliding_rate_limit(key: str, max_hits: int, window_sec: int, msg: str
             if count >= max_hits:
                 return False, msg
             RateLimitEvent.objects.create(key=clean_key)
-        # Opportunistically prune old events for this key
+        # Opportunistically prune old events for this key + periodic global prune (>24h)
         RateLimitEvent.objects.filter(key=clean_key, created_at__lt=cutoff).delete()
+        if secrets.randbelow(50) == 0:
+            RateLimitEvent.objects.filter(created_at__lt=now_dt - timedelta(hours=24)).delete()
         return True, None
     except Exception:
         # Graceful fallback to in-memory if DB table is not migrated yet
@@ -441,25 +443,42 @@ def _client_ip(request) -> str:
 
 
 def _check_rate_limit(key: str):
-    now = time.time()
-    count, lock_until = _LOGIN_ATTEMPTS.get(key, (0, 0.0))
-    if lock_until > now:
-        wait_min = max(1, int((lock_until - now) // 60) + 1)
-        return False, f"Too many failed attempts. Try again in {wait_min} min."
-    return True, None
+    """#5: DB-backed login/admin brute-force lockout (5 failures in 15 min -> 15 min lock)."""
+    db_key = f"lockout:{key}"[:160]
+    try:
+        cutoff = timezone.now() - timedelta(seconds=900)
+        count = RateLimitEvent.objects.filter(key=db_key, created_at__gte=cutoff).count()
+        if count >= 5:
+            return False, "Too many failed attempts. Try again in 15 min."
+        return True, None
+    except Exception:
+        now = time.time()
+        count, lock_until = _LOGIN_ATTEMPTS.get(key, (0, 0.0))
+        if lock_until > now:
+            wait_min = max(1, int((lock_until - now) // 60) + 1)
+            return False, f"Too many failed attempts. Try again in {wait_min} min."
+        return True, None
 
 
 def _record_login_failure(key: str):
-    now = time.time()
-    count, lock_until = _LOGIN_ATTEMPTS.get(key, (0, 0.0))
-    if lock_until <= now and count >= 5:
-        count = 0
-    count += 1
-    _LOGIN_ATTEMPTS[key] = (count, now + 900 if count >= 5 else 0.0)
+    db_key = f"lockout:{key}"[:160]
+    try:
+        RateLimitEvent.objects.create(key=db_key)
+    except Exception:
+        now = time.time()
+        count, lock_until = _LOGIN_ATTEMPTS.get(key, (0, 0.0))
+        if lock_until <= now and count >= 5:
+            count = 0
+        count += 1
+        _LOGIN_ATTEMPTS[key] = (count, now + 900 if count >= 5 else 0.0)
 
 
 def _clear_login_failures(key: str):
     _LOGIN_ATTEMPTS.pop(key, None)
+    try:
+        RateLimitEvent.objects.filter(key=f"lockout:{key}"[:160]).delete()
+    except Exception:
+        pass
 
 
 def _validate_strong_password(pw: str):
@@ -1072,7 +1091,7 @@ def api_image_convert(request):
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Invalid style selected."}, status=400))
 
-    limit_err = _check_user_job_limits(user, is_cloud=str(fil).startswith("cloud_"))
+    limit_err = _check_user_job_limits(user, is_cloud=str(fil).startswith("cloud_"), tz_name=request.headers.get("X-User-Timezone", ""))
     if limit_err:
         return limit_err
     auto_brightness = _is_truthy(request.POST.get("autobrightness", "0"))
@@ -1693,11 +1712,12 @@ def api_account_export(request):
         max_zip_bytes = 40 * 1024 * 1024  # 40 MB memory-safe cap on Render free tier
         written_bytes = 0
         included_files = 0
+        skipped_media = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("account_data.json", json.dumps(export_payload, indent=2, ensure_ascii=False))
             for jid, fname, out_rel, spath in media_sources:
                 if written_bytes >= max_zip_bytes:
-                    break
+                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "zip_40mb_cap"})
+                    continue
                 raw_media = None
                 if out_rel:
                     local_fp = (output_root / out_rel.lstrip("/")).resolve()
@@ -1713,6 +1733,15 @@ def api_account_export(request):
                     zf.writestr(f"creations/{jid}_{safe_name}", raw_media)
                     written_bytes += len(raw_media)
                     included_files += 1
+                elif out_rel or spath:
+                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "file_unavailable_or_over_12mb"})
+            export_payload["export_summary"] = {
+                "included_media_files": included_files,
+                "skipped_media_files": len(skipped_media),
+                "zip_truncated": len(skipped_media) > 0,
+                "skipped_details": skipped_media,
+            }
+            zf.writestr("account_data.json", json.dumps(export_payload, indent=2, ensure_ascii=False))
         _audit("account_data_export", request, user=user, detail=f"Exported complete ZIP ({len(creations)} creations, {included_files} media files)")
         resp = HttpResponse(buf.getvalue(), content_type="application/zip")
         resp["Content-Disposition"] = 'attachment; filename="celora-account-export.zip"'
@@ -1821,8 +1850,7 @@ def api_history(request):
         if len(items) >= req_limit:
             break
 
-    if stale_job_ids:
-        ConversionJob.objects.filter(job_id__in=stale_job_ids, owner=user).delete()
+    # #2: Pure read-only GET — never delete DB rows during a GET request; scheduled purge handles cleanup.
 
     next_offset = req_offset + len(items)
     return _cors(JsonResponse({
@@ -1884,7 +1912,7 @@ def api_job_cancel(request, job_id):
 _LAST_CLEANUP_TS = 0.0
 
 
-def _cleanup_old_files(max_age_hours: int = 24, force: bool = False) -> None:
+def _cleanup_old_files(max_age_hours: int = 168, force: bool = False) -> None:
     """Delete local media/output files and DB records older than max_age_hours."""
     global _LAST_CLEANUP_TS
     now = time.time()
@@ -2845,6 +2873,9 @@ def api_portrait_retouch(request):
     )
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+    daily_err = _check_daily_ai_limit(user, tz_name=request.headers.get("X-User-Timezone", ""))
+    if daily_err:
+        return daily_err
 
     up_img = request.FILES.get("image")
     if not up_img:
@@ -3091,6 +3122,9 @@ def api_bg_remove(request):
     )
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+    daily_err = _check_daily_ai_limit(user, tz_name=request.headers.get("X-User-Timezone", ""))
+    if daily_err:
+        return daily_err
 
     up_img = request.FILES.get("image")
     if not up_img:

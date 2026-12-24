@@ -30,3 +30,7 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY
         sync: false
+      - key: SUPABASE_PRIVATE_BUCKET
+        sync: false
+      - key: CELORA_WORKER_SECRET
+        sync: false

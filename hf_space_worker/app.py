@@ -233,11 +233,7 @@ def _subject_alpha_u8(img_bgr: np.ndarray) -> np.ndarray:
 def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 28, request: gr.Request = None) -> str:
     _verify_worker_auth(request)
     """16GB RAM Background Remove & DSLR Bokeh Studio (zero API quota)."""
-    if "," in image_b64:
-        image_b64 = image_b64.split(",", 1)[1]
-    bgr = cv2.imdecode(np.frombuffer(base64.b64decode(image_b64), dtype=np.uint8), cv2.IMREAD_COLOR)
-    if bgr is None:
-        raise ValueError("Could not decode uploaded image.")
+    bgr = _decode_validated_b64(image_b64)
 
     bg_mode = (bg_mode or "bokeh").strip().lower()
     blur_strength = max(5, min(65, int(blur_strength or 28)))

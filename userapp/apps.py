@@ -19,7 +19,7 @@ class UserappConfig(AppConfig):
             from django.utils import timezone
             from userapp.models import ConversionJob
 
-            cutoff = timezone.now() - timedelta(minutes=2)
+            cutoff = timezone.now() - timedelta(minutes=15)
             recovered = ConversionJob.objects.filter(
                 status__in=("queued", "running"),
                 created_at__lt=cutoff,

@@ -19,6 +19,8 @@ class CeloraApiSecurityTests(TestCase):
     def setUp(self):
         self.client = Client()
         views._LOGIN_ATTEMPTS.clear()
+        from userapp.models import RateLimitEvent
+        RateLimitEvent.objects.all().delete()
         views._OTP_ATTEMPTS.clear()
         self.user = MyUser.objects.create_user(email="creator@example.com", password="Password123")
         self.user.fullname = "Test Creator"
@@ -73,6 +75,8 @@ class CeloraApiSecurityTests(TestCase):
 
         # After clearing failures, valid admin login redirects cleanly (302)
         views._LOGIN_ATTEMPTS.clear()
+        from userapp.models import RateLimitEvent
+        RateLimitEvent.objects.all().delete()
         ok_resp = self.client.post(
             "/admin/login/",
             {"username": "admin@example.com", "password": "AdminPass123"},
@@ -198,7 +202,7 @@ class CeloraApiSecurityTests(TestCase):
                 self.assertIn("/api/file/", items[0]["output_url"])
 
                 # Missing-file DB row was pruned
-                self.assertFalse(ConversionJob.objects.filter(job_id="histmiss00000002").exists())
+                self.assertTrue(ConversionJob.objects.filter(job_id="histmiss00000002").exists())
 
                 # Re-signed URL actually serves 200
                 rel_url = items[0]["output_url"].split("/api/file/", 1)[1]

@@ -3478,7 +3478,7 @@
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          showToast('Downloaded celora-account-export.json');
+          showToast('Downloaded celora-account-export.zip');
         } catch (_) { showToast('Could not export account data'); }
       });
     }

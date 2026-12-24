@@ -72,7 +72,7 @@ jobs:
           echo "VER_NAME=${VER_NAME}" >> $GITHUB_ENV
           echo "RELEASE_TAG=v${VER_NAME}" >> $GITHUB_ENV
           sed -i "s/__CELORA_APP_VERSION__/${VER_NAME}/g" www/index.html
-          npm install
+          npm ci
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 

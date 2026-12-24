@@ -173,11 +173,11 @@ def create_signed_url(object_path: str, expires_in: int = 3600, timeout: int = 1
 
 
 def resolve_access_url(storage_path: str, fallback_url: str = "", expires_in: int = 3600) -> str:
-    """Return a fresh signed URL when private bucket mode is enabled, else fallback_url."""
-    if storage_path and is_private_bucket():
-        signed = create_signed_url(storage_path, expires_in=expires_in)
-        if signed:
-            return signed
+    """Return a fresh signed URL when private bucket mode is enabled (never fall back to public URL)."""
+    if is_private_bucket():
+        if not storage_path:
+            return ""
+        return create_signed_url(storage_path, expires_in=expires_in) or ""
     return fallback_url
 
 
