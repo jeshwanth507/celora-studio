@@ -93,11 +93,14 @@ def health(request):
     except Exception:
         db_ok = False
 
+    import os
+
     payload = {
         "ok": db_ok,
         "db": "ok" if db_ok else "error",
         "cloud_storage_configured": cloud_storage.is_configured(),
         "private_bucket": cloud_storage.is_private_bucket(),
+        "worker_secret_configured": bool(os.getenv("CELORA_WORKER_SECRET", "").strip()),
     }
     return JsonResponse(payload, status=200 if db_ok else 503)
 

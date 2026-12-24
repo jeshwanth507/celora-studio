@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Batch 6: keep Capacitor bridge and the Celora JavaScript interface.
+-keep class com.getcapacitor.** { *; }
+-keep class com.celora.studio.MainActivity$CeloraNativeBridge { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,AnnotationDefault

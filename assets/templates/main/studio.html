@@ -262,8 +262,11 @@
     <a class="st-pop-item" href="/privacy/" target="_blank" rel="noopener"><span>Privacy Policy</span><span>↗</span></a>
     <a class="st-pop-item" href="/notices/" target="_blank" rel="noopener"><span>Open-Source Notices</span><span>↗</span></a>
     <div class="st-pop-sep"></div>
+    <button class="st-pop-item" id="stEditProfileBtn"><span>Edit Profile</span><span>›</span></button>
+    <button class="st-pop-item" id="stWorkspaceSyncBtn"><span>Sync Presets &amp; Favorites</span><span>↻</span></button>
+    <button class="st-pop-item" id="stRevokeDevicesBtn"><span>Sign Out Other Devices</span><span>›</span></button>
     <button class="st-pop-item" id="stOpenTrashBtn"><span>Trash &amp; Restore</span><span id="stTrashBadge" style="opacity:0.75;">0</span></button>
-    <button class="st-pop-item" id="stExportDataBtn"><span>Download My Data (JSON)</span><span>↓</span></button>
+    <button class="st-pop-item" id="stExportDataBtn"><span>Download My Data (ZIP)</span><span>↓</span></button>
     <button class="st-pop-item" id="stDeleteAccountBtn" style="color:#F87171;"><span>Delete Account</span><span>›</span></button>
     <div class="st-pop-sep"></div>
     <button class="st-pop-item" id="stSignInOutBtn"><span id="stSignInOutLbl">Sign In</span></button>
@@ -399,6 +402,7 @@
       <video id="stMediaVid" controls playsinline loop style="width:100%;max-height:62vh;border-radius:12px;background:#000;display:none;"></video>
       <img id="stMediaImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="AI Media" style="width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#000;display:none;" />
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="pill-btn ghost" id="stMediaShareBtn" type="button">Share Link</button>
         <a class="pill-btn" id="stMediaDlBtn" download>Download</a>
       </div>
     </div>

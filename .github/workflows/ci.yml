@@ -53,10 +53,8 @@ jobs:
         run: |
           node --check assets/static/js/celora-studio-app.js
           node --check assets/static/js/celora-pro-engine.js
-          node --check assets/static/js/celora-lightroom.js
           node --check mobile/www/celora-pro-app.js
           node --check mobile/www/celora-pro-engine.js
-          node --check mobile/www/celora-lightroom.js
 
       - name: Verify shared Web/Mobile assets are in sync
         run: |

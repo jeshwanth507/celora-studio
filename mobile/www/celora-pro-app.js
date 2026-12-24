@@ -6,6 +6,29 @@
 (function () {
   'use strict';
 
+  // Batch 6: send the device timezone on every Celora API request so the
+  // free daily AI quota resets at the user's local midnight.
+  const _celoraNativeFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    try {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (url.indexOf('/api/') !== -1) {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        if (typeof Request !== 'undefined' && input instanceof Request && !init) {
+          const headers = new Headers(input.headers);
+          if (!headers.has('X-User-Timezone')) headers.set('X-User-Timezone', tz);
+          input = new Request(input, { headers });
+        } else {
+          init = Object.assign({}, init || {});
+          const headers = new Headers(init.headers || (input && input.headers) || {});
+          if (!headers.has('X-User-Timezone')) headers.set('X-User-Timezone', tz);
+          init.headers = headers;
+        }
+      }
+    } catch (_) {}
+    return _celoraNativeFetch(input, init);
+  };
+
 
   function dataUrlToBlob(dataUrl) {
     const parts = String(dataUrl || '').split(',');
@@ -289,7 +312,8 @@
         if (isVid || isGif) {
           openMediaPlayer(item);
         } else if (e.target.closest('.edit-card-share')) {
-          openEditorWithSrc(item.src, item.name || 'Edit', null, () => openShareSheet());
+          if (item.jobId) shareMobCreation(item.jobId);
+          else openEditorWithSrc(item.src, item.name || 'Edit', null, () => openShareSheet());
         } else {
           openEditorWithSrc(item.src, item.name || 'Edit');
         }
@@ -353,7 +377,10 @@
   const MOB_FAV_KEY = 'celora_fav_ids_v1';
   let mobFavIds = new Set();
   try { mobFavIds = new Set(JSON.parse(localStorage.getItem(MOB_FAV_KEY) || '[]')); } catch (_) {}
-  function saveMobFavs() { try { localStorage.setItem(MOB_FAV_KEY, JSON.stringify(Array.from(mobFavIds))); } catch (_) {} }
+  function saveMobFavs() {
+    try { localStorage.setItem(MOB_FAV_KEY, JSON.stringify(Array.from(mobFavIds))); } catch (_) {}
+    scheduleMobWorkspaceSync();
+  }
   function getMobFavKey(item) { return String(item.jobId || item.id || item.src || ''); }
   function toggleMobFav(item) {
     const k = getMobFavKey(item);
@@ -1871,6 +1898,7 @@
             const idx = app.favProfiles.indexOf(p.id);
             if (idx >= 0) app.favProfiles.splice(idx, 1); else app.favProfiles.push(p.id);
             try { localStorage.setItem('celora_fav_profiles_v1', JSON.stringify(app.favProfiles)); } catch (_) {}
+            scheduleMobWorkspaceSync();
             showToast(idx >= 0 ? `Removed ${p.name} from favorites` : `Added ${p.name} to favorites`);
             renderEditorDrawer();
           }, 550);
@@ -2611,6 +2639,146 @@
   // =========================================================
   // BACKEND SYNC: CLOUD HISTORY, AUTH, AUTO-UPDATER
   // =========================================================
+
+  // =========================================================
+  // BATCH 6: SHARE LINKS, WORKSPACE SYNC, PROFILE & SESSIONS
+  // =========================================================
+  let mobWorkspaceSyncTimer = null;
+  let mobWorkspaceSyncInFlight = false;
+
+  function mobAuthHeaders(extra) {
+    return Object.assign({}, extra || {}, { Authorization: 'Bearer ' + app.token });
+  }
+
+  function scheduleMobWorkspaceSync() {
+    if (!app.token) return;
+    clearTimeout(mobWorkspaceSyncTimer);
+    mobWorkspaceSyncTimer = setTimeout(() => { syncMobWorkspaceToCloud(false); }, 900);
+  }
+
+  async function syncMobWorkspaceToCloud(showResult) {
+    if (!app.token || mobWorkspaceSyncInFlight) return false;
+    mobWorkspaceSyncInFlight = true;
+    try {
+      const r = await fetch(app.serverUrl + '/api/workspace/sync', {
+        method: 'POST',
+        headers: mobAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          custom_presets: (app.customPresets || []).slice(0, 50),
+          favorite_styles: Array.from(mobFavIds).slice(0, 100),
+          preferences: { favorite_profiles: app.favProfiles || [] },
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Sync failed');
+      if (showResult) showToast('Presets & favorites synced');
+      return true;
+    } catch (err) {
+      if (showResult) showToast(err.message || 'Could not sync workspace');
+      return false;
+    } finally {
+      mobWorkspaceSyncInFlight = false;
+    }
+  }
+
+  async function pullMobWorkspaceFromCloud() {
+    if (!app.token) return;
+    try {
+      const r = await fetch(app.serverUrl + '/api/workspace/sync', { headers: mobAuthHeaders() });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return;
+      const seen = new Set((app.customPresets || []).map((p) => String(p.id || p.name || '')));
+      (Array.isArray(d.custom_presets) ? d.custom_presets : []).forEach((p) => {
+        const key = String((p && (p.id || p.name)) || '');
+        if (p && p.name && p.adj && key && !seen.has(key)) {
+          app.customPresets.push(p);
+          seen.add(key);
+        }
+      });
+      app.customPresets = (app.customPresets || []).slice(0, 50);
+      try { localStorage.setItem('celora_custom_presets_v1', JSON.stringify(app.customPresets)); } catch (_) {}
+      if (Array.isArray(d.favorite_styles)) {
+        d.favorite_styles.forEach((id) => mobFavIds.add(String(id)));
+        try { localStorage.setItem(MOB_FAV_KEY, JSON.stringify(Array.from(mobFavIds))); } catch (_) {}
+      }
+      if (d.preferences && Array.isArray(d.preferences.favorite_profiles)) {
+        app.favProfiles = d.preferences.favorite_profiles;
+        try { localStorage.setItem('celora_fav_profiles_v1', JSON.stringify(app.favProfiles)); } catch (_) {}
+      }
+      renderAllLibraries();
+      scheduleMobWorkspaceSync();
+    } catch (_) {}
+  }
+
+  async function shareMobCreation(jobId) {
+    if (!app.token) { openAuthScreen('login'); return null; }
+    if (!jobId) { showToast('Save this creation to Cloud first'); return null; }
+    try {
+      const r = await fetch(app.serverUrl + '/api/creations/' + encodeURIComponent(jobId) + '/share', {
+        method: 'POST',
+        headers: mobAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expires_hours: 72, allow_download: true }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.share_url) throw new Error(d.error || 'Could not create share link');
+      const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+      if (capShare && capShare.share) {
+        await capShare.share({ title: 'Celora Studio creation', url: d.share_url }).catch(() => {});
+      } else if (navigator.share) {
+        await navigator.share({ title: 'Celora Studio creation', url: d.share_url }).catch(() => {});
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(d.share_url);
+      }
+      showToast('Expiring share link ready (72 hours)');
+      return d.share_url;
+    } catch (err) {
+      showToast(err.message || 'Share failed');
+      return null;
+    }
+  }
+
+  async function editMobProfile() {
+    if (!app.token || !app.user) { openAuthScreen('login'); return; }
+    const fullname = window.prompt('Display name', app.user.fullname || '');
+    if (fullname === null) return;
+    const city = window.prompt('City (optional)', app.user.city || '');
+    if (city === null) return;
+    try {
+      const r = await fetch(app.serverUrl + '/api/account/profile', {
+        method: 'POST',
+        headers: mobAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ fullname: fullname.trim(), city: city.trim() }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not update profile');
+      if (d.user) {
+        app.user = Object.assign({}, app.user, d.user);
+        localStorage.setItem('celora_user', JSON.stringify(app.user));
+        updateSettingsUI();
+      }
+      showToast('Profile updated');
+    } catch (err) {
+      showToast(err.message || 'Could not update profile');
+    }
+  }
+
+  async function revokeMobOtherDevices() {
+    if (!app.token) { openAuthScreen('login'); return; }
+    if (!window.confirm('Sign out all other devices? This device stays signed in.')) return;
+    try {
+      const r = await fetch(app.serverUrl + '/api/account/sessions/revoke-all', {
+        method: 'POST',
+        headers: mobAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({}),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not revoke sessions');
+      showToast('Signed out ' + (d.revoked_count || 0) + ' other device session(s)');
+    } catch (err) {
+      showToast(err.message || 'Could not revoke sessions');
+    }
+  }
+
   async function loadCloudHistory() {
     if (!app.token) return;
     const cloudGrid = $('celoraCloudGrid');
@@ -2631,6 +2799,7 @@
           const src = raw.startsWith('http') ? raw : (raw ? app.serverUrl + raw : '');
           return {
             id: it.job_id || ('cloud_' + Math.random()),
+            jobId: it.job_id || '',
             src,
             name: it.style || 'CeloraPRO Cloud',
             date: it.created_at || '',
@@ -2875,6 +3044,7 @@
         app.user = d.user;
         localStorage.setItem('celora_user', JSON.stringify(d.user));
         updateSettingsUI();
+        pullMobWorkspaceFromCloud();
       }
     } catch (_) {}
   }
@@ -2993,6 +3163,7 @@
     if ($('mediaShareBtn')) {
       $('mediaShareBtn').addEventListener('click', async () => {
         if (!ed.activeMedia) return;
+        if (ed.activeMedia.jobId) { await shareMobCreation(ed.activeMedia.jobId); return; }
         try {
           const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
           if (capShare && capShare.share) { await capShare.share({ title: 'CeloraPRO', url: ed.activeMedia.src }); return; }
@@ -3135,6 +3306,7 @@
       const name = 'My Preset ' + (app.customPresets.length + 1);
       app.customPresets.unshift({ id: 'usr_' + Date.now(), name, adj: Engine.cloneState(ed.state) });
       try { localStorage.setItem('celora_custom_presets_v1', JSON.stringify(app.customPresets)); } catch (_) {}
+      scheduleMobWorkspaceSync();
       showToast(`Saved "${name}" to Presets → Yours`);
     });
     $('popSplitWipeBtn').addEventListener('click', () => {
@@ -3434,16 +3606,34 @@
         if (!app.token || !$('mobDelAccInput') || $('mobDelAccInput').value.trim().toUpperCase() !== 'DELETE') return;
         $('mobDelAccConfirmBtn').disabled = true;
         try {
-          const sendDelete = (pw) => fetch(app.serverUrl + '/api/auth/delete-account', {
+          const sendDelete = (extra) => fetch(app.serverUrl + '/api/auth/delete-account', {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + app.token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ confirm_text: 'DELETE', password: pw || '' }),
+            body: JSON.stringify(Object.assign({ confirm_text: 'DELETE' }, extra || {})),
           });
-          let r = await sendDelete('');
+          let r = await sendDelete({});
           if (r.status === 403) {
-            const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
-            if (!pw) { $('mobDelAccConfirmBtn').disabled = false; return; }
-            r = await sendDelete(pw);
+            const first = await r.clone().json().catch(() => ({}));
+            if (first.code === 'otp_required') {
+              await fetch(app.serverUrl + '/api/auth/send-otp', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + app.token, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: app.user.email, purpose: 'delete_account' }),
+              });
+              const otp = window.prompt('Enter the 6-digit code sent to your email to confirm permanent account deletion:');
+              if (!otp) { $('mobDelAccConfirmBtn').disabled = false; return; }
+              r = await sendDelete({ otp_code: otp.trim() });
+            } else {
+              const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
+              if (!pw) { $('mobDelAccConfirmBtn').disabled = false; return; }
+              r = await sendDelete({ password: pw });
+            }
+          }
+          if (!r.ok) {
+            const errData = await r.json().catch(() => ({}));
+            showToast(errData.error || 'Could not delete account');
+            $('mobDelAccConfirmBtn').disabled = false;
+            return;
           }
           if (r.ok) {
             app.token = ''; app.user = null;
@@ -3459,7 +3649,20 @@
       });
     }
 
-    // Download My Data (JSON) — Launch Checklist #13
+    if ($('setEditProfileBtn')) $('setEditProfileBtn').addEventListener('click', editMobProfile);
+    if ($('setWorkspaceSyncBtn')) $('setWorkspaceSyncBtn').addEventListener('click', async () => {
+      if (!app.token) { openAuthScreen('login'); return; }
+      await pullMobWorkspaceFromCloud();
+      await syncMobWorkspaceToCloud(true);
+    });
+    if ($('setRevokeDevicesBtn')) $('setRevokeDevicesBtn').addEventListener('click', revokeMobOtherDevices);
+    if ($('shareLinkBtn')) $('shareLinkBtn').addEventListener('click', async () => {
+      const item = ed.activeMedia || app.cloudItems.find((it) => it.src === ed.srcUrl);
+      if (item && item.jobId) await shareMobCreation(item.jobId);
+      else showToast('Save this creation to Cloud first');
+    });
+
+    // Download My Data (ZIP) — Launch Checklist #13
     if ($('setExportDataBtn')) {
       $('setExportDataBtn').addEventListener('click', async () => {
         if (!app.token) { showToast('Sign in to export your data'); return; }
@@ -3678,6 +3881,7 @@
         localStorage.setItem('celora_user', JSON.stringify(app.user));
         $('authScreen').classList.remove('open');
         updateSettingsUI();
+        pullMobWorkspaceFromCloud();
         loadCloudHistory();
         showToast('Signed in to CeloraPRO');
       } catch (err) {

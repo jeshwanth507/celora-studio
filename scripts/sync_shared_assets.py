@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 SHARED_PAIRS = [
     ("assets/static/js/celora-pro-engine.js", "mobile/www/celora-pro-engine.js"),
-    ("assets/static/js/celora-lightroom.js", "mobile/www/celora-lightroom.js"),
     ("assets/static/css/celora-motion.css", "mobile/www/celora-motion.css"),
 ]
 

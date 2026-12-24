@@ -520,7 +520,7 @@ class CeloraApiSecurityTests(TestCase):
             with patch("userapp.views._verify_google_id_token", return_value=(mock_resp.json.return_value, None)):
                 r200 = self.client.post(
                     "/api/auth/google",
-                    data=json.dumps({"credential": "valid.google.jwt.token.placeholder.12345"}),
+                    data=json.dumps({"credential": "valid.google.jwt.token.placeholder.12345", "accepted_terms": True}),
                     content_type="application/json",
                 )
         self.assertEqual(r200.status_code, 200)
@@ -1638,7 +1638,8 @@ class Batch2PrivacyAuthOpsTests(TestCase):
                 r = self.client.get("/api/account/export?format=zip", **self.auth)
                 self.assertEqual(r.status_code, 200)
                 self.assertEqual(r["Content-Type"], "application/zip")
-                with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+                content = b"".join(r.streaming_content) if getattr(r, "streaming", False) else r.content
+            with zipfile.ZipFile(io.BytesIO(content)) as zf:
                     names = zf.namelist()
                     self.assertIn("account_data.json", names)
                     self.assertIn("creations/zipjob1_sample.jpg", names)
@@ -1657,7 +1658,7 @@ class Batch2PrivacyAuthOpsTests(TestCase):
         ):
             r = self.client.post(
                 "/api/auth/google",
-                data=json.dumps({"credential": "fake.google.jwt.token.1234567890"}),
+                data=json.dumps({"credential": "fake.google.jwt.token.1234567890", "accepted_terms": True}),
                 content_type="application/json",
             )
             self.assertEqual(r.status_code, 200)
@@ -1789,3 +1790,194 @@ class Batch4ProductFeaturesTests(TestCase):
         r = self.client.get("/sw.js")
         self.assertEqual(r.status_code, 200)
         self.assertIn("celora-studio", r.content.decode("utf-8"))
+
+
+class Batch6RegressionTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.pw = "Pass" + "word123!"
+        self.user = MyUser.objects.create_user(email="batch6@example.com", password=self.pw)
+        self.tok = views._issue_token(self.user, "Batch6 Device")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
+        from userapp.models import RateLimitEvent
+        RateLimitEvent.objects.all().delete()
+
+    def test_batch6_ai_usage_reservation_counts_sync_tools_and_releases_failures(self):
+        from userapp.models import AiUsageEvent
+
+        event, err = views._reserve_ai_usage(self.user, "portrait_retouch", tz_name="Asia/Kolkata")
+        self.assertIsNone(err)
+        self.assertEqual(views._get_daily_ai_usage(self.user, tz_name="Asia/Kolkata"), 1)
+        views._finish_ai_usage(event, success=False)
+        self.assertEqual(views._get_daily_ai_usage(self.user, tz_name="Asia/Kolkata"), 0)
+
+        for i in range(5):
+            event, err = views._reserve_ai_usage(self.user, "auto_mask", tz_name="Asia/Kolkata")
+            self.assertIsNone(err)
+            views._finish_ai_usage(event, success=True)
+        blocked_event, blocked = views._reserve_ai_usage(self.user, "background_studio", tz_name="Asia/Kolkata")
+        self.assertIsNone(blocked_event)
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(AiUsageEvent.objects.filter(user=self.user, status="completed").count(), 5)
+
+    def test_batch6_legacy_job_with_usage_event_is_not_double_counted(self):
+        job = ConversionJob.objects.create(job_id="batch6job0000001", owner=self.user, status="done", stage="Complete!")
+        event, err = views._reserve_ai_usage(self.user, "image_convert", tz_name="UTC", job_id=job.job_id)
+        self.assertIsNone(err)
+        views._finish_ai_usage(event, success=True)
+        self.assertEqual(views._get_daily_ai_usage(self.user, tz_name="UTC"), 1)
+
+    def test_batch6_private_upload_never_falls_back_to_public_url(self):
+        from userapp import cloud_storage
+
+        class Resp:
+            status_code = 200
+            text = "ok"
+
+        env = {
+            "SUPABASE_URL": "https://demo.supabase.co",
+            "SUPABASE_SECRET_KEY": "test-key",
+            "SUPABASE_STORAGE_BUCKET": "celora-creations",
+            "SUPABASE_PRIVATE_BUCKET": "True",
+        }
+        with patch.dict(os.environ, env), patch.object(cloud_storage.requests, "post", return_value=Resp()), patch.object(
+            cloud_storage, "create_signed_url", return_value=None
+        ), patch.object(cloud_storage, "delete_object", return_value=True) as mock_delete:
+            result = cloud_storage.upload_bytes(b"image-bytes", "u1/test.jpg", "image/jpeg")
+        self.assertIsNone(result)
+        mock_delete.assert_called_once_with("u1/test.jpg")
+
+    def test_batch6_registration_otp_does_not_reveal_existing_account(self):
+        with patch("userapp.views._send_otp_email") as mock_send:
+            r = self.client.post(
+                "/api/auth/send-otp",
+                data=json.dumps({"email": self.user.email}),
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("If this email can be registered", r.json()["message"])
+        mock_send.assert_not_called()
+
+    def test_batch6_google_new_account_requires_explicit_consent(self):
+        info = {
+            "aud": "test-client-id.apps.googleusercontent.com",
+            "iss": "https://accounts.google.com",
+            "sub": "batch6-google-sub",
+            "email": "batch6-google@example.com",
+            "email_verified": "true",
+            "name": "Batch Six",
+        }
+        with override_settings(GOOGLE_CLIENT_ID="test-client-id.apps.googleusercontent.com"), patch(
+            "userapp.views._verify_google_id_token", return_value=(info, None)
+        ):
+            blocked = self.client.post(
+                "/api/auth/google",
+                data=json.dumps({"credential": "fake.google.jwt.token.1234567890"}),
+                content_type="application/json",
+            )
+            self.assertEqual(blocked.status_code, 400)
+            self.assertEqual(blocked.json()["code"], "terms_acceptance_required")
+            self.assertFalse(MyUser.objects.filter(email="batch6-google@example.com").exists())
+
+            ok = self.client.post(
+                "/api/auth/google",
+                data=json.dumps({"credential": "fake.google.jwt.token.1234567890", "accepted_terms": True}),
+                content_type="application/json",
+            )
+            self.assertEqual(ok.status_code, 200)
+            self.assertTrue(MyUser.objects.filter(email="batch6-google@example.com").exists())
+
+    def test_batch6_google_only_delete_requires_email_otp(self):
+        google_user = MyUser(email="google-delete@example.com", fullname="Google Delete", google_sub="delete-sub")
+        google_user.set_unusable_password()
+        google_user.save()
+        tok = views._issue_token(google_user, "Google Device")
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {tok}"}
+        blocked = self.client.post(
+            "/api/auth/delete-account",
+            data=json.dumps({"confirm_text": "DELETE"}),
+            content_type="application/json",
+            **auth,
+        )
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json()["code"], "otp_required")
+
+        captured = {}
+        def fake_send(email, code):
+            captured["email"] = email
+            captured["code"] = code
+
+        with patch("userapp.views._send_otp_email", side_effect=fake_send):
+            sent = self.client.post(
+                "/api/auth/send-otp",
+                data=json.dumps({"email": google_user.email, "purpose": "delete_account"}),
+                content_type="application/json",
+                **auth,
+            )
+        self.assertEqual(sent.status_code, 200)
+        deleted = self.client.post(
+            "/api/auth/delete-account",
+            data=json.dumps({"confirm_text": "DELETE", "otp_code": captured["code"]}),
+            content_type="application/json",
+            **auth,
+        )
+        self.assertEqual(deleted.status_code, 200)
+        self.assertFalse(MyUser.objects.filter(email=google_user.email).exists())
+
+    def test_batch6_partial_cloud_delete_keeps_account_for_retry(self):
+        with patch("userapp.views._delete_user_files", return_value={"cloud_deleted": 1, "cloud_failed": ["u1/a.jpg"]}):
+            r = self.client.post(
+                "/api/auth/delete-account",
+                data=json.dumps({"confirm_text": "DELETE", "password": self.pw}),
+                content_type="application/json",
+                **self.auth,
+            )
+        self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.json()["code"], "cloud_delete_incomplete")
+        self.assertTrue(MyUser.objects.filter(pk=self.user.pk).exists())
+
+    def test_batch6_export_zip_includes_workspace_share_and_usage(self):
+        import io
+        import zipfile
+        from userapp.models import AiUsageEvent, CreationShareLink, UserWorkspaceSync
+
+        UserWorkspaceSync.objects.create(
+            user=self.user,
+            custom_presets_json=json.dumps([{"id": "p1", "name": "Warm", "adj": {}}]),
+            favorite_styles_json=json.dumps(["cloud_ghibli"]),
+            preferences_json=json.dumps({"favorite_profiles": ["color"]}),
+        )
+        job = ConversionJob.objects.create(
+            job_id="batch6export0001",
+            owner=self.user,
+            status="done",
+            result_json=json.dumps({"filename": "art.jpg", "style_used": "3D Cinema"}),
+        )
+        CreationShareLink.objects.create(
+            token="batch6sharetoken123",
+            owner=self.user,
+            job=job,
+            expires_at=timezone.now() + timedelta(hours=72),
+        )
+        AiUsageEvent.objects.create(user=self.user, kind="image_convert", status="completed", job_id=job.job_id)
+        r = self.client.get("/api/account/export?format=zip", **self.auth)
+        self.assertEqual(r.status_code, 200)
+        content = b"".join(r.streaming_content) if getattr(r, "streaming", False) else r.content
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            payload = json.loads(zf.read("account_data.json"))
+        self.assertEqual(payload["workspace"]["custom_presets"][0]["name"], "Warm")
+        self.assertEqual(len(payload["share_links"]), 1)
+        self.assertEqual(len(payload["ai_usage"]), 1)
+        self.assertIn("export_summary", payload)
+
+    def test_batch6_pwa_precaches_all_studio_dependencies(self):
+        sw = (Path(settings.BASE_DIR) / "assets" / "static" / "sw.js").read_text()
+        for asset in (
+            "celora-ui-kit.js",
+            "celora-motion.js",
+            "celora-shared-fx.js",
+            "ClashDisplay-Variable.woff2",
+            "icon-512.png",
+        ):
+            self.assertIn(asset, sw)
+        self.assertTrue((Path(settings.BASE_DIR) / "assets" / "static" / "icon-512.png").is_file())

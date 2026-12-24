@@ -18,7 +18,14 @@
 
   const _inFlightGets = new Map();
 
+  function celoraTimezone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
+  }
+
   async function celoraFetch(url, opts, timeoutMs) {
+    opts = Object.assign({}, opts || {});
+    opts.headers = Object.assign({}, opts.headers || {});
+    if (!opts.headers['X-User-Timezone']) opts.headers['X-User-Timezone'] = celoraTimezone();
     const method = ((opts && opts.method) || 'GET').toUpperCase();
     const isGet = method === 'GET';
     const dedupKey = isGet ? (url + '|' + ((opts && opts.headers && opts.headers.Authorization) || '')) : null;
@@ -229,6 +236,7 @@
   function authHeaders(extra) {
     const h = Object.assign({}, extra || {});
     if (app.token) h['Authorization'] = 'Bearer ' + app.token;
+    h['X-User-Timezone'] = celoraTimezone();
     return h;
   }
 
@@ -429,6 +437,7 @@
         syncDrop1BrandUI();
         mountMascots();
         renderWorkflows();
+        await pullWorkspaceFromCloud();
         await syncCloudGallery(true);
       } else {
         app.user = null;
@@ -581,7 +590,10 @@
   const FAV_KEY = 'celora_fav_ids_v1';
   let favIds = new Set();
   try { favIds = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')); } catch (_) {}
-  function saveFavs() { try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favIds))); } catch (_) {} }
+  function saveFavs() {
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favIds))); } catch (_) {}
+    scheduleWorkspaceSync();
+  }
   function getPhotoFavKey(p) { return String(p.jobId || p.id || p.url || ''); }
   function toggleFavPhoto(p) {
     const k = getPhotoFavKey(p);
@@ -680,6 +692,16 @@
     favBtn.textContent = favIds.has(fKey) ? '★' : '☆';
     favBtn.addEventListener('click', (ev) => { ev.stopPropagation(); toggleFavPhoto(photo); });
     tile.appendChild(favBtn);
+    if (photo.cloud && photo.jobId) {
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'celora-share-btn';
+      shareBtn.title = 'Create expiring share link';
+      shareBtn.textContent = '↗';
+      shareBtn.style.cssText = 'position:absolute;top:8px;right:42px;z-index:3;width:28px;height:28px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(10,12,20,0.62);color:#fff;cursor:pointer;';
+      shareBtn.addEventListener('click', (ev) => { ev.stopPropagation(); shareCreation(photo.jobId); });
+      tile.appendChild(shareBtn);
+    }
     if (photo.mediaType === 'video') {
       const vid = document.createElement('video');
       vid.src = photo.url;
@@ -847,7 +869,9 @@
   }
 
   function openMediaModal(photo) {
+    app.activeMediaPhoto = photo;
     $('stMediaTitle').textContent = photo.title || 'AI Creation';
+    if ($('stMediaShareBtn')) $('stMediaShareBtn').style.display = (photo.cloud && photo.jobId) ? '' : 'none';
     const vid = $('stMediaVid');
     const img = $('stMediaImg');
     const dl = $('stMediaDlBtn');
@@ -1620,7 +1644,8 @@
                 added++;
               }
             });
-            localStorage.setItem('celora_pro_user_presets_v1', JSON.stringify(app.userPresets));
+            saveJson('celora_st_presets', app.userPresets);
+            scheduleWorkspaceSync();
             app.presetCat = 'Yours';
             renderInspector();
             showToast('Imported ' + added + ' preset(s)');
@@ -3159,6 +3184,7 @@
       if (!name) return;
       app.userPresets.unshift({ id: 'up_' + Date.now(), name, cat: 'Yours', adj: E.cloneState(app.state) });
       saveJson('celora_st_presets', app.userPresets);
+      scheduleWorkspaceSync();
       closePresetModal();
       showToast('Saved preset "' + name + '"');
       if (app.tool === 'presets') renderInspector();
@@ -3491,17 +3517,30 @@
         if (!delAccInput || delAccInput.value.trim().toUpperCase() !== 'DELETE') return;
         delAccConfirm.disabled = true;
         try {
-          const sendDelete = (pw) => celoraFetch('/api/auth/delete-account', {
+          const sendDelete = (extra) => celoraFetch('/api/auth/delete-account', {
             method: 'POST',
             credentials: 'include',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ confirm_text: 'DELETE', password: pw || '' }),
+            body: JSON.stringify(Object.assign({ confirm_text: 'DELETE' }, extra || {})),
           });
-          let r = await sendDelete('');
+          let r = await sendDelete({});
           if (r.status === 403) {
-            const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
-            if (!pw) { delAccConfirm.disabled = false; return; }
-            r = await sendDelete(pw);
+            const first = await r.clone().json().catch(() => ({}));
+            if (first.code === 'otp_required') {
+              await celoraFetch('/api/auth/send-otp', {
+                method: 'POST',
+                credentials: 'include',
+                headers: authHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ email: app.user.email, purpose: 'delete_account' }),
+              });
+              const otp = window.prompt('Enter the 6-digit code sent to your email to confirm permanent account deletion:');
+              if (!otp) { delAccConfirm.disabled = false; return; }
+              r = await sendDelete({ otp_code: otp.trim() });
+            } else {
+              const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
+              if (!pw) { delAccConfirm.disabled = false; return; }
+              r = await sendDelete({ password: pw });
+            }
           }
           if (!r.ok) {
             const errData = await r.json().catch(() => ({}));
@@ -3592,6 +3631,162 @@
     }
   }
 
+
+  // =========================================================================
+  // BATCH 6: SHARE LINKS, WORKSPACE SYNC, PROFILE & SESSIONS
+  // =========================================================================
+  let workspaceSyncTimer = null;
+  let workspaceSyncInFlight = false;
+
+  function scheduleWorkspaceSync() {
+    if (!app.user) return;
+    clearTimeout(workspaceSyncTimer);
+    workspaceSyncTimer = setTimeout(() => { syncWorkspaceToCloud(false); }, 900);
+  }
+
+  async function syncWorkspaceToCloud(showResult) {
+    if (!app.user || workspaceSyncInFlight) return false;
+    workspaceSyncInFlight = true;
+    try {
+      const r = await celoraFetch('/api/workspace/sync', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          custom_presets: (app.userPresets || []).slice(0, 50),
+          favorite_styles: Array.from(favIds).slice(0, 100),
+          preferences: { favorite_profiles: loadJson('celora_fav_profiles_v1', []) },
+        }),
+      });
+      const d = await safeJson(r);
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Sync failed');
+      if (showResult) showToast('Presets & favorites synced');
+      return true;
+    } catch (err) {
+      if (showResult) showToast(err.message || 'Could not sync workspace');
+      return false;
+    } finally {
+      workspaceSyncInFlight = false;
+    }
+  }
+
+  async function pullWorkspaceFromCloud() {
+    if (!app.user) return;
+    try {
+      const r = await celoraFetch('/api/workspace/sync', { credentials: 'include', headers: authHeaders() });
+      const d = await safeJson(r);
+      if (!r.ok || !d.ok) return;
+      const cloudPresets = Array.isArray(d.custom_presets) ? d.custom_presets : [];
+      const seen = new Set((app.userPresets || []).map((p) => String(p.id || p.name || '')));
+      cloudPresets.forEach((p) => {
+        const key = String((p && (p.id || p.name)) || '');
+        if (p && p.name && p.adj && key && !seen.has(key)) {
+          app.userPresets.push(p);
+          seen.add(key);
+        }
+      });
+      app.userPresets = (app.userPresets || []).slice(0, 50);
+      saveJson('celora_st_presets', app.userPresets);
+      if (Array.isArray(d.favorite_styles)) {
+        d.favorite_styles.forEach((id) => favIds.add(String(id)));
+        try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favIds))); } catch (_) {}
+      }
+      if (d.preferences && Array.isArray(d.preferences.favorite_profiles)) {
+        saveJson('celora_fav_profiles_v1', d.preferences.favorite_profiles);
+      }
+      renderRecentGrid();
+      renderPhotosGrid();
+      // Upload the merged local+cloud state so deletions/additions converge.
+      scheduleWorkspaceSync();
+    } catch (_) {}
+  }
+
+  async function shareCreation(jobId) {
+    if (!app.user) { openAuthModal('login'); return; }
+    if (!jobId) { showToast('Save this creation to Cloud first'); return; }
+    try {
+      const r = await celoraFetch('/api/creations/' + encodeURIComponent(jobId) + '/share', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expires_hours: 72, allow_download: true }),
+      });
+      const d = await safeJson(r);
+      if (!r.ok || !d.share_url) throw new Error(d.error || 'Could not create share link');
+      if (navigator.share) {
+        await navigator.share({ title: 'Celora Studio creation', url: d.share_url }).catch(() => {});
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(d.share_url);
+      }
+      showToast('Expiring share link ready (72 hours)');
+      return d.share_url;
+    } catch (err) {
+      showToast(err.message || 'Share failed');
+      return null;
+    }
+  }
+  window.celoraShareCreation = shareCreation;
+  window.celoraSyncWorkspaceToCloud = () => syncWorkspaceToCloud(true);
+
+  async function editProfile() {
+    if (!app.user) { openAuthModal('login'); return; }
+    const fullname = window.prompt('Display name', app.user.fullname || '');
+    if (fullname === null) return;
+    const city = window.prompt('City (optional)', app.user.city || '');
+    if (city === null) return;
+    try {
+      const r = await celoraFetch('/api/account/profile', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ fullname: fullname.trim(), city: city.trim() }),
+      });
+      const d = await safeJson(r);
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not update profile');
+      if (d.user) {
+        app.user = Object.assign({}, app.user, d.user);
+        try { localStorage.setItem('celora_user', JSON.stringify(app.user)); } catch (_) {}
+        $('stAccName').textContent = ((app.user.fullname || 'Creator') + (isProUser() ? ' · PRO' : ' · Free'));
+      }
+      showToast('Profile updated');
+    } catch (err) {
+      showToast(err.message || 'Could not update profile');
+    }
+  }
+
+  async function revokeOtherDevices() {
+    if (!app.user) { openAuthModal('login'); return; }
+    if (!window.confirm('Sign out all other devices? This device stays signed in.')) return;
+    try {
+      const r = await celoraFetch('/api/account/sessions/revoke-all', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({}),
+      });
+      const d = await safeJson(r);
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not revoke sessions');
+      showToast('Signed out ' + (d.revoked_count || 0) + ' other device session(s)');
+    } catch (err) {
+      showToast(err.message || 'Could not revoke sessions');
+    }
+  }
+
+  function bindBatch6AccountUI() {
+    if ($('stEditProfileBtn')) $('stEditProfileBtn').addEventListener('click', () => { closeAllPopovers(); editProfile(); });
+    if ($('stWorkspaceSyncBtn')) $('stWorkspaceSyncBtn').addEventListener('click', async () => {
+      closeAllPopovers();
+      if (!app.user) { openAuthModal('login'); return; }
+      await pullWorkspaceFromCloud();
+      await syncWorkspaceToCloud(true);
+    });
+    if ($('stRevokeDevicesBtn')) $('stRevokeDevicesBtn').addEventListener('click', () => { closeAllPopovers(); revokeOtherDevices(); });
+    if ($('stMediaShareBtn')) $('stMediaShareBtn').addEventListener('click', () => {
+      const p = app.activeMediaPhoto;
+      if (p && p.jobId) shareCreation(p.jobId);
+    });
+  }
+
   // =========================================================================
   // BOOT
   // =========================================================================
@@ -3601,6 +3796,7 @@
     renderWorkflows();
     bindEvents();
     bindComplianceAndSafetyUI();
+    bindBatch6AccountUI();
     Promise.allSettled([fetchApkLink(), fetchAuthAndCloud()]);
 
     // Support direct ?tool=ai or ?view=styles deep links from landing page
@@ -3708,99 +3904,3 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
-
-
-/* Batch 5 (#8): Web Studio UI Wiring for Batch 4 APIs (Share Links, Revoke Devices, Cloud Workspace Sync) */
-(function wireBatch4StudioUI() {
-  async function getAuthHdrs(extra) {
-    const h = Object.assign({}, extra || {});
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (tz) h['X-User-Timezone'] = tz;
-    } catch (_) {}
-    const tok = localStorage.getItem('celora_token') || localStorage.getItem('celora_auth_token') || '';
-    if (tok) h['Authorization'] = 'Bearer ' + tok;
-    return h;
-  }
-
-  window.celoraShareCreation = async function (jobId, expiresHours) {
-    if (!jobId) return;
-    try {
-      const r = await fetch('/api/creations/' + encodeURIComponent(jobId) + '/share', {
-        method: 'POST',
-        credentials: 'include',
-        headers: await getAuthHdrs({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ expires_hours: expiresHours || 72, allow_download: true }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok || !data.share_url) throw new Error(data.error || 'Could not create share link');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(data.share_url).catch(() => {});
-      }
-      if (typeof showToast === 'function') showToast('Expiring share link copied to clipboard!');
-      return data.share_url;
-    } catch (err) {
-      if (typeof showToast === 'function') showToast(err.message || 'Share failed');
-      return null;
-    }
-  };
-
-  window.celoraRevokeOtherDevices = async function () {
-    try {
-      const r = await fetch('/api/account/sessions/revoke-all', {
-        method: 'POST',
-        credentials: 'include',
-        headers: await getAuthHdrs({ 'Content-Type': 'application/json' }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || 'Could not revoke sessions');
-      const n = Number(data.revoked_count || 0);
-      if (typeof showToast === 'function') {
-        showToast(n > 0 ? ('Signed out ' + n + ' other device' + (n === 1 ? '' : 's')) : 'No other active devices found');
-      }
-    } catch (err) {
-      if (typeof showToast === 'function') showToast(err.message || 'Could not revoke devices');
-    }
-  };
-
-  window.celoraSyncWorkspaceToCloud = async function () {
-    try {
-      const presets = JSON.parse(localStorage.getItem('celora_user_presets_v1') || '[]');
-      const favs = JSON.parse(localStorage.getItem('celora_fav_styles_v1') || '[]');
-      await fetch('/api/workspace/sync', {
-        method: 'PUT',
-        credentials: 'include',
-        headers: await getAuthHdrs({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ custom_presets: presets, favorite_styles: favs }),
-      });
-    } catch (_) {}
-  };
-
-  window.addEventListener('DOMContentLoaded', () => {
-    const expBtn = document.getElementById('stExportDataBtn');
-    if (expBtn && expBtn.parentElement && !document.getElementById('stRevokeDevicesBtn')) {
-      const revBtn = document.createElement('button');
-      revBtn.id = 'stRevokeDevicesBtn';
-      revBtn.type = 'button';
-      revBtn.className = expBtn.className || 'st-btn';
-      revBtn.style.marginLeft = '8px';
-      revBtn.textContent = 'Sign Out Other Devices';
-      revBtn.addEventListener('click', () => window.celoraRevokeOtherDevices());
-      expBtn.insertAdjacentElement('afterend', revBtn);
-    }
-
-    setTimeout(async () => {
-      try {
-        const r = await fetch('/api/workspace/sync', { credentials: 'include', headers: await getAuthHdrs() });
-        if (!r.ok) return;
-        const data = await r.json();
-        if (Array.isArray(data.custom_presets) && data.custom_presets.length) {
-          localStorage.setItem('celora_user_presets_v1', JSON.stringify(data.custom_presets));
-        }
-        if (Array.isArray(data.favorite_styles) && data.favorite_styles.length) {
-          localStorage.setItem('celora_fav_styles_v1', JSON.stringify(data.favorite_styles));
-        }
-      } catch (_) {}
-    }, 1500);
-  });
-})();

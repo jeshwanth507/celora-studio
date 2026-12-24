@@ -75,7 +75,7 @@ def upload_bytes(
     content_type: str = "application/octet-stream",
     timeout: int = 45,
 ) -> Optional[str]:
-    """Upload raw bytes to Supabase Storage and return the public object URL."""
+    """Upload raw bytes and return a signed private URL (or public URL only in explicit public mode)."""
     url, key, bucket = _get_config()
     if not (url and key and data):
         return None
@@ -94,6 +94,12 @@ def upload_bytes(
                 signed = create_signed_url(clean_path, expires_in=3600)
                 if signed:
                     return signed
+                # Batch 6: never leak a public URL in private mode. Remove the
+                # just-uploaded object so a signing failure cannot leave an
+                # orphan that later becomes reachable if bucket settings change.
+                logger.warning("Supabase private signed URL failed; deleting uploaded object %s", clean_path)
+                delete_object(clean_path)
+                return None
             return f"{url}/storage/v1/object/public/{bucket}/{encoded_path}"
         logger.warning(
             "Supabase Storage upload failed (%s): %s",
@@ -111,7 +117,7 @@ def upload_file(
     content_type: Optional[str] = None,
     timeout: int = 60,
 ) -> Optional[str]:
-    """Upload a local file to Supabase Storage and return its public URL."""
+    """Upload a local file to Supabase Storage and return its access URL."""
     path_obj = Path(local_path)
     if not path_obj.is_file():
         return None

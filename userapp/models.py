@@ -237,6 +237,38 @@ class RateLimitEvent(models.Model):
         return f"{self.key} @ {self.created_at}"
 
 
+class AiUsageEvent(models.Model):
+    """Batch 6: one reserved/completed AI operation for accurate daily quota counting.
+
+    A row is created before processing starts (status=reserved) while holding a
+    row lock on the user, so concurrent requests cannot race past the free
+    daily limit. Failed/cancelled work is marked failed and does not count.
+    """
+
+    STATUS_CHOICES = [
+        ("reserved", "Reserved"),
+        ("completed", "Completed"),
+        ("failed", "Failed"),
+    ]
+    user = models.ForeignKey(MyUser, on_delete=models.CASCADE, related_name="ai_usage_events")
+    kind = models.CharField(max_length=40, db_index=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="reserved", db_index=True)
+    job_id = models.CharField(max_length=32, blank=True, default="", db_index=True)
+    timezone_name = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "ai_usage_events"
+        indexes = [
+            models.Index(fields=["user", "created_at"], name="ai_usage_user_created_idx"),
+            models.Index(fields=["user", "status", "created_at"], name="ai_usage_user_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"AiUsage({self.user_id}, {self.kind}, {self.status})"
+
+
 class UserWorkspaceSync(models.Model):
     """P2 #41: Cloud-synced custom presets, favorite styles, and darkroom preferences across Web & Android."""
     user = models.OneToOneField(MyUser, on_delete=models.CASCADE, related_name="workspace_sync")

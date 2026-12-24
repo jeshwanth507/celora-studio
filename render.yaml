@@ -30,7 +30,12 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY
         sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "celora-creations"
+      # Batch 6: private creations are the production default. The matching
+      # Supabase bucket must also be set to Private in the Supabase dashboard.
       - key: SUPABASE_PRIVATE_BUCKET
-        sync: false
+        value: "True"
+      # Set the same secret value in Render and in the Hugging Face worker Space.
       - key: CELORA_WORKER_SECRET
         sync: false

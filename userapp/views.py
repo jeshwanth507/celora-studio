@@ -51,6 +51,7 @@ from userapp.cartoon_engine import (
 )
 from userapp import cloud_storage, video_ai_engine
 from userapp.models import (
+    AiUsageEvent,
     ConversionJob,
     CreationShareLink,
     ProWaitlist,
@@ -204,11 +205,52 @@ def _resolve_hf_token(request, user):
 def _expire_stale_jobs(user, max_age_minutes: int = 15) -> None:
     """Auto-expire orphaned queued/running jobs older than max_age_minutes so users are never stuck."""
     stale_cutoff = timezone.now() - timedelta(minutes=max_age_minutes)
-    ConversionJob.objects.filter(
-        owner=user,
-        status__in=("queued", "running"),
-        created_at__lt=stale_cutoff,
-    ).update(status="error", percent=100, stage="Timed out", error="Job timed out. Please try again.")
+    stale_job_ids = list(
+        ConversionJob.objects.filter(
+            owner=user,
+            status__in=("queued", "running"),
+            created_at__lt=stale_cutoff,
+        ).values_list("job_id", flat=True)
+    )
+    if stale_job_ids:
+        ConversionJob.objects.filter(job_id__in=stale_job_ids).update(
+            status="error", percent=100, stage="Timed out", error="Job timed out. Please try again."
+        )
+        AiUsageEvent.objects.filter(user=user, job_id__in=stale_job_ids, status="reserved").update(
+            status="failed", completed_at=timezone.now()
+        )
+
+
+def _request_timezone(request) -> str:
+    """Return a validated IANA timezone from the client, or UTC."""
+    raw = ""
+    try:
+        raw = str(request.headers.get("X-User-Timezone", "") or "").strip()[:64]
+    except Exception:
+        raw = ""
+    if not raw:
+        return "UTC"
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(raw)
+        return raw
+    except Exception:
+        return "UTC"
+
+
+def _daily_ai_limit_response(used: int, free_limit: int):
+    return _cors(
+        JsonResponse(
+            {
+                "ok": False,
+                "code": "daily_ai_limit_reached",
+                "error": f"You've used all {free_limit}/{free_limit} free AI generations today. Upgrade to Celora PRO or invite a friend for unlimited AI.",
+                "daily_ai_used": used,
+                "daily_ai_limit": free_limit,
+            },
+            status=429,
+        )
+    )
 
 
 def _check_daily_ai_limit(user, tz_name: str = ""):
@@ -219,19 +261,48 @@ def _check_daily_ai_limit(user, tz_name: str = ""):
     free_limit = max(1, int(os.getenv("CELORA_FREE_DAILY_AI_LIMIT", "5")))
     used = _get_daily_ai_usage(user, tz_name=tz_name)
     if used >= free_limit:
-        return _cors(
-            JsonResponse(
-                {
-                    "ok": False,
-                    "code": "daily_ai_limit_reached",
-                    "error": f"You've used all {free_limit}/{free_limit} free AI generations today. Upgrade to Celora PRO or invite a friend for unlimited AI.",
-                    "daily_ai_used": used,
-                    "daily_ai_limit": free_limit,
-                },
-                status=429,
-            )
-        )
+        return _daily_ai_limit_response(used, free_limit)
     return None
+
+
+def _reserve_ai_usage(user, kind: str, request=None, tz_name: str = "", job_id: str = ""):
+    """Atomically reserve one AI operation before processing starts.
+
+    Returns (event, error_response). Holding select_for_update() on the user
+    row serializes quota reservations for that account, including synchronous
+    tools that never create a ConversionJob.
+    """
+    from userapp.owner_views import is_owner_user
+
+    tz = tz_name or (_request_timezone(request) if request is not None else "UTC")
+    free_limit = max(1, int(os.getenv("CELORA_FREE_DAILY_AI_LIMIT", "5")))
+    with transaction.atomic():
+        locked_user = MyUser.objects.select_for_update().filter(pk=user.pk).first() or user
+        privileged = is_owner_user(locked_user) or getattr(locked_user, "has_active_pro", False)
+        used = _get_daily_ai_usage(locked_user, tz_name=tz)
+        if not privileged and used >= free_limit:
+            return None, _daily_ai_limit_response(used, free_limit)
+        event = AiUsageEvent.objects.create(
+            user=locked_user,
+            kind=str(kind or "ai")[:40],
+            status="reserved",
+            job_id=str(job_id or "")[:32],
+            timezone_name=tz[:64],
+        )
+    return event, None
+
+
+def _finish_ai_usage(event, success: bool = True) -> None:
+    """Mark a reservation completed/failed; failed work does not consume quota."""
+    if not event:
+        return
+    try:
+        AiUsageEvent.objects.filter(pk=event.pk, status="reserved").update(
+            status="completed" if success else "failed",
+            completed_at=timezone.now(),
+        )
+    except Exception:
+        logger.exception("Could not finish AI usage event %s", getattr(event, "pk", None))
 
 
 def _check_user_job_limits(user, is_cloud: bool = False, check_daily_ai: bool = True, tz_name: str = ""):
@@ -507,42 +578,55 @@ def _audit(event_type: str, request=None, user=None, email: str = "", device_nam
         pass
 
 
+def _daily_window_start(tz_name: str = ""):
+    now_utc = timezone.now()
+    day_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    if tz_name:
+        try:
+            from zoneinfo import ZoneInfo
+            tz = ZoneInfo(str(tz_name).strip())
+            local_now = now_utc.astimezone(tz)
+            day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        except Exception:
+            pass
+    return day_start
+
+
 def _get_daily_ai_usage(user: MyUser, tz_name: str = "") -> int:
-    """Count today's AI jobs accurately: exclude failed/error/cancelled jobs and saved darkroom edits."""
-    try:
-        now_utc = timezone.now()
-        day_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
-        if tz_name:
-            try:
-                from zoneinfo import ZoneInfo
-                tz = ZoneInfo(tz_name.strip())
-                local_now = now_utc.astimezone(tz)
-                day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
-            except Exception:
-                pass
-        return (
-            ConversionJob.objects.filter(
-                owner=user,
-                created_at__gte=day_start,
-            )
-            .exclude(status__in=("failed", "error", "cancelled"))
-            .exclude(stage="Saved to My Creations")
-            .exclude(result_json__contains='"is_pro_edit": true')
-            .count()
-        )
-    except Exception:
-        return 0
+    """Count today's reserved/completed AI operations in the user's timezone.
+
+    Batch 6 records every AI endpoint in AiUsageEvent. Legacy ConversionJobs
+    from before that table existed are still counted, excluding any job that
+    already has a usage event so async work is never double-counted.
+    """
+    day_start = _daily_window_start(tz_name)
+    event_qs = AiUsageEvent.objects.filter(
+        user=user,
+        created_at__gte=day_start,
+    ).exclude(status="failed")
+    event_count = event_qs.count()
+    counted_job_ids = event_qs.exclude(job_id="").values_list("job_id", flat=True)
+    legacy_count = (
+        ConversionJob.objects.filter(owner=user, created_at__gte=day_start)
+        .exclude(status__in=("failed", "error", "cancelled"))
+        .exclude(stage="Saved to My Creations")
+        .exclude(result_json__contains='"is_pro_edit": true')
+        .exclude(job_id__in=counted_job_ids)
+        .count()
+    )
+    return event_count + legacy_count
 
 
-def _user_auth_payload(user: MyUser) -> dict:
+def _user_auth_payload(user: MyUser, tz_name: str = "") -> dict:
     from userapp.owner_views import is_owner_user
     owner = is_owner_user(user)
     is_pro = bool(user.has_active_pro)
     free_limit = max(1, int(os.getenv("CELORA_FREE_DAILY_AI_LIMIT", "5")))
-    daily_used = _get_daily_ai_usage(user)
+    daily_used = _get_daily_ai_usage(user, tz_name=tz_name)
     data = {
         "email": user.email,
         "fullname": user.fullname,
+        "city": user.city,
         "is_pro": is_pro,
         "pro_expires_at": user.pro_expires_at.strftime("%b %d, %Y") if user.pro_expires_at else None,
         "daily_ai_used": daily_used,
@@ -641,17 +725,28 @@ def api_auth_send_otp(request):
         allowed_set = {e.strip().lower() for e in allowed_raw.split(",") if e.strip()}
         if email not in allowed_set:
             return _cors(JsonResponse({"ok": False, "error": "This private studio is restricted to invited emails."}, status=403))
-    ok_rl, rl_msg = _check_otp_rate_limit(f"{_client_ip(request)}:{email}")
+    purpose = str(body.get("purpose", "register") or "register").strip().lower()
+    if purpose not in ("register", "delete_account"):
+        return _cors(JsonResponse({"ok": False, "error": "Invalid verification purpose."}, status=400))
+    if purpose == "delete_account":
+        auth_user, auth_err = _require_auth(request)
+        if auth_err:
+            return auth_err
+        if auth_user.email.lower() != email:
+            return _cors(JsonResponse({"ok": False, "error": "Verification email must match your account."}, status=403))
+    ok_rl, rl_msg = _check_otp_rate_limit(f"{_client_ip(request)}:{email}:{purpose}")
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
-    if MyUser.objects.filter(email=email).exists():
-        return _cors(JsonResponse({"ok": False, "error": "An account with this email already exists."}, status=409))
+    # Batch 6: do not reveal whether an account exists during registration OTP.
+    if purpose == "register" and MyUser.objects.filter(email=email).exists():
+        return _cors(JsonResponse({"ok": True, "message": "If this email can be registered, a 6-digit verification code has been sent."}))
 
     code = f"{secrets.randbelow(900000) + 100000}"
-    EmailOTP.objects.filter(email=email).delete()
+    otp_email_key = email if purpose == "register" else f"delete:{email}"
+    EmailOTP.objects.filter(email=otp_email_key).delete()
     EmailOTP.objects.create(
-        email=email,
-        code_hash=_hash_token(f"{email}:{code}"),
+        email=otp_email_key,
+        code_hash=_hash_token(f"{otp_email_key}:{code}"),
         expires_at=timezone.now() + timedelta(minutes=10),
     )
     try:
@@ -906,6 +1001,12 @@ def api_auth_google(request):
         user = MyUser.objects.filter(email__iexact=email).first()
     created = False
     if user is None:
+        if not _is_truthy(body.get("accepted_terms")):
+            return _cors(JsonResponse({
+                "ok": False,
+                "code": "terms_acceptance_required",
+                "error": "Please accept the Terms & Conditions and acknowledge the Privacy Policy to create your account.",
+            }, status=400))
         user = MyUser(email=email, fullname=fullname or email.split("@")[0], google_sub=google_sub)
         user.set_unusable_password()
         user.save()
@@ -961,6 +1062,10 @@ def api_auth_logout(request):
         raw = auth_hdr[7:].strip()
         if raw:
             MobileAuthToken.objects.filter(token_hash=_hash_token(raw)).delete()
+    try:
+        django_auth_logout(request)
+    except Exception:
+        pass
     return _cors(JsonResponse({"ok": True}))
 
 
@@ -1006,6 +1111,12 @@ def _update_job(job_id: str, **kwargs):
             result_obj = _mirror_result_to_cloud(job_id, result_obj)
         kwargs["result_json"] = json.dumps(result_obj)
     ConversionJob.objects.filter(job_id=job_id).exclude(status="cancelled").update(**kwargs)
+    final_status = kwargs.get("status")
+    if final_status in ("done", "error", "failed", "cancelled"):
+        AiUsageEvent.objects.filter(job_id=job_id, status="reserved").update(
+            status="completed" if final_status == "done" else "failed",
+            completed_at=timezone.now(),
+        )
 
 
 @csrf_exempt
@@ -1091,7 +1202,7 @@ def api_image_convert(request):
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Invalid style selected."}, status=400))
 
-    limit_err = _check_user_job_limits(user, is_cloud=str(fil).startswith("cloud_"), tz_name=request.headers.get("X-User-Timezone", ""))
+    limit_err = _check_user_job_limits(user, is_cloud=str(fil).startswith("cloud_"), check_daily_ai=False, tz_name=_request_timezone(request))
     if limit_err:
         return limit_err
     auto_brightness = _is_truthy(request.POST.get("autobrightness", "0"))
@@ -1099,6 +1210,10 @@ def api_image_convert(request):
     upscale = _is_truthy(request.POST.get("upscale", "0"))
     use_async = _is_truthy(request.POST.get("async", "0"))
     hf_override = _resolve_hf_token(request, user)
+    job_id = uuid.uuid4().hex[:16] if use_async else ""
+    usage_event, usage_err = _reserve_ai_usage(user, "image_convert", request=request, job_id=job_id)
+    if usage_err:
+        return usage_err
 
     image_id = request.POST.get("image_id", "").strip()
     uploaded = request.FILES.get("image")
@@ -1106,6 +1221,7 @@ def api_image_convert(request):
     if uploaded:
         v_err = _validate_upload(uploaded, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
         if v_err:
+            _finish_ai_usage(usage_event, success=False)
             return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
         record = Image_c.objects.create(owner=user, image=uploaded)
         saved_path = Path(settings.MEDIA_ROOT) / str(record.image)
@@ -1113,10 +1229,12 @@ def api_image_convert(request):
         if img_err:
             saved_path.unlink(missing_ok=True)
             record.delete()
+            _finish_ai_usage(usage_event, success=False)
             return _cors(JsonResponse({"ok": False, "error": img_err}, status=400))
     elif image_id.isdigit():
         record = get_object_or_404(Image_c, pk=int(image_id), owner=user)
     else:
+        _finish_ai_usage(usage_event, success=False)
         return _cors(JsonResponse({"ok": False, "error": "Please upload an image first."}, status=400))
 
     input_path = Path(settings.MEDIA_ROOT) / str(record.image)
@@ -1169,28 +1287,34 @@ def api_image_convert(request):
         return payload
 
     if use_async:
-        job_id = uuid.uuid4().hex[:16]
         ConversionJob.objects.create(job_id=job_id, owner=user, status="running", percent=20, stage="Upload received...")
 
         def _worker():
             try:
                 _run(job_id)
+                _finish_ai_usage(usage_event, success=True)
             except JobCancelledError:
                 output_path.unlink(missing_ok=True)
+                _finish_ai_usage(usage_event, success=False)
             except Exception as exc:
+                _finish_ai_usage(usage_event, success=False)
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
         _JOB_EXECUTOR.submit(_worker)
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
 
     try:
-        return _cors(JsonResponse(_run(None)))
+        result = _run(None)
+        _finish_ai_usage(usage_event, success=True)
+        return _cors(JsonResponse(result))
     except (RuntimeError, ValueError) as exc:
+        _finish_ai_usage(usage_event, success=False)
         msg = str(exc).strip()
         if any(k in msg.lower() for k in ("busy", "capacity", "instant style", "quota", "unsupported", "invalid", "read image")):
             return _cors(JsonResponse({"ok": False, "error": msg[:260]}, status=503 if "busy" in msg.lower() or "capacity" in msg.lower() else 400))
         return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
     except Exception as exc:
+        _finish_ai_usage(usage_event, success=False)
         return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
 
@@ -1226,7 +1350,7 @@ def api_video_convert(request):
     fil = _validate_style_id(raw_fil or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for video."}, status=400))
-    limit_err = _check_user_job_limits(user, is_cloud=False)
+    limit_err = _check_user_job_limits(user, is_cloud=False, check_daily_ai=False, tz_name=_request_timezone(request))
     if limit_err:
         return limit_err
     v_err = _validate_upload(uploaded, ALLOWED_VIDEO_EXTS, MAX_VIDEO_BYTES, "Video")
@@ -1245,6 +1369,10 @@ def api_video_convert(request):
         input_path.unlink(missing_ok=True)
         record.delete()
         return _cors(JsonResponse({"ok": False, "error": str(dur_exc)}, status=400))
+    job_id = uuid.uuid4().hex[:16] if use_async else ""
+    usage_event, usage_err = _reserve_ai_usage(user, "video_convert", request=request, job_id=job_id)
+    if usage_err:
+        return usage_err
     stem = Path(str(record.video)).stem
     out_rel = f"video/{stem}_{fil}.mp4"
     output_path = Path(settings.OUTPUT_DIRS) / out_rel
@@ -1295,25 +1423,30 @@ def api_video_convert(request):
         return payload
 
     if use_async:
-        job_id = uuid.uuid4().hex[:16]
         ConversionJob.objects.create(job_id=job_id, owner=user, status="running", percent=22, stage="Video uploaded...")
 
         def _worker():
             try:
                 _run(job_id)
+                _finish_ai_usage(usage_event, success=True)
             except JobCancelledError:
                 output_path.unlink(missing_ok=True)
                 if gif_path:
                     gif_path.unlink(missing_ok=True)
+                _finish_ai_usage(usage_event, success=False)
             except Exception as exc:
+                _finish_ai_usage(usage_event, success=False)
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
         _JOB_EXECUTOR.submit(_worker)
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
 
     try:
-        return _cors(JsonResponse(_run(None)))
+        result = _run(None)
+        _finish_ai_usage(usage_event, success=True)
+        return _cors(JsonResponse(result))
     except Exception as exc:
+        _finish_ai_usage(usage_event, success=False)
         return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
 
@@ -1343,7 +1476,7 @@ def api_gif_convert(request):
     fil = _validate_style_id(raw_fil or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for GIF."}, status=400))
-    limit_err = _check_user_job_limits(user, is_cloud=False)
+    limit_err = _check_user_job_limits(user, is_cloud=False, check_daily_ai=False, tz_name=_request_timezone(request))
     if limit_err:
         return limit_err
     v_err = _validate_upload(uploaded, ALLOWED_GIF_EXTS, MAX_VIDEO_BYTES, "GIF/Clip")
@@ -1361,6 +1494,10 @@ def api_gif_convert(request):
         max_width = 480
 
     record = Gif_c.objects.create(owner=user, source_file=uploaded)
+    job_id = uuid.uuid4().hex[:16] if use_async else ""
+    usage_event, usage_err = _reserve_ai_usage(user, "gif_convert", request=request, job_id=job_id)
+    if usage_err:
+        return usage_err
     input_path = Path(settings.MEDIA_ROOT) / str(record.source_file)
     stem = Path(str(record.source_file)).stem
     out_rel = f"gif/{stem}_{fil}.gif"
@@ -1402,23 +1539,28 @@ def api_gif_convert(request):
         return payload
 
     if use_async:
-        job_id = uuid.uuid4().hex[:16]
         ConversionJob.objects.create(job_id=job_id, owner=user, status="running", percent=22, stage="Clip uploaded...")
 
         def _worker():
             try:
                 _run(job_id)
+                _finish_ai_usage(usage_event, success=True)
             except JobCancelledError:
                 output_path.unlink(missing_ok=True)
+                _finish_ai_usage(usage_event, success=False)
             except Exception as exc:
+                _finish_ai_usage(usage_event, success=False)
                 _update_job(job_id, status="error", percent=100, stage="Failed", error=str(exc))
 
         _JOB_EXECUTOR.submit(_worker)
         return _cors(JsonResponse({"ok": True, "job_id": job_id}))
 
     try:
-        return _cors(JsonResponse(_run(None)))
+        result = _run(None)
+        _finish_ai_usage(usage_event, success=True)
+        return _cors(JsonResponse(result))
     except Exception as exc:
+        _finish_ai_usage(usage_event, success=False)
         return _cors(JsonResponse({"ok": False, "error": _safe_error_message(exc)}, status=500))
 
 
@@ -1595,17 +1737,49 @@ def api_auth_delete_account(request):
             _audit("account_delete_failed", request, user=user, email=user.email, detail="Invalid password during account deletion")
             return _cors(
                 JsonResponse(
-                    {"ok": False, "error": "Please enter your current password to confirm account deletion."},
+                    {"ok": False, "error": "Please enter your current password to confirm account deletion.", "code": "password_required"},
                     status=403,
                 )
             )
+    else:
+        otp_code = str(body.get("otp_code") or "").strip()
+        otp_key = f"delete:{user.email.lower()}"
+        otp_rec = EmailOTP.objects.filter(email=otp_key, expires_at__gt=timezone.now()).order_by("-created_at").first()
+        if not otp_code or not otp_rec:
+            return _cors(JsonResponse({
+                "ok": False,
+                "code": "otp_required",
+                "error": "Please enter the 6-digit code sent to your email to confirm account deletion.",
+            }, status=403))
+        if otp_rec.attempts >= 5:
+            otp_rec.delete()
+            return _cors(JsonResponse({"ok": False, "error": "Too many invalid codes. Request a new code."}, status=429))
+        if not secrets.compare_digest(otp_rec.code_hash, _hash_token(f"{otp_key}:{otp_code}")):
+            otp_rec.attempts += 1
+            otp_rec.save(update_fields=["attempts"])
+            return _cors(JsonResponse({"ok": False, "error": "Incorrect 6-digit verification code."}, status=400))
+        otp_rec.delete()
 
     user_email = user.email
     user_pk = user.pk
     creations_count = ConversionJob.objects.filter(owner=user).count()
     file_summary = _delete_user_files(user) or {"cloud_deleted": 0, "cloud_failed": []}
     failed_cloud = file_summary.get("cloud_failed") or []
-    outcome = "partial_cloud_failure" if failed_cloud else "success"
+    if failed_cloud:
+        _audit(
+            "account_delete_partial_failure",
+            request,
+            user=user,
+            email=user_email,
+            detail=f"Account kept because {len(failed_cloud)} cloud object(s) could not be deleted; user can retry.",
+        )
+        return _cors(JsonResponse({
+            "ok": False,
+            "code": "cloud_delete_incomplete",
+            "error": "Some cloud files could not be deleted yet, so your account was kept. Please try again shortly.",
+            "cloud_failed_count": len(failed_cloud),
+        }, status=502))
+    outcome = "success"
     with transaction.atomic():
         MobileAuthToken.objects.filter(user=user).delete()
         user.delete()
@@ -1684,6 +1858,50 @@ def api_account_export(request):
         for log in UserActivityLog.objects.filter(user=user).order_by("-created_at")
     ]
 
+    workspace = getattr(user, "workspace_sync", None)
+    try:
+        workspace_presets = json.loads(workspace.custom_presets_json or "[]") if workspace else []
+    except Exception:
+        workspace_presets = []
+    try:
+        workspace_favorites = json.loads(workspace.favorite_styles_json or "[]") if workspace else []
+    except Exception:
+        workspace_favorites = []
+    try:
+        workspace_preferences = json.loads(workspace.preferences_json or "{}") if workspace else {}
+    except Exception:
+        workspace_preferences = {}
+    share_links = [
+        {
+            "job_id": link.job_id,
+            "allow_download": link.allow_download,
+            "expires_at": link.expires_at.isoformat() if link.expires_at else None,
+            "revoked_at": link.revoked_at.isoformat() if link.revoked_at else None,
+            "views_count": link.views_count,
+            "created_at": link.created_at.isoformat() if link.created_at else None,
+        }
+        for link in CreationShareLink.objects.filter(owner=user).order_by("-created_at")
+    ]
+    sessions = [
+        {
+            "device_name": token.device_name,
+            "created_at": token.created_at.isoformat() if token.created_at else None,
+            "expires_at": token.expires_at.isoformat() if token.expires_at else None,
+        }
+        for token in MobileAuthToken.objects.filter(user=user, expires_at__gt=timezone.now()).order_by("-created_at")
+    ]
+    ai_usage = [
+        {
+            "kind": event.kind,
+            "status": event.status,
+            "job_id": event.job_id,
+            "timezone": event.timezone_name,
+            "created_at": event.created_at.isoformat() if event.created_at else None,
+            "completed_at": event.completed_at.isoformat() if event.completed_at else None,
+        }
+        for event in AiUsageEvent.objects.filter(user=user).order_by("-created_at")
+    ]
+
     export_payload = {
         "exported_at_utc": timezone.now().isoformat(),
         "service": "Celora Studio",
@@ -1699,52 +1917,64 @@ def api_account_export(request):
         },
         "policy_acceptances": acceptances,
         "creations": creations,
+        "workspace": {
+            "custom_presets": workspace_presets,
+            "favorite_styles": workspace_favorites,
+            "preferences": workspace_preferences,
+        },
+        "share_links": share_links,
+        "active_sessions": sessions,
+        "ai_usage": ai_usage,
         "recent_activity": activities,
     }
 
     req_fmt = (request.GET.get("format") or "json").strip().lower()
     if req_fmt == "zip":
-        import io
+        import tempfile
         import zipfile
 
         output_root = Path(settings.OUTPUT_DIRS).resolve()
-        buf = io.BytesIO()
-        max_zip_bytes = 40 * 1024 * 1024  # 40 MB memory-safe cap on Render free tier
+        # Batch 6: no arbitrary 40 MB total cap. Spool to disk after 8 MB so
+        # large exports do not exhaust Render free-tier memory.
+        buf = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
         written_bytes = 0
         included_files = 0
         skipped_media = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for jid, fname, out_rel, spath in media_sources:
-                if written_bytes >= max_zip_bytes:
-                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "zip_40mb_cap"})
-                    continue
-                raw_media = None
+                safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(fname).name)[:80] or f"{jid}.bin"
+                archive_name = f"creations/{jid}_{safe_name}"
+                local_fp = None
                 if out_rel:
-                    local_fp = (output_root / out_rel.lstrip("/")).resolve()
-                    if _is_path_within(output_root, local_fp) and local_fp.is_file():
-                        try:
-                            raw_media = local_fp.read_bytes()
-                        except OSError:
-                            raw_media = None
-                if raw_media is None and spath:
-                    raw_media = cloud_storage.download_bytes(spath, max_bytes=12 * 1024 * 1024)
-                if raw_media and (written_bytes + len(raw_media) <= max_zip_bytes):
-                    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(fname).name)[:80] or f"{jid}.bin"
-                    zf.writestr(f"creations/{jid}_{safe_name}", raw_media)
+                    candidate = (output_root / out_rel.lstrip("/")).resolve()
+                    if _is_path_within(output_root, candidate) and candidate.is_file():
+                        local_fp = candidate
+                if local_fp is not None:
+                    try:
+                        zf.write(local_fp, archive_name)
+                        written_bytes += local_fp.stat().st_size
+                        included_files += 1
+                        continue
+                    except OSError:
+                        pass
+                raw_media = cloud_storage.download_bytes(spath, max_bytes=64 * 1024 * 1024) if spath else None
+                if raw_media:
+                    zf.writestr(archive_name, raw_media)
                     written_bytes += len(raw_media)
                     included_files += 1
                 elif out_rel or spath:
-                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "file_unavailable_or_over_12mb"})
+                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "file_unavailable_or_over_64mb"})
             export_payload["export_summary"] = {
                 "included_media_files": included_files,
+                "included_media_bytes": written_bytes,
                 "skipped_media_files": len(skipped_media),
                 "zip_truncated": len(skipped_media) > 0,
                 "skipped_details": skipped_media,
             }
             zf.writestr("account_data.json", json.dumps(export_payload, indent=2, ensure_ascii=False))
-        _audit("account_data_export", request, user=user, detail=f"Exported complete ZIP ({len(creations)} creations, {included_files} media files)")
-        resp = HttpResponse(buf.getvalue(), content_type="application/zip")
-        resp["Content-Disposition"] = 'attachment; filename="celora-account-export.zip"'
+        buf.seek(0)
+        _audit("account_data_export", request, user=user, detail=f"Exported ZIP ({len(creations)} creations, {included_files} media files)")
+        resp = FileResponse(buf, content_type="application/zip", as_attachment=True, filename="celora-account-export.zip")
         return _cors(resp)
 
     _audit("account_data_export", request, user=user, detail=f"Exported personal data JSON ({len(creations)} creations)")
@@ -1906,6 +2136,9 @@ def api_job_cancel(request, job_id):
                 status=409,
             )
         )
+    AiUsageEvent.objects.filter(user=user, job_id=job_id, status="reserved").update(
+        status="failed", completed_at=timezone.now()
+    )
     return _cors(JsonResponse({"ok": True, "status": "cancelled"}))
 
 
@@ -2527,7 +2760,7 @@ def api_video_generate(request):
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
 
-    limit_err = _check_user_job_limits(user, is_cloud=True)
+    limit_err = _check_user_job_limits(user, is_cloud=True, check_daily_ai=False, tz_name=_request_timezone(request))
     if limit_err:
         return limit_err
 
@@ -2586,6 +2819,9 @@ def api_video_generate(request):
             return _cors(JsonResponse({"ok": False, "error": str(dur_exc)}, status=400))
 
     job_id = uuid.uuid4().hex[:16]
+    usage_event, usage_err = _reserve_ai_usage(user, f"video_generate_{mode}", request=request, job_id=job_id)
+    if usage_err:
+        return usage_err
     filename = f"celora_{mode}_{job_id}.mp4"
     out_rel = f"video/{filename}"
     output_path = Path(settings.OUTPUT_DIRS) / out_rel
@@ -2624,8 +2860,10 @@ def api_video_generate(request):
             )
             if _is_job_cancelled(job_id):
                 output_path.unlink(missing_ok=True)
+                _finish_ai_usage(usage_event, success=False)
                 return
             if not ok or not output_path.is_file():
+                _finish_ai_usage(usage_event, success=False)
                 _update_job(job_id, status="error", error=msg)
                 return
 
@@ -2642,8 +2880,10 @@ def api_video_generate(request):
                 "duration": duration_sec,
             }
             _audit("pro_video_generate", request, user=user, detail=f"{mode}: {prompt[:80]}")
+            _finish_ai_usage(usage_event, success=True)
             _update_job(job_id, status="done", percent=100, stage="Video ready!", result=payload)
         except Exception as exc:
+            _finish_ai_usage(usage_event, success=False)
             logger.exception("Pro video generation worker error (job=%s)", job_id)
             _update_job(job_id, status="error", error="Video generation could not complete right now. Please try again shortly.")
 
@@ -2766,6 +3006,9 @@ def api_inpaint_remove(request):
             if p_err:
                 return _cors(JsonResponse({"ok": False, "error": p_err}, status=400))
 
+        usage_event, usage_err = _reserve_ai_usage(user, "inpaint_remove", request=request)
+        if usage_err:
+            return usage_err
         from .cartoon_engine import generative_remove_bgr, seamless_heal_bgr
 
         if mode == "ai":
@@ -2779,16 +3022,20 @@ def api_inpaint_remove(request):
 
         ok_enc, enc = cv2.imencode(".jpg", healed, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
         if not ok_enc:
+            _finish_ai_usage(usage_event, success=False)
             return _cors(JsonResponse({"ok": False, "error": "Failed to encode healed image."}, status=500))
 
         b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
         _audit("inpaint_remove", request, user=user, detail=f"Object remove ({w}x{h}, mode={mode}, engine={engine_used})")
+        _finish_ai_usage(usage_event, success=True)
         return _cors(JsonResponse({
             "ok": True,
             "image_data": f"data:image/jpeg;base64,{b64}",
             "engine_used": engine_used,
         }))
     except Exception:
+        if "usage_event" in locals():
+            _finish_ai_usage(usage_event, success=False)
         return _cors(JsonResponse({"ok": False, "error": "Object remove failed. Please try a smaller brush area."}, status=500))
 
 
@@ -2840,17 +3087,23 @@ def api_auto_mask(request):
         if h * w > 25_000_000:
             return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
 
+        usage_event, usage_err = _reserve_ai_usage(user, "auto_mask", request=request)
+        if usage_err:
+            return usage_err
         png_bytes = generate_auto_mask_png(img_bgr, target=target)
         b64 = _b64.b64encode(png_bytes).decode("ascii")
         _audit("auto_mask", request, user=user, detail=f"Auto-mask ({target}, {w}x{h})")
+        _finish_ai_usage(usage_event, success=True)
         return _cors(JsonResponse({
             "ok": True,
             "target": target,
             "mask_data": f"data:image/png;base64,{b64}",
         }))
     except Exception as exc:
+        if "usage_event" in locals():
+            _finish_ai_usage(usage_event, success=False)
         logger.exception("Auto-mask failed")
-        return _cors(JsonResponse({"ok": False, "error": f"Auto-mask failed: {exc}"}, status=500))
+        return _cors(JsonResponse({"ok": False, "error": "Auto-mask failed. Please try again."}, status=500))
 
 
 @csrf_exempt
@@ -2873,10 +3126,6 @@ def api_portrait_retouch(request):
     )
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
-    daily_err = _check_daily_ai_limit(user, tz_name=request.headers.get("X-User-Timezone", ""))
-    if daily_err:
-        return daily_err
-
     up_img = request.FILES.get("image")
     if not up_img:
         return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
@@ -2912,21 +3161,28 @@ def api_portrait_retouch(request):
         if h * w > 25_000_000:
             return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
 
+        usage_event, usage_err = _reserve_ai_usage(user, "portrait_retouch", request=request)
+        if usage_err:
+            return usage_err
         out_bgr, faces_n = retouch_portrait_bgr(
             img_bgr, smooth=smooth, blemish=blemish, brighten=brighten, eyes=eyes, teeth=teeth
         )
         ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
         if not ok_enc:
+            _finish_ai_usage(usage_event, success=False)
             return _cors(JsonResponse({"ok": False, "error": "Failed to encode retouched image."}, status=500))
 
         b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
         _audit("portrait_retouch", request, user=user, detail=f"Portrait retouch ({w}x{h}, faces={faces_n})")
+        _finish_ai_usage(usage_event, success=True)
         return _cors(JsonResponse({
             "ok": True,
             "image_data": f"data:image/jpeg;base64,{b64}",
             "faces_detected": faces_n,
         }))
     except Exception:
+        if "usage_event" in locals():
+            _finish_ai_usage(usage_event, success=False)
         logger.exception("Portrait retouch failed")
         return _cors(JsonResponse({"ok": False, "error": "Portrait retouch failed. Please try again."}, status=500))
 
@@ -2997,16 +3253,21 @@ def api_generative_expand(request):
             return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
 
         hf_token = _resolve_hf_token(request, user) if mode == "ai" else None
+        usage_event, usage_err = _reserve_ai_usage(user, "generative_expand", request=request)
+        if usage_err:
+            return usage_err
         out_bgr, engine_used = generative_expand_bgr(
             img_bgr, aspect=aspect, pad_pct=pad_pct, mode=mode, prompt_hint=prompt_hint, hf_token_override=hf_token
         )
         oh, ow = out_bgr.shape[:2]
         ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
         if not ok_enc:
+            _finish_ai_usage(usage_event, success=False)
             return _cors(JsonResponse({"ok": False, "error": "Failed to encode expanded image."}, status=500))
 
         b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
         _audit("generative_expand", request, user=user, detail=f"Expand ({w}x{h}->{ow}x{oh}, aspect={aspect}, engine={engine_used})")
+        _finish_ai_usage(usage_event, success=True)
         return _cors(JsonResponse({
             "ok": True,
             "image_data": f"data:image/jpeg;base64,{b64}",
@@ -3015,6 +3276,8 @@ def api_generative_expand(request):
             "engine_used": engine_used,
         }))
     except Exception:
+        if "usage_event" in locals():
+            _finish_ai_usage(usage_event, success=False)
         logger.exception("Generative expand failed")
         return _cors(JsonResponse({"ok": False, "error": "Generative expand failed. Please try again."}, status=500))
 
@@ -3080,16 +3343,21 @@ def api_upscale(request):
         if h * w > 25_000_000:
             return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
 
+        usage_event, usage_err = _reserve_ai_usage(user, "upscale", request=request)
+        if usage_err:
+            return usage_err
         out_bgr = upscale_and_denoise_bgr(img_bgr, scale=scale, sharpen=sharpen, denoise=denoise)
         del img_bgr, img_arr
         import gc as _gc; _gc.collect()
         oh, ow = out_bgr.shape[:2]
         ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
         if not ok_enc:
+            _finish_ai_usage(usage_event, success=False)
             return _cors(JsonResponse({"ok": False, "error": "Failed to encode upscaled image."}, status=500))
 
         b64 = _b64.b64encode(enc.tobytes()).decode("ascii")
         _audit("upscale", request, user=user, detail=f"Upscale {scale}x ({w}x{h}->{ow}x{oh})")
+        _finish_ai_usage(usage_event, success=True)
         return _cors(JsonResponse({
             "ok": True,
             "image_data": f"data:image/jpeg;base64,{b64}",
@@ -3098,6 +3366,8 @@ def api_upscale(request):
             "scale": scale,
         }))
     except Exception:
+        if "usage_event" in locals():
+            _finish_ai_usage(usage_event, success=False)
         logger.exception("Upscale failed")
         return _cors(JsonResponse({"ok": False, "error": "Upscale failed. Please try again."}, status=500))
 
@@ -3122,10 +3392,6 @@ def api_bg_remove(request):
     )
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
-    daily_err = _check_daily_ai_limit(user, tz_name=request.headers.get("X-User-Timezone", ""))
-    if daily_err:
-        return daily_err
-
     up_img = request.FILES.get("image")
     if not up_img:
         return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
@@ -3157,9 +3423,13 @@ def api_bg_remove(request):
         if h * w > 25_000_000:
             return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
 
+        usage_event, usage_err = _reserve_ai_usage(user, "background_studio", request=request)
+        if usage_err:
+            return usage_err
         raw_bytes, mime = background_studio_bgr(img_bgr, bg_mode=bg_mode, blur_strength=blur_strength)
         b64 = _b64.b64encode(raw_bytes).decode("ascii")
         _audit("bg_studio", request, user=user, detail=f"Background studio ({bg_mode}, {w}x{h})")
+        _finish_ai_usage(usage_event, success=True)
         return _cors(JsonResponse({
             "ok": True,
             "bg_mode": bg_mode,
@@ -3167,6 +3437,8 @@ def api_bg_remove(request):
             "image_data": f"data:{mime};base64,{b64}",
         }))
     except Exception:
+        if "usage_event" in locals():
+            _finish_ai_usage(usage_event, success=False)
         logger.exception("Background studio failed")
         return _cors(JsonResponse({"ok": False, "error": "Background studio failed. Please try again."}, status=500))
 

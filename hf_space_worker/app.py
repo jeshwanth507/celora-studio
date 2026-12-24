@@ -3,6 +3,9 @@ import gc
 import hmac
 import json
 import os
+import threading
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -98,18 +101,52 @@ def run_onnx_bgr(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> np.
 
 
 MAX_B64_CHARS = 16 * 1024 * 1024  # ~12 MB raw image limit
-WORKER_SECRET = os.getenv("CELORA_WORKER_SECRET", "").strip()
+WORKER_SECRET = os.getenv('CELORA_WORKER_SECRET', '').strip()
+WORKER_REQUIRE_SECRET = os.getenv('CELORA_WORKER_REQUIRE_SECRET', 'False').strip().lower() in ('true', '1', 'yes')
+_RATE_LOCK = threading.Lock()
+_RATE_HITS = defaultdict(deque)
+_RATE_LIMIT = max(1, int(os.getenv("CELORA_WORKER_RATE_LIMIT", "60")))
+_RATE_WINDOW_SEC = max(60, int(os.getenv("CELORA_WORKER_RATE_WINDOW_SEC", "600")))
+
+
+def _worker_client_key(request: gr.Request = None) -> str:
+    try:
+        if request is not None and getattr(request, "client", None) and request.client.host:
+            return str(request.client.host)
+    except Exception:
+        pass
+    return "unknown"
+
+
+def _check_worker_rate_limit(request: gr.Request = None) -> None:
+    now = time.time()
+    key = _worker_client_key(request)
+    with _RATE_LOCK:
+        hits = _RATE_HITS[key]
+        while hits and now - hits[0] >= _RATE_WINDOW_SEC:
+            hits.popleft()
+        if len(hits) >= _RATE_LIMIT:
+            raise gr.Error("Worker rate limit reached. Please try again later.")
+        hits.append(now)
+        if len(_RATE_HITS) > 1000:
+            stale = [k for k, v in _RATE_HITS.items() if not v or now - v[-1] >= _RATE_WINDOW_SEC]
+            for stale_key in stale[:500]:
+                _RATE_HITS.pop(stale_key, None)
 
 
 def _verify_worker_auth(request: gr.Request = None) -> None:
-    """P0 #17: Reject unauthorized public API calls when CELORA_WORKER_SECRET is configured."""
+    """Reject unauthorized public API calls; fail closed when required."""
     if not WORKER_SECRET:
+        if WORKER_REQUIRE_SECRET:
+            raise gr.Error("Worker secret is not configured.")
+        _check_worker_rate_limit(request)
         return
     provided = ""
     if request is not None and getattr(request, "headers", None):
         provided = (request.headers.get("x-celora-secret") or request.headers.get("X-Celora-Secret") or "").strip()
     if not provided or not hmac.compare_digest(provided, WORKER_SECRET):
         raise gr.Error("Unauthorized worker request.")
+    _check_worker_rate_limit(request)
 
 
 def _decode_validated_b64(image_b64: str) -> np.ndarray:

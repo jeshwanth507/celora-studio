@@ -29,3 +29,16 @@ npx cap sync android
 ```
 
 Operated by **Jeshwanth Pamidi** · Hyderabad, Telangana, India.
+
+
+## Production Configuration Checklist (Batch 6)
+
+Before deploying Batch 6:
+
+1. Run database migrations. Batch 6 adds `ai_usage_events` for accurate daily AI quota counting across synchronous and asynchronous tools.
+2. In Supabase Storage, set the `celora-creations` bucket to **Private**.
+3. In Render, set `SUPABASE_PRIVATE_BUCKET=True` (already the `render.yaml` default).
+4. Generate one long random `CELORA_WORKER_SECRET` and set the **same value** in Render and in the Hugging Face worker Space secrets.
+5. In the Hugging Face worker Space, set `CELORA_WORKER_REQUIRE_SECRET=True` so the worker fails closed if its secret is missing.
+6. Verify `/health` reports `private_bucket: true` and `worker_secret_configured: true` after deployment.
+7. Existing creations that only have old public Supabase URLs may stop loading after the bucket is made private unless their `storage_path` is present so Celora can mint a fresh signed URL.

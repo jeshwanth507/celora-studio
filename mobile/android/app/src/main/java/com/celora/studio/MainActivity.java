@@ -24,18 +24,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     private String[] getRequiredPermissions() {
-        List<String> perms = new ArrayList<>();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.READ_MEDIA_IMAGES);
-            perms.add(Manifest.permission.READ_MEDIA_VIDEO);
-            perms.add(Manifest.permission.POST_NOTIFICATIONS);
-        } else {
-            perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
-                perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
-            }
+        // Batch 6: the system photo/file picker needs no broad media permission.
+        // Only legacy Android needs write access for Documents export.
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            return new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE};
         }
-        return perms.toArray(new String[0]);
+        return new String[0];
     }
 
     private boolean checkAllGranted() {

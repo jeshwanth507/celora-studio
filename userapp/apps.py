@@ -17,18 +17,25 @@ class UserappConfig(AppConfig):
             return
         try:
             from django.utils import timezone
-            from userapp.models import ConversionJob
+            from userapp.models import AiUsageEvent, ConversionJob
 
             cutoff = timezone.now() - timedelta(minutes=15)
-            recovered = ConversionJob.objects.filter(
-                status__in=("queued", "running"),
-                created_at__lt=cutoff,
-            ).update(
+            stale_job_ids = list(
+                ConversionJob.objects.filter(
+                    status__in=("queued", "running"),
+                    created_at__lt=cutoff,
+                ).values_list("job_id", flat=True)
+            )
+            recovered = ConversionJob.objects.filter(job_id__in=stale_job_ids).update(
                 status="error",
                 percent=100,
                 stage="Interrupted by server restart",
                 error="The server restarted while this job was running. Please try again.",
             )
+            if stale_job_ids:
+                AiUsageEvent.objects.filter(job_id__in=stale_job_ids, status="reserved").update(
+                    status="failed", completed_at=timezone.now()
+                )
             if recovered:
                 logger.info("Recovered %d orphaned conversion job(s) on startup.", recovered)
         except Exception:
