@@ -838,18 +838,25 @@ def api_owner_delete_creation(request, job_id: str):
     if job.result_json:
         try:
             res = json.loads(job.result_json)
-            storage_path = res.get("cloud_storage_path") or ""
+            # P0 #13: Check both storage_path & cloud_storage_path, and delete via out_rel/gif_rel with correct path-containment order
+            storage_path = (res.get("storage_path") or res.get("cloud_storage_path") or "").strip()
             if storage_path:
                 try:
                     cloud_storage.delete_object(storage_path)
                 except Exception:
                     pass
-            fname = res.get("filename") or ""
+            out_dir = Path(getattr(settings, "OUTPUT_DIRS", Path(settings.MEDIA_ROOT) / "output")).resolve()
+            for rel_key in ("out_rel", "gif_rel"):
+                rel_val = (res.get(rel_key) or "").strip()
+                if rel_val:
+                    fp = (out_dir / rel_val).resolve()
+                    if _is_path_within(out_dir, fp) and fp.is_file():
+                        fp.unlink(missing_ok=True)
+            fname = (res.get("filename") or "").strip()
             if fname:
-                out_dir = Path(getattr(settings, "OUTPUT_DIRS", Path(settings.MEDIA_ROOT) / "output"))
-                fp = (out_dir / Path(fname).name).resolve()
-                if _is_path_within(fp, out_dir.resolve()) and fp.exists():
-                    fp.unlink(missing_ok=True)
+                fp_flat = (out_dir / Path(fname).name).resolve()
+                if _is_path_within(out_dir, fp_flat) and fp_flat.is_file():
+                    fp_flat.unlink(missing_ok=True)
         except Exception:
             pass
 

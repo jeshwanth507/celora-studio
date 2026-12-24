@@ -168,9 +168,7 @@ def _resolve_hf_token(request, user):
       when the Studio Pro toggle (`use_pro_token=1`) is turned ON.
     - Free users (or Pro users with the toggle OFF) strictly use the normal `HF_TOKEN`.
     """
-    explicit = (request.headers.get("X-HF-Token") or request.POST.get("hf_token") or "").strip()
-    if explicit:
-        return explicit
+    # P0 #7: Never trust client-supplied HF tokens from headers/POST; enforce server-side Pro isolation.
     use_pro = _is_truthy(
         request.POST.get("use_pro_token")
         or request.headers.get("X-Pro-Engine")
@@ -183,20 +181,60 @@ def _resolve_hf_token(request, user):
     return None
 
 
-def _check_user_job_limits(user, is_cloud: bool = False):
-    """Enforce 1 active conversion job per user and hourly Cloud HD quota protection."""
-    cutoff = timezone.now() - timedelta(minutes=10)
-    if ConversionJob.objects.filter(
+def _expire_stale_jobs(user, max_age_minutes: int = 15) -> None:
+    """Auto-expire orphaned queued/running jobs older than max_age_minutes so users are never stuck."""
+    stale_cutoff = timezone.now() - timedelta(minutes=max_age_minutes)
+    ConversionJob.objects.filter(
         owner=user,
         status__in=("queued", "running"),
-        created_at__gte=cutoff,
-    ).exists():
+        created_at__lt=stale_cutoff,
+    ).update(status="error", percent=100, stage="Timed out", error="Job timed out. Please try again.")
+
+
+def _check_daily_ai_limit(user, tz_name: str = ""):
+    """P0 #3: Enforce Free daily AI quota server-side (Pro & Owner are unlimited)."""
+    from userapp.owner_views import is_owner_user
+    if is_owner_user(user) or getattr(user, "has_active_pro", False):
+        return None
+    free_limit = max(1, int(os.getenv("CELORA_FREE_DAILY_AI_LIMIT", "5")))
+    used = _get_daily_ai_usage(user, tz_name=tz_name)
+    if used >= free_limit:
         return _cors(
             JsonResponse(
-                {"ok": False, "error": "You already have a conversion in progress. Please wait or cancel it first."},
+                {
+                    "ok": False,
+                    "code": "daily_ai_limit_reached",
+                    "error": f"You've used all {free_limit}/{free_limit} free AI generations today. Upgrade to Celora PRO or invite a friend for unlimited AI.",
+                    "daily_ai_used": used,
+                    "daily_ai_limit": free_limit,
+                },
                 status=429,
             )
         )
+    return None
+
+
+def _check_user_job_limits(user, is_cloud: bool = False, check_daily_ai: bool = True, tz_name: str = ""):
+    """P0 #6 & #3: Unified active-job cap (1 Free / 2 Pro), Free daily AI cap, and hourly Cloud HD quota."""
+    from userapp.owner_views import is_owner_user
+    _expire_stale_jobs(user, max_age_minutes=15)
+    is_privileged = is_owner_user(user) or getattr(user, "has_active_pro", False)
+    max_active = 2 if is_privileged else 1
+    active_count = ConversionJob.objects.filter(
+        owner=user,
+        status__in=("queued", "running"),
+    ).count()
+    if active_count >= max_active:
+        msg = (
+            "You already have 2 active jobs running. Please wait for one to finish."
+            if max_active > 1
+            else "You already have the maximum active jobs in progress. Please wait or cancel it first."
+        )
+        return _cors(JsonResponse({"ok": False, "error": msg}, status=429))
+    if check_daily_ai:
+        daily_err = _check_daily_ai_limit(user, tz_name=tz_name)
+        if daily_err:
+            return daily_err
     if is_cloud and not getattr(user, "has_active_pro", False):
         limit = int(os.getenv("CLOUD_HD_HOURLY_LIMIT", "15"))
         if limit > 0:
@@ -440,13 +478,29 @@ def _audit(event_type: str, request=None, user=None, email: str = "", device_nam
         pass
 
 
-def _get_daily_ai_usage(user: MyUser) -> int:
+def _get_daily_ai_usage(user: MyUser, tz_name: str = "") -> int:
+    """Count today's AI jobs accurately: exclude failed/error/cancelled jobs and saved darkroom edits."""
     try:
-        day_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        return ConversionJob.objects.filter(
-            owner=user,
-            created_at__gte=day_start,
-        ).exclude(status="failed").count()
+        now_utc = timezone.now()
+        day_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+        if tz_name:
+            try:
+                from zoneinfo import ZoneInfo
+                tz = ZoneInfo(tz_name.strip())
+                local_now = now_utc.astimezone(tz)
+                day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+            except Exception:
+                pass
+        return (
+            ConversionJob.objects.filter(
+                owner=user,
+                created_at__gte=day_start,
+            )
+            .exclude(status__in=("failed", "error", "cancelled"))
+            .exclude(stage="Saved to My Creations")
+            .exclude(result_json__contains='"is_pro_edit": true')
+            .count()
+        )
     except Exception:
         return 0
 
@@ -635,9 +689,9 @@ def api_auth_register(request):
     device = _sanitize_text(body.get("device_name", "Celora App"), max_len=80, default="Celora App")
 
     raw_terms = body.get("accepted_terms", None)
-    if raw_terms is not None and not _is_truthy(raw_terms):
-        return _cors(JsonResponse({"ok": False, "error": "Please agree to the Terms & Conditions and Privacy Policy to register."}, status=400))
-    terms_accepted = _is_truthy(raw_terms) if raw_terms is not None else False
+    if not _is_truthy(raw_terms):
+        return _cors(JsonResponse({"ok": False, "error": "Please agree to the Terms & Conditions and acknowledge the Privacy Policy to register."}, status=400))
+    terms_accepted = True
 
     if not email or "@" not in email:
         return _cors(JsonResponse({"ok": False, "error": "Please enter a valid email address."}, status=400))
@@ -912,9 +966,15 @@ def api_job_status(request, job_id):
         "percent": job.percent,
         "stage": job.stage,
         "error": job.error or None,
-        "result": json.loads(job.result_json) if job.result_json else None,
+        "result": None,
     }
+    if job.result_json:
+        try:
+            payload["result"] = json.loads(job.result_json)
+        except (ValueError, TypeError):
+            payload["result"] = None
     return _cors(JsonResponse(payload))
+
 
 
 @csrf_exempt
@@ -947,17 +1007,6 @@ def _check_conversion_quota(user, bucket: str, max_hits: int, window_sec: int = 
     )
     if not ok_rl:
         return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
-    stale_cutoff = timezone.now() - timedelta(minutes=15)
-    active_jobs = ConversionJob.objects.filter(
-        owner=user,
-        status__in=("queued", "running"),
-        created_at__gte=stale_cutoff,
-    ).count()
-    if active_jobs >= 2:
-        return _cors(JsonResponse({
-            "ok": False,
-            "error": "You already have 2 active jobs running. Please wait for one to finish.",
-        }, status=429))
     return None
 
 
@@ -1681,9 +1730,33 @@ def api_job_cancel(request, job_id):
     job = ConversionJob.objects.filter(job_id=job_id, owner=user).first()
     if not job:
         return _cors(JsonResponse({"ok": False, "error": "Job not found."}, status=404))
-    if job.status == "running":
-        ConversionJob.objects.filter(job_id=job_id, owner=user, status="running").update(
-            status="cancelled", stage="Cancelled by user", error="Cancelled by user."
+    if job.status not in ("queued", "running"):
+        return _cors(
+            JsonResponse(
+                {
+                    "ok": False,
+                    "error": f"Cannot cancel job because it is already '{job.status}'.",
+                    "status": job.status,
+                },
+                status=409,
+            )
+        )
+    updated = ConversionJob.objects.filter(
+        job_id=job_id, owner=user, status__in=("queued", "running")
+    ).update(
+        status="cancelled", stage="Cancelled by user", error="Cancelled by user."
+    )
+    if not updated:
+        job.refresh_from_db()
+        return _cors(
+            JsonResponse(
+                {
+                    "ok": False,
+                    "error": f"Cannot cancel job because it is already '{job.status}'.",
+                    "status": job.status,
+                },
+                status=409,
+            )
         )
     return _cors(JsonResponse({"ok": True, "status": "cancelled"}))
 
@@ -1713,9 +1786,8 @@ def _cleanup_old_files(max_age_hours: int = 24, force: bool = False) -> None:
                 except OSError:
                     pass
 
-    # Prune expired DB rows so history & media tables stay in sync with disk
-    cutoff_dt = timezone.now() - timedelta(hours=max_age_hours)
-    ConversionJob.objects.filter(created_at__lt=cutoff_dt).delete()
+    # P0 #1: Never wipe 7-day Cloud Gallery ConversionJob rows at 24h!
+    # Only prune legacy local-only media records; 7-day ConversionJob retention is handled by purge_expired_cloud_creations().
     for rec in Image_c.objects.all():
         if rec.image and not (media_root / str(rec.image)).is_file():
             rec.delete()
@@ -1976,10 +2048,41 @@ def api_creations_save(request):
     if not raw_bytes or len(raw_bytes) > MAX_IMAGE_BYTES:
         return _cors(JsonResponse({"ok": False, "error": "Image size exceeds limit."}, status=400))
 
+    # P0 #9: Sanitize title and decode/re-encode through Pillow to validate image & strip EXIF/GPS metadata
+    title = _sanitize_text(title, max_len=80, default="Pro Darkroom Edit")
+    try:
+        import io
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(raw_bytes)) as probe:
+            probe.verify()
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.width * img.height > 25_000_000:
+                return _cors(JsonResponse({"ok": False, "error": "Image dimensions exceed maximum allowed resolution."}, status=400))
+            buf = io.BytesIO()
+            if ext == ".png":
+                if img.mode not in ("RGB", "RGBA", "L", "LA"):
+                    img = img.convert("RGBA")
+                img.save(buf, format="PNG", optimize=True)
+                content_type = "image/png"
+            elif ext == ".webp":
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGB")
+                img.save(buf, format="WEBP", quality=92)
+                content_type = "image/webp"
+            else:
+                ext = ".jpg"
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.save(buf, format="JPEG", quality=92, optimize=True)
+                content_type = "image/jpeg"
+            raw_bytes = buf.getvalue()
+    except Exception:
+        return _cors(JsonResponse({"ok": False, "error": "Uploaded file is not a valid image."}, status=400))
+
     job_id = uuid.uuid4().hex[:16]
     filename = f"celora_edit_{job_id}{ext}"
     out_rel = f"image/{filename}"
-    content_type = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
 
     storage_path = f"u{user.id}/{job_id}_{filename}"
     cloud_url = cloud_storage.upload_bytes(raw_bytes, storage_path, content_type=content_type)
@@ -2929,23 +3032,32 @@ def _grant_pro_days(user: MyUser, days: int, granted_by: str = "referral") -> No
 
 
 def _apply_referral_reward(user: MyUser, raw_code: str):
+    """P0 #10: Atomic referral redemption with row-level locking to prevent race/double-redeem."""
+    from django.db.models import F
+
     code = re.sub(r"[^A-Z0-9]", "", str(raw_code or "").strip().upper())[:16]
     if not code:
         return False, "Please enter a valid referral code."
-    if user.referred_by_id:
-        return False, "You have already redeemed a referral code."
     if user.ensure_referral_code() == code:
         return False, "You cannot redeem your own referral code."
-    referrer = MyUser.objects.filter(referral_code=code, is_active=True).first()
-    if not referrer or referrer.pk == user.pk:
-        return False, "Referral code not found. Double-check and try again."
 
-    _grant_pro_days(user, REFERRAL_REWARD_DAYS, granted_by=f"referral:{referrer.referral_code}")
-    _grant_pro_days(referrer, REFERRAL_REWARD_DAYS, granted_by=f"invite:{user.email}")
-    user.referred_by = referrer
-    user.save(update_fields=["referred_by"])
-    referrer.referral_count = int(referrer.referral_count or 0) + 1
-    referrer.save(update_fields=["referral_count"])
+    with transaction.atomic():
+        locked_user = MyUser.objects.select_for_update().filter(pk=user.pk, is_active=True).first()
+        if not locked_user:
+            return False, "Account not found."
+        if locked_user.referred_by_id:
+            return False, "You have already redeemed a referral code."
+        referrer = MyUser.objects.select_for_update().filter(referral_code=code, is_active=True).first()
+        if not referrer or referrer.pk == locked_user.pk:
+            return False, "Referral code not found. Double-check and try again."
+
+        _grant_pro_days(locked_user, REFERRAL_REWARD_DAYS, granted_by=f"referral:{referrer.referral_code}")
+        _grant_pro_days(referrer, REFERRAL_REWARD_DAYS, granted_by=f"invite:{locked_user.email}")
+        locked_user.referred_by = referrer
+        locked_user.save(update_fields=["referred_by"])
+        MyUser.objects.filter(pk=referrer.pk).update(referral_count=F("referral_count") + 1)
+
+    user.refresh_from_db()
     return True, f"Unlocked +{REFERRAL_REWARD_DAYS} days of Celora PRO for you and your friend!"
 
 
@@ -2976,6 +3088,14 @@ def api_referral_redeem(request):
     user = _get_bearer_user(request)
     if not user:
         return _cors(JsonResponse({"ok": False, "error": "Sign in required."}, status=401))
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"ref_redeem:{user.id}:{_client_ip(request)}",
+        max_hits=5,
+        window_sec=3600,
+        msg="Too many referral attempts. Please try again later.",
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
     try:
         body = json.loads(request.body.decode("utf-8")) if request.content_type == "application/json" else request.POST
     except Exception:

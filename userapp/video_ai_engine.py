@@ -280,14 +280,21 @@ def _call_space_video_rest(
                         if not vid_url:
                             logger.warning("Gradio Space %s completed with no video URL: %s", space_id, payload_str[:200])
                             return None, False
-                        dl = session.get(vid_url, stream=True, timeout=60)
-                        if dl.status_code != 200:
+                        from urllib.parse import urlparse as _urlparse
+                        from userapp.cartoon_engine import _safe_provider_download
+                        try:
+                            vid_bytes = _safe_provider_download(
+                                vid_url,
+                                headers=dict(session.headers),
+                                timeout=60,
+                                max_bytes=80 * 1024 * 1024,
+                                allowed_hosts=[_urlparse(host).hostname],
+                            )
+                        except Exception as dl_exc:
+                            logger.warning("Blocked/failed video download from %s: %s", space_id, dl_exc)
                             return None, False
                         tmp_mp4 = Path(tempfile.mkstemp(prefix="celora_vid_", suffix=".mp4")[1])
-                        with open(tmp_mp4, "wb") as out_f:
-                            for chunk in dl.iter_content(chunk_size=65536):
-                                if chunk:
-                                    out_f.write(chunk)
+                        tmp_mp4.write_bytes(vid_bytes)
                         if tmp_mp4.is_file() and tmp_mp4.stat().st_size > 2048:
                             return tmp_mp4, False
                         tmp_mp4.unlink(missing_ok=True)

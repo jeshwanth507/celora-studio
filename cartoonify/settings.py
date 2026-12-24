@@ -215,7 +215,9 @@ else:
 DATA_UPLOAD_MAX_MEMORY_SIZE = 31457280
 FILE_UPLOAD_MAX_MEMORY_SIZE = 31457280
 
-WHITENOISE_MAX_AGE = 31536000  # 1 year immutable cache for WhiteNoise static assets
+# P1 #23: Keep short 1-hour cache while static filenames are unhashed (CompressedStaticFilesStorage)
+# so users never get stuck with stale CSS/JS after deployments.
+WHITENOISE_MAX_AGE = 3600
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

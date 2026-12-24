@@ -597,12 +597,15 @@ class CeloraApiSecurityTests(TestCase):
                 )
                 self.assertEqual(r_forbid.status_code, 404)
 
-                # Owner can delete it cleanly
+                # Owner can soft-delete to Trash cleanly, then permanently empty Trash
                 r_del = self.client.delete(f"/api/creations/{job_id}", **self.auth_headers)
                 self.assertEqual(r_del.status_code, 200)
-                self.assertFalse(ConversionJob.objects.filter(job_id=job_id).exists())
+                self.assertTrue(ConversionJob.objects.filter(job_id=job_id, deleted_at__isnull=False).exists())
                 r_hist2 = self.client.get("/api/history", **self.auth_headers)
                 self.assertEqual(len(r_hist2.json().get("items", [])), 0)
+                r_empty = self.client.post("/api/creations/trash/empty", **self.auth_headers)
+                self.assertEqual(r_empty.status_code, 200)
+                self.assertFalse(ConversionJob.objects.filter(job_id=job_id).exists())
 
     def test_security_csp_supabase_and_cors_delete_and_csrf_origin(self):
         # 1. CSP allows Supabase Storage cloud creations in img-src and media-src
@@ -1310,6 +1313,12 @@ class BatchDeleteCreationsTests(TestCase):
             self.assertTrue(data["ok"])
             self.assertEqual(data["deleted_count"], 2)
             self.assertEqual(set(data["deleted_ids"]), {"bd_j1", "bd_j2"})
+            # Soft-delete moves to Trash; emptying Trash permanently deletes and calls Supabase
+            r_empty = self.client.post(
+                "/api/creations/trash/empty",
+                HTTP_AUTHORIZATION=f"Bearer {tok1}",
+            )
+            self.assertEqual(r_empty.status_code, 200)
             self.assertEqual(mock_del.call_count, 2)
 
         self.assertFalse(ConversionJob.objects.filter(job_id="bd_j1").exists())
@@ -1460,3 +1469,103 @@ class StudioCspRegressionTests(TestCase):
             self.assertTrue(out_p.exists())
             self.assertEqual(meta["engine_used"], "Celora Studio")
             mock_fb.assert_called_once()
+
+
+class Batch1HardeningTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.free_user = MyUser.objects.create_user(email="b1_free@example.com", password="StrongPassword!123")
+        self.pro_user = MyUser.objects.create_user(email="b1_pro@example.com", password="StrongPassword!123")
+        self.pro_user.is_pro = True
+        self.pro_user.save()
+        self.free_tok = views._issue_token(self.free_user, "Test")
+        self.pro_tok = views._issue_token(self.pro_user, "Test")
+
+    def test_p0_1_cleanup_preserves_7day_cloud_jobs(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        job = ConversionJob.objects.create(job_id="cloud_48h", owner=self.free_user, status="done", result_json="{}")
+        ConversionJob.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(hours=48))
+        views._cleanup_old_files(max_age_hours=24, force=True)
+        self.assertTrue(ConversionJob.objects.filter(job_id="cloud_48h").exists())
+
+    def test_p0_3_daily_ai_limit_enforced_and_excludes_errors_and_saved_edits(self):
+        # 3 failed/error/cancelled + 1 saved darkroom edit should NOT count
+        ConversionJob.objects.create(job_id="e1", owner=self.free_user, status="error")
+        ConversionJob.objects.create(job_id="e2", owner=self.free_user, status="failed")
+        ConversionJob.objects.create(job_id="e3", owner=self.free_user, status="cancelled")
+        ConversionJob.objects.create(
+            job_id="s1", owner=self.free_user, status="done",
+            stage="Saved to My Creations", result_json=json.dumps({"is_pro_edit": True}),
+        )
+        self.assertEqual(views._get_daily_ai_usage(self.free_user), 0)
+        self.assertIsNone(views._check_daily_ai_limit(self.free_user))
+
+        # Add 5 real AI jobs -> 6th must be blocked with 429 for Free, allowed for Pro
+        for i in range(5):
+            ConversionJob.objects.create(job_id=f"ai_{i}", owner=self.free_user, status="done", result_json="{}")
+        self.assertEqual(views._get_daily_ai_usage(self.free_user), 5)
+        blocked = views._check_daily_ai_limit(self.free_user)
+        self.assertIsNotNone(blocked)
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIsNone(views._check_daily_ai_limit(self.pro_user))
+
+    def test_p0_7_client_hf_token_header_ignored(self):
+        from django.test import RequestFactory
+        rf = RequestFactory()
+        req = rf.post("/api/image/convert", HTTP_X_HF_TOKEN="hf_attacker_token")
+        self.assertIsNone(views._resolve_hf_token(req, self.free_user))
+
+    def test_p0_8_ssrf_blocks_private_and_untrusted_urls(self):
+        from userapp.cartoon_engine import _validate_safe_provider_url
+        for bad_url in [
+            "http://169.254.169.254/latest/meta-data/",
+            "https://127.0.0.1/secret",
+            "https://evil.example.com/image.png",
+            "file:///etc/passwd",
+        ]:
+            with self.assertRaises(RuntimeError):
+                _validate_safe_provider_url(bad_url)
+
+    def test_p0_9_creations_save_rejects_corrupt_bytes(self):
+        res = self.client.post(
+            "/api/creations/save",
+            data=json.dumps({"image_data": "data:image/png;base64,bm90LWFuLWltYWdl", "title": "<script>x</script>"}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {self.free_tok}",
+        )
+        self.assertEqual(res.status_code, 400)
+
+    def test_p0_10_referral_cannot_double_redeem(self):
+        code = self.pro_user.ensure_referral_code()
+        ok1, _ = views._apply_referral_reward(self.free_user, code)
+        ok2, _ = views._apply_referral_reward(self.free_user, code)
+        self.assertTrue(ok1)
+        self.assertFalse(ok2)
+        self.pro_user.refresh_from_db()
+        self.assertEqual(self.pro_user.referral_count, 1)
+
+    def test_p0_14_register_rejects_omitted_terms(self):
+        res = self.client.post(
+            "/api/auth/register",
+            data=json.dumps({"email": "noterms@example.com", "password": "StrongPassword!123"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
+
+    def test_p0_16_cancel_queued_and_reject_done_and_corrupt_status_json(self):
+        q_job = ConversionJob.objects.create(job_id="q_job", owner=self.free_user, status="queued")
+        r1 = self.client.post(f"/api/job/{q_job.job_id}/cancel", HTTP_AUTHORIZATION=f"Bearer {self.free_tok}")
+        self.assertEqual(r1.status_code, 200)
+        q_job.refresh_from_db()
+        self.assertEqual(q_job.status, "cancelled")
+
+        # Cancelling an already done job returns 409
+        d_job = ConversionJob.objects.create(job_id="d_job", owner=self.free_user, status="done", result_json="{corrupt")
+        r2 = self.client.post(f"/api/job/{d_job.job_id}/cancel", HTTP_AUTHORIZATION=f"Bearer {self.free_tok}")
+        self.assertEqual(r2.status_code, 409)
+
+        # Corrupt result_json does not 500 on status
+        r3 = self.client.get(f"/api/job/{d_job.job_id}", HTTP_AUTHORIZATION=f"Bearer {self.free_tok}")
+        self.assertEqual(r3.status_code, 200)
+        self.assertIsNone(r3.json().get("result"))

@@ -218,6 +218,76 @@ def get_available_styles(include_cloud: bool = True) -> List[Dict[str, str]]:
     return styles
 
 
+
+def _validate_safe_provider_url(url: str, allowed_hosts=None) -> str:
+    """P0 #8: Validate provider download URLs against SSRF (scheme, allowlist, private IP block)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme != "https":
+        raise RuntimeError(f"Blocked non-HTTPS provider URL scheme: {parsed.scheme!r}")
+    host = (parsed.hostname or "").lower().strip(".")
+    if not host:
+        raise RuntimeError("Blocked provider URL with missing hostname.")
+
+    allowed_suffixes = (".hf.space", ".huggingface.co", ".hf.co", ".gradio.live")
+    allowed_exact = {"huggingface.co", "hf.co"}
+    if allowed_hosts:
+        for h in allowed_hosts:
+            if h:
+                allowed_exact.add(str(h).lower().strip("."))
+
+    if not (host in allowed_exact or any(host.endswith(suf) for suf in allowed_suffixes)):
+        raise RuntimeError(f"Blocked untrusted provider host: {host}")
+
+    # Resolve DNS and reject private, loopback, link-local, or reserved IPs
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise RuntimeError(f"Could not resolve provider host '{host}': {exc}")
+    for _, _, _, _, sockaddr in infos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise RuntimeError(f"Blocked private/reserved provider IP: {ip}")
+    return parsed.geturl()
+
+
+def _safe_provider_download(url: str, headers=None, timeout: int = 60, max_bytes: int = 35 * 1024 * 1024, allowed_hosts=None) -> bytes:
+    """Download bytes from a verified AI provider URL with redirect validation, header stripping, and size cap."""
+    from urllib.parse import urljoin, urlparse
+
+    current_url = _validate_safe_provider_url(url, allowed_hosts=allowed_hosts)
+    req_headers = dict(headers or {})
+    orig_host = (urlparse(current_url).hostname or "").lower()
+
+    for _ in range(4):
+        with requests.get(current_url, headers=req_headers, timeout=timeout, stream=True, allow_redirects=False) as resp:
+            if resp.status_code in (301, 302, 303, 307, 308):
+                loc = resp.headers.get("Location")
+                if not loc:
+                    raise RuntimeError("Provider redirect missing Location header.")
+                next_url = urljoin(current_url, loc)
+                current_url = _validate_safe_provider_url(next_url, allowed_hosts=allowed_hosts)
+                # Strip Authorization header if redirecting to a different host
+                if (urlparse(current_url).hostname or "").lower() != orig_host:
+                    req_headers.pop("Authorization", None)
+                continue
+            if not resp.ok:
+                raise RuntimeError(f"Failed to download output ({resp.status_code})")
+            chunks = []
+            total = 0
+            for chunk in resp.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise RuntimeError("Provider output exceeded maximum allowed download size.")
+                chunks.append(chunk)
+            return b"".join(chunks)
+    raise RuntimeError("Too many redirects while downloading provider output.")
+
 def _resolve_space_host(space_id: str, hf_token_override: Optional[str] = None) -> str:
     """Resolve the live *.hf.space host URL for a Hugging Face Space."""
     if space_id.startswith("http://") or space_id.startswith("https://"):
@@ -294,10 +364,14 @@ def _decode_gradio_image_output(out_item, host: str, headers: Dict[str, str]) ->
         _, b64_part = out_item.split(",", 1)
         raw_bytes = base64.b64decode(b64_part)
     else:
-        img_resp = requests.get(str(out_item), headers=headers, timeout=60)
-        if not img_resp.ok:
-            raise RuntimeError(f"Failed to download output image ({img_resp.status_code})")
-        raw_bytes = img_resp.content
+        from urllib.parse import urlparse as _urlparse
+        raw_bytes = _safe_provider_download(
+            str(out_item),
+            headers=headers,
+            timeout=60,
+            max_bytes=35 * 1024 * 1024,
+            allowed_hosts=[_urlparse(host).hostname],
+        )
 
     arr = np.frombuffer(raw_bytes, dtype=np.uint8)
     out_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
