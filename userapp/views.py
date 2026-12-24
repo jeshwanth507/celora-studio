@@ -52,6 +52,7 @@ from userapp.cartoon_engine import (
 from userapp import cloud_storage, video_ai_engine
 from userapp.models import (
     ConversionJob,
+    CreationShareLink,
     ProWaitlist,
     EmailOTP,
     Gif_c,
@@ -62,6 +63,7 @@ from userapp.models import (
     RateLimitEvent,
     TermsAcceptance,
     UserActivityLog,
+    UserWorkspaceSync,
     Video_c,
 )
 
@@ -3288,3 +3290,268 @@ def download_android_apk(request):
     except Exception:
         pass
     return HttpResponseRedirect(target)
+
+
+# =============================================================================
+# BATCH 4: Cloud-Synced Workspace (#41), Account Centre (#42), Expiring Share Links (#48)
+# =============================================================================
+
+@csrf_exempt
+def api_workspace_sync(request):
+    """#41: GET/PUT cloud-synced custom darkroom presets, favorite styles, and preferences."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    sync_obj, _ = UserWorkspaceSync.objects.get_or_create(user=user)
+    if request.method == "GET":
+        try:
+            presets = json.loads(sync_obj.custom_presets_json or "[]")
+        except Exception:
+            presets = []
+        try:
+            favs = json.loads(sync_obj.favorite_styles_json or "[]")
+        except Exception:
+            favs = []
+        try:
+            prefs = json.loads(sync_obj.preferences_json or "{}")
+        except Exception:
+            prefs = {}
+        return _cors(JsonResponse({
+            "ok": True,
+            "custom_presets": presets if isinstance(presets, list) else [],
+            "favorite_styles": favs if isinstance(favs, list) else [],
+            "preferences": prefs if isinstance(prefs, dict) else {},
+            "updated_at": sync_obj.updated_at.isoformat() if sync_obj.updated_at else None,
+        }))
+
+    if request.method not in ("PUT", "POST"):
+        return _cors(JsonResponse({"ok": False, "error": "GET or PUT required."}, status=405))
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"ws_sync:{user.id}", max_hits=60, window_sec=600, msg="Too many sync updates. Please slow down."
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    if len(request.body or b"") > 128 * 1024:
+        return _cors(JsonResponse({"ok": False, "error": "Workspace sync payload exceeds 128 KB limit."}, status=400))
+
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        return _cors(JsonResponse({"ok": False, "error": "Invalid JSON body."}, status=400))
+
+    update_fields = ["updated_at"]
+    if "custom_presets" in body:
+        presets = body["custom_presets"]
+        if not isinstance(presets, list) or len(presets) > 50:
+            return _cors(JsonResponse({"ok": False, "error": "custom_presets must be a list of at most 50 presets."}, status=400))
+        sync_obj.custom_presets_json = json.dumps(presets, ensure_ascii=False)
+        update_fields.append("custom_presets_json")
+    if "favorite_styles" in body:
+        favs = body["favorite_styles"]
+        if not isinstance(favs, list) or len(favs) > 100:
+            return _cors(JsonResponse({"ok": False, "error": "favorite_styles must be a list of at most 100 items."}, status=400))
+        sync_obj.favorite_styles_json = json.dumps([str(x)[:64] for x in favs], ensure_ascii=False)
+        update_fields.append("favorite_styles_json")
+    if "preferences" in body:
+        prefs = body["preferences"]
+        if not isinstance(prefs, dict):
+            return _cors(JsonResponse({"ok": False, "error": "preferences must be a JSON object."}, status=400))
+        sync_obj.preferences_json = json.dumps(prefs, ensure_ascii=False)
+        update_fields.append("preferences_json")
+
+    sync_obj.save(update_fields=update_fields)
+    return _cors(JsonResponse({
+        "ok": True,
+        "updated_at": sync_obj.updated_at.isoformat() if sync_obj.updated_at else None,
+    }))
+
+
+@csrf_exempt
+def api_account_profile(request):
+    """#42: Update user display name and city cleanly."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method not in ("POST", "PUT"):
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        body = request.POST
+    update_fields = []
+    if "fullname" in body:
+        user.fullname = _sanitize_text(body.get("fullname", ""), max_len=80, default=user.fullname)
+        update_fields.append("fullname")
+    if "city" in body:
+        user.city = _sanitize_text(body.get("city", ""), max_len=80, default="")
+        update_fields.append("city")
+    if update_fields:
+        user.save(update_fields=update_fields)
+        _audit("profile_updated", request, user=user, detail=", ".join(update_fields))
+    return _cors(JsonResponse({"ok": True, "user": _user_auth_payload(user)}))
+
+
+@csrf_exempt
+def api_account_sessions(request):
+    """#42: List all active signed-in devices for the authenticated user."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "GET":
+        return _cors(JsonResponse({"ok": False, "error": "GET required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    auth_hdr = request.META.get("HTTP_AUTHORIZATION", "")
+    curr_hash = _hash_token(auth_hdr.split(" ", 1)[1].strip()) if auth_hdr.startswith("Bearer ") else ""
+    now = timezone.now()
+    tokens = MobileAuthToken.objects.filter(user=user, expires_at__gt=now).order_by("-created_at")
+    devices = [
+        {
+            "id": t.id,
+            "device_name": t.device_name or "Celora Device",
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "expires_at": t.expires_at.isoformat() if t.expires_at else None,
+            "is_current": bool(curr_hash and t.token_hash == curr_hash),
+        }
+        for t in tokens
+    ]
+    return _cors(JsonResponse({"ok": True, "sessions": devices, "count": len(devices)}))
+
+
+@csrf_exempt
+def api_account_sessions_revoke_all(request):
+    """#42: Revoke all other signed-in devices (keeping current Bearer session active)."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    auth_hdr = request.META.get("HTTP_AUTHORIZATION", "")
+    curr_hash = _hash_token(auth_hdr.split(" ", 1)[1].strip()) if auth_hdr.startswith("Bearer ") else ""
+    qs = MobileAuthToken.objects.filter(user=user)
+    if curr_hash:
+        qs = qs.exclude(token_hash=curr_hash)
+    revoked_count = qs.delete()[0]
+    _audit("sessions_revoked_other", request, user=user, detail=f"Revoked {revoked_count} other device session(s)")
+    return _cors(JsonResponse({"ok": True, "revoked_count": revoked_count}))
+
+
+@csrf_exempt
+def api_creation_share_create(request, job_id):
+    """#48: Create an expiring share link for one of the user's creations."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"share_create:{user.id}", max_hits=30, window_sec=3600, msg="Too many share links created. Please wait."
+    )
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+
+    job = ConversionJob.objects.filter(job_id=job_id, owner=user, status="done", deleted_at__isnull=True).first()
+    if not job:
+        return _cors(JsonResponse({"ok": False, "error": "Creation not found."}, status=404))
+
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}") if request.body else {}
+    except Exception:
+        body = {}
+
+    try:
+        hours = int(body.get("expires_hours", 72))
+    except (TypeError, ValueError):
+        hours = 72
+    hours = max(1, min(hours, 168))  # 1 hour to 7 days
+    allow_download = _is_truthy(body.get("allow_download", True))
+
+    token = secrets.token_urlsafe(16)
+    expires_at = timezone.now() + timedelta(hours=hours)
+    link = CreationShareLink.objects.create(
+        token=token,
+        owner=user,
+        job=job,
+        allow_download=allow_download,
+        expires_at=expires_at,
+    )
+    canonical = (os.getenv("CANONICAL_BASE_URL") or "https://celorastudio.qd.je").rstrip("/")
+    share_url = f"{canonical}/s/{link.token}"
+    _audit("creation_shared", request, user=user, detail=f"job={job_id} expires_h={hours}")
+    return _cors(JsonResponse({
+        "ok": True,
+        "token": link.token,
+        "share_url": share_url,
+        "allow_download": link.allow_download,
+        "expires_at": link.expires_at.isoformat(),
+    }))
+
+
+@csrf_exempt
+def api_creation_share_revoke(request, token):
+    """#48: Instantly revoke a share link owned by the authenticated user."""
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method not in ("DELETE", "POST"):
+        return _cors(JsonResponse({"ok": False, "error": "DELETE or POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    link = CreationShareLink.objects.filter(token=token, owner=user).first()
+    if not link:
+        return _cors(JsonResponse({"ok": False, "error": "Share link not found."}, status=404))
+    link.revoked_at = timezone.now()
+    link.save(update_fields=["revoked_at"])
+    return _cors(JsonResponse({"ok": True, "revoked": True}))
+
+
+def public_share_page(request, token):
+    """#48: Public expiring creation share page with OG social preview tags & optional download."""
+    from django.db.models import F
+    from django.shortcuts import render
+
+    link = CreationShareLink.objects.select_related("job", "owner").filter(token=token).first()
+    if not link or not link.is_active or link.job.deleted_at is not None:
+        return render(request, "main/share_creation.html", {"expired": True}, status=410)
+
+    CreationShareLink.objects.filter(pk=link.pk).update(views_count=F("views_count") + 1)
+
+    try:
+        res = json.loads(link.job.result_json or "{}")
+    except Exception:
+        res = {}
+
+    filename = res.get("filename", "celora_creation.jpg")
+    media_type = _infer_media_type(filename, res.get("media_type", ""))
+    storage_path = (res.get("storage_path") or res.get("cloud_storage_path") or "").strip()
+    cloud_url = (res.get("cloud_url") or "").strip()
+    out_rel = res.get("out_rel") or f"{media_type}/{filename}"
+
+    if cloud_url or storage_path:
+        media_url = cloud_storage.resolve_access_url(storage_path, fallback_url=cloud_url, expires_in=3600)
+    else:
+        media_url = _signed_file_url(request, "output", out_rel, owner_id=link.owner_id)
+
+    ctx = {
+        "expired": False,
+        "style_used": res.get("style_used") or "Celora Studio Creation",
+        "media_type": media_type,
+        "media_url": media_url,
+        "filename": filename,
+        "allow_download": link.allow_download,
+        "expires_at": link.expires_at,
+        "views_count": link.views_count + 1,
+    }
+    return render(request, "main/share_creation.html", ctx)

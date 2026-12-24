@@ -1698,3 +1698,90 @@ class Batch3EngineeringHygieneTests(TestCase):
         # Dedicated management command purges expired creation
         call_command("purge_expired_creations", days=7)
         self.assertFalse(ConversionJob.objects.filter(job_id="exp_8d_job").exists())
+
+
+class Batch4ProductFeaturesTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.user = MyUser.objects.create_user(email="b4_user@example.com", password="StrongPassword!123")
+        self.tok = views._issue_token(self.user, "Desktop Chrome")
+        self.tok2 = views._issue_token(self.user, "Pixel Android")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
+
+    def test_p2_41_workspace_cloud_sync_roundtrip(self):
+        payload = {
+            "custom_presets": [{"id": "my_warm", "name": "Sunset Warm", "adj": {"exposure": 0.2}}],
+            "favorite_styles": ["cloud_ghibli", "hayao"],
+            "preferences": {"export_format": "webp"},
+        }
+        r_put = self.client.put(
+            "/api/workspace/sync",
+            data=json.dumps(payload),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(r_put.status_code, 200)
+        r_get = self.client.get("/api/workspace/sync", **self.auth)
+        self.assertEqual(r_get.status_code, 200)
+        data = r_get.json()
+        self.assertEqual(data["custom_presets"][0]["name"], "Sunset Warm")
+        self.assertEqual(data["favorite_styles"], ["cloud_ghibli", "hayao"])
+        self.assertEqual(data["preferences"]["export_format"], "webp")
+
+    def test_p2_42_profile_update_and_revoke_other_sessions(self):
+        r_prof = self.client.post(
+            "/api/account/profile",
+            data=json.dumps({"fullname": "Jeshwanth Creator", "city": "Hyderabad"}),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(r_prof.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.fullname, "Jeshwanth Creator")
+        self.assertEqual(self.user.city, "Hyderabad")
+
+        r_sess = self.client.get("/api/account/sessions", **self.auth)
+        self.assertEqual(r_sess.status_code, 200)
+        self.assertEqual(r_sess.json()["count"], 2)
+
+        r_rev = self.client.post("/api/account/sessions/revoke-all", **self.auth)
+        self.assertEqual(r_rev.status_code, 200)
+        self.assertEqual(r_rev.json()["revoked_count"], 1)
+
+        r_sess2 = self.client.get("/api/account/sessions", **self.auth)
+        self.assertEqual(r_sess2.json()["count"], 1)
+
+    def test_p2_48_expiring_share_link_view_and_revoke(self):
+        job = ConversionJob.objects.create(
+            job_id="share_job_01",
+            owner=self.user,
+            status="done",
+            result_json=json.dumps({
+                "style_used": "3D Cinema",
+                "filename": "art.jpg",
+                "cloud_url": "https://demo.supabase.co/art.jpg",
+            }),
+        )
+        r_create = self.client.post(
+            f"/api/creations/{job.job_id}/share",
+            data=json.dumps({"expires_hours": 24, "allow_download": True}),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(r_create.status_code, 200)
+        token = r_create.json()["token"]
+
+        r_pub = self.client.get(f"/s/{token}")
+        self.assertEqual(r_pub.status_code, 200)
+        self.assertContains(r_pub, "3D Cinema")
+
+        r_revoke = self.client.delete(f"/api/creations/share/{token}", **self.auth)
+        self.assertEqual(r_revoke.status_code, 200)
+
+        r_gone = self.client.get(f"/s/{token}")
+        self.assertEqual(r_gone.status_code, 410)
+
+    def test_p2_53_pwa_service_worker_endpoint(self):
+        r = self.client.get("/sw.js")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("celora-studio", r.content.decode("utf-8"))

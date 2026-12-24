@@ -3700,3 +3700,11 @@
     });
   })();
 
+
+
+/* P2 #53: Register Celora Studio PWA Service Worker for offline darkroom shell */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

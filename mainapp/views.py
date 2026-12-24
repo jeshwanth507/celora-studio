@@ -67,6 +67,18 @@ def notices(request):
     return render(request, "main/notices.html", {"notices_text": notices_text})
 
 
+def service_worker(request):
+    """P2 #53: Serve PWA Service Worker from root scope `/sw.js`."""
+    from pathlib import Path
+    from django.conf import settings
+    sw_path = Path(settings.BASE_DIR) / "assets" / "static" / "sw.js"
+    content = sw_path.read_text(encoding="utf-8") if sw_path.is_file() else ""
+    resp = HttpResponse(content, content_type="application/javascript; charset=utf-8")
+    resp["Service-Worker-Allowed"] = "/"
+    resp["Cache-Control"] = "no-cache"
+    return resp
+
+
 def health(request):
     """P1 #27: Real readiness check verifying database connectivity & storage configuration."""
     from django.db import connection

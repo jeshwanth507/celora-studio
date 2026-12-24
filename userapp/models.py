@@ -235,3 +235,36 @@ class RateLimitEvent(models.Model):
 
     def __str__(self):
         return f"{self.key} @ {self.created_at}"
+
+
+class UserWorkspaceSync(models.Model):
+    """P2 #41: Cloud-synced custom presets, favorite styles, and darkroom preferences across Web & Android."""
+    user = models.OneToOneField(MyUser, on_delete=models.CASCADE, related_name="workspace_sync")
+    custom_presets_json = models.TextField(default="[]", blank=True)
+    favorite_styles_json = models.TextField(default="[]", blank=True)
+    preferences_json = models.TextField(default="{}", blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"WorkspaceSync({self.user.email})"
+
+
+class CreationShareLink(models.Model):
+    """P2 #48: Private expiring share links for Celora creations with optional download permission."""
+    token = models.CharField(max_length=40, primary_key=True)
+    owner = models.ForeignKey(MyUser, on_delete=models.CASCADE, related_name="share_links")
+    job = models.ForeignKey(ConversionJob, on_delete=models.CASCADE, related_name="share_links")
+    allow_download = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    views_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def is_active(self) -> bool:
+        if self.revoked_at is not None:
+            return False
+        return bool(self.expires_at and self.expires_at > timezone.now())
+
+    def __str__(self):
+        return f"ShareLink({self.token}, job={self.job_id})"

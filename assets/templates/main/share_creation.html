@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% if expired %}Link Expired — Celora Studio{% else %}{{ style_used }} — Shared from Celora Studio{% endif %}</title>
+  <meta name="theme-color" content="#09090B" />
+  <meta name="robots" content="noindex, nofollow" />
+  {% if not expired and media_type == "image" %}
+  <meta property="og:title" content="{{ style_used }} — Celora Studio" />
+  <meta property="og:description" content="Created in Celora Studio AI Photo & Video Darkroom." />
+  <meta property="og:image" content="{{ media_url }}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  {% endif %}
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <style>
+    :root { --bg:#09090B; --surface:#121318; --border:rgba(255,255,255,0.1); --text:#F4F4F5; --muted:#A1A1AA; --blue:#2563EB; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,-apple-system,sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }
+    .card { width:100%; max-width:780px; background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:24px; box-shadow:0 24px 60px rgba(0,0,0,0.45); }
+    .head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+    .brand { font-weight:700; font-size:15px; letter-spacing:-0.01em; color:#fff; text-decoration:none; }
+    .badge { font-size:12px; color:var(--muted); background:rgba(255,255,255,0.06); padding:5px 10px; border-radius:999px; }
+    .media-wrap { background:#050507; border-radius:14px; overflow:hidden; display:flex; align-items:center; justify-content:center; max-height:68vh; border:1px solid rgba(255,255,255,0.06); }
+    .media-wrap img, .media-wrap video { max-width:100%; max-height:68vh; display:block; object-fit:contain; }
+    .foot { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:18px; flex-wrap:wrap; }
+    .meta { font-size:13px; color:var(--muted); }
+    .actions { display:flex; gap:10px; }
+    .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:10px; font-size:14px; font-weight:600; text-decoration:none; border:1px solid var(--border); color:#fff; background:rgba(255,255,255,0.06); transition:transform 0.15s ease, background 0.15s ease; }
+    .btn:hover { background:rgba(255,255,255,0.12); transform:translateY(-1px); }
+    .btn-primary { background:var(--blue); border-color:transparent; }
+    .btn-primary:hover { background:#1D4ED8; }
+    .expired-box { text-align:center; padding:36px 16px; }
+    .expired-box h1 { font-size:22px; margin-bottom:10px; }
+    .expired-box p { color:var(--muted); margin-bottom:22px; font-size:15px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <a class="brand" href="/">Celora Studio</a>
+      {% if not expired %}
+      <span class="badge">{{ style_used }} · {{ views_count }} view{% if views_count != 1 %}s{% endif %}</span>
+      {% endif %}
+    </div>
+    {% if expired %}
+    <div class="expired-box">
+      <h1>This share link has expired</h1>
+      <p>The creator either revoked this link or its expiration window has passed.</p>
+      <a class="btn btn-primary" href="/studio/">Open Celora Studio</a>
+    </div>
+    {% else %}
+    <div class="media-wrap">
+      {% if media_type == "video" %}
+      <video src="{{ media_url }}" controls playsinline></video>
+      {% else %}
+      <img src="{{ media_url }}" alt="{{ style_used }}" />
+      {% endif %}
+    </div>
+    <div class="foot">
+      <div class="meta">Expires {{ expires_at|date:"M d, Y · H:i" }} UTC</div>
+      <div class="actions">
+        {% if allow_download %}
+        <a class="btn" href="{{ media_url }}" download="{{ filename }}">Download</a>
+        {% endif %}
+        <a class="btn btn-primary" href="/studio/">Try Celora Studio</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</body>
+</html>

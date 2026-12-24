@@ -1,0 +1,25 @@
+{
+  "name": "Celora Studio — AI Photo, Video & GIF Darkroom",
+  "short_name": "Celora Studio",
+  "description": "Non-destructive darkroom grading and AI stylization for photos, videos, and GIFs.",
+  "start_url": "/studio/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "icons": [
+    {
+      "src": "/static/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
