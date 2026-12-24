@@ -38,6 +38,7 @@ class MyUser(AbstractBaseUser):
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="referrals"
     )
     referral_count = models.PositiveIntegerField(default=0)
+    google_sub = models.CharField(max_length=128, unique=True, null=True, blank=True, db_index=True)
 
     objects = MyUserManager()
     USERNAME_FIELD = "email"
@@ -220,3 +221,17 @@ class TermsAcceptance(models.Model):
 
     def __str__(self):
         return f"{self.email} · {self.doc_type} v{self.version}"
+
+
+class RateLimitEvent(models.Model):
+    """P0 #5: Persistent DB-backed rate limit hit log (works across workers & Render restarts at $0)."""
+    key = models.CharField(max_length=160, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["key", "created_at"], name="rl_key_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.key} @ {self.created_at}"

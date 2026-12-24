@@ -1,6 +1,8 @@
 import base64
 import gc
+import hmac
 import json
+import os
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -94,29 +96,57 @@ def run_onnx_bgr(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> np.
     return out_bgr
 
 
-def stylize_b64(image_b64: str, style_id: str, max_dim: int = 1024) -> str:
-    raw = base64.b64decode(image_b64)
-    arr = np.frombuffer(raw, dtype=np.uint8)
-    bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if bgr is None:
-        raise ValueError("Could not decode uploaded image.")
-    res = run_onnx_bgr(bgr, style_id=style_id.strip(), max_dim=int(max_dim or 1024))
-    ok, enc = cv2.imencode(".jpg", res, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
-    if not ok:
-        raise RuntimeError("Failed to encode stylized output.")
-    return base64.b64encode(enc.tobytes()).decode("ascii")
 
-def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int = 20) -> str:
-    """
-    16GB RAM Super-Resolution Upscale (2x HD or 4x Ultra up to 4096px).
-    Runs on Space CPU RAM (uses zero ZeroGPU or API daily quota).
-    """
+MAX_B64_CHARS = 16 * 1024 * 1024  # ~12 MB raw image limit
+WORKER_SECRET = os.getenv("CELORA_WORKER_SECRET", "").strip()
+
+
+def _verify_worker_auth(request: gr.Request = None) -> None:
+    """P0 #17: Reject unauthorized public API calls when CELORA_WORKER_SECRET is configured."""
+    if not WORKER_SECRET:
+        return
+    provided = ""
+    if request is not None and getattr(request, "headers", None):
+        provided = (request.headers.get("x-celora-secret") or request.headers.get("X-Celora-Secret") or "").strip()
+    if not provided or not hmac.compare_digest(provided, WORKER_SECRET):
+        raise gr.Error("Unauthorized worker request.")
+
+
+def _decode_validated_b64(image_b64: str) -> np.ndarray:
+    if not image_b64 or len(image_b64) > MAX_B64_CHARS:
+        raise ValueError("Image payload missing or exceeds 12 MB limit.")
     if "," in image_b64:
         image_b64 = image_b64.split(",", 1)[1]
     raw = base64.b64decode(image_b64)
     bgr = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
     if bgr is None:
         raise ValueError("Could not decode uploaded image.")
+    h, w = bgr.shape[:2]
+    if h * w > 25_000_000:
+        raise ValueError("Image dimensions exceed 25 MP safety limit.")
+    return bgr
+
+def stylize_b64(image_b64: str, style_id: str, max_dim: int = 1024, request: gr.Request = None) -> str:
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
+    clean_style = str(style_id or "").strip()
+    allowed_models = set(_list_models())
+    if allowed_models and clean_style not in allowed_models:
+        raise ValueError(f"Unsupported style_id: {clean_style}")
+    safe_dim = max(256, min(1280, int(max_dim or 1024)))
+    res = run_onnx_bgr(bgr, style_id=clean_style, max_dim=safe_dim)
+    ok, enc = cv2.imencode(".jpg", res, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    if not ok:
+        raise RuntimeError("Failed to encode stylized output.")
+    return base64.b64encode(enc.tobytes()).decode("ascii")
+
+def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int = 20, request: gr.Request = None) -> str:
+    """
+    16GB RAM Super-Resolution Upscale (2x HD or 4x Ultra up to 4096px).
+    Runs on Space CPU RAM (uses zero ZeroGPU or API daily quota).
+    """
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
 
     scale = 4 if int(scale) >= 4 else 2
     sharpen = max(0, min(100, int(sharpen)))
@@ -200,7 +230,8 @@ def _subject_alpha_u8(img_bgr: np.ndarray) -> np.ndarray:
     return alpha
 
 
-def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 28) -> str:
+def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 28, request: gr.Request = None) -> str:
+    _verify_worker_auth(request)
     """16GB RAM Background Remove & DSLR Bokeh Studio (zero API quota)."""
     if "," in image_b64:
         image_b64 = image_b64.split(",", 1)[1]
@@ -247,13 +278,10 @@ def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 2
     return out_b64
 
 
-def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: int = 15, eyes: int = 25, teeth: int = 15) -> str:
+def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: int = 15, eyes: int = 25, teeth: int = 15, request: gr.Request = None) -> str:
     """16GB RAM Skin & Face-Aware Portrait Retouch (zero API quota)."""
-    if "," in image_b64:
-        image_b64 = image_b64.split(",", 1)[1]
-    bgr = cv2.imdecode(np.frombuffer(base64.b64decode(image_b64), dtype=np.uint8), cv2.IMREAD_COLOR)
-    if bgr is None:
-        raise ValueError("Could not decode uploaded image.")
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
 
     smooth = max(0, min(100, int(smooth or 0)))
     blemish = max(0, min(100, int(blemish or 0)))

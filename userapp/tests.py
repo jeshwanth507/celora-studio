@@ -232,7 +232,12 @@ class CeloraApiSecurityTests(TestCase):
                     }),
                 )
 
-                resp = self.client.post("/api/auth/delete-account", **self.auth_headers)
+                resp = self.client.post(
+                    "/api/auth/delete-account",
+                    data=json.dumps({"confirm_text": "DELETE", "password": "Password123"}),
+                    content_type="application/json",
+                    **self.auth_headers,
+                )
                 self.assertEqual(resp.status_code, 200)
                 self.assertFalse(MyUser.objects.filter(pk=self.user.pk).exists())
                 self.assertFalse(up_file.exists())
@@ -508,7 +513,7 @@ class CeloraApiSecurityTests(TestCase):
             "name": "Google Creator",
         }
         with override_settings(GOOGLE_CLIENT_ID="test-google-client-id.apps.googleusercontent.com"):
-            with patch("userapp.views.requests.get", return_value=mock_resp):
+            with patch("userapp.views._verify_google_id_token", return_value=(mock_resp.json.return_value, None)):
                 r200 = self.client.post(
                     "/api/auth/google",
                     data=json.dumps({"credential": "valid.google.jwt.token.placeholder.12345"}),
@@ -787,28 +792,27 @@ class AuditHardeningTests(TestCase):
                 "email": self.owner.email,
                 "email_verified": "true",
             }
-            mock_get.return_value = bad_resp
-            r1 = self.client.post(
-                "/api/auth/google",
-                data=json.dumps({"id_token": "fake.jwt.token.with.enough.length.12345"}),
-                content_type="application/json",
-            )
+            with patch("userapp.views._verify_google_id_token", return_value=(bad_resp.json.return_value, None)):
+                r1 = self.client.post(
+                    "/api/auth/google",
+                    data=json.dumps({"id_token": "fake.jwt.token.with.enough.length.12345"}),
+                    content_type="application/json",
+                )
             self.assertEqual(r1.status_code, 401)
 
             # 2. Valid Google issuer signs in owner AND establishes Django session for /celora-command/
-            ok_resp = MagicMock(status_code=200)
-            ok_resp.json.return_value = {
+            ok_info = {
                 "aud": "test-client-id.apps.googleusercontent.com",
                 "iss": "https://accounts.google.com",
                 "email": self.owner.email,
                 "email_verified": "true",
             }
-            mock_get.return_value = ok_resp
-            r2 = self.client.post(
-                "/api/auth/google",
-                data=json.dumps({"id_token": "fake.jwt.token.with.enough.length.12345"}),
-                content_type="application/json",
-            )
+            with patch("userapp.views._verify_google_id_token", return_value=(ok_info, None)):
+                r2 = self.client.post(
+                    "/api/auth/google",
+                    data=json.dumps({"id_token": "fake.jwt.token.with.enough.length.12345"}),
+                    content_type="application/json",
+                )
             self.assertEqual(r2.status_code, 200)
             dash = self.client.get("/celora-command/")
             self.assertEqual(dash.status_code, 200)
@@ -1569,3 +1573,89 @@ class Batch1HardeningTests(TestCase):
         r3 = self.client.get(f"/api/job/{d_job.job_id}", HTTP_AUTHORIZATION=f"Bearer {self.free_tok}")
         self.assertEqual(r3.status_code, 200)
         self.assertIsNone(r3.json().get("result"))
+
+
+class Batch2PrivacyAuthOpsTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.user = MyUser.objects.create_user(email="b2_user@example.com", password="StrongPassword!123")
+        self.tok = views._issue_token(self.user, "Test")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
+
+    def test_p0_2_private_bucket_signed_url(self):
+        from unittest.mock import MagicMock
+        from userapp import cloud_storage
+        mock_resp = MagicMock(status_code=200)
+        mock_resp.json.return_value = {"signedURL": "/object/sign/celora-creations/u1/pic.jpg?token=abc"}
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "https://demo.supabase.co",
+            "SUPABASE_SECRET_KEY": "sb_secret_test",
+            "SUPABASE_PRIVATE_BUCKET": "True",
+        }), patch("userapp.cloud_storage.requests.post", return_value=mock_resp):
+            signed = cloud_storage.resolve_access_url("u1/pic.jpg", fallback_url="https://public/old.jpg")
+        self.assertIn("/storage/v1/object/sign/celora-creations/u1/pic.jpg?token=abc", signed)
+
+    def test_p0_5_db_backed_rate_limit_persists(self):
+        from userapp.models import RateLimitEvent
+        key = "test_db_rl:1"
+        ok1, _ = views._check_sliding_rate_limit(key, max_hits=2, window_sec=60)
+        ok2, _ = views._check_sliding_rate_limit(key, max_hits=2, window_sec=60)
+        ok3, _ = views._check_sliding_rate_limit(key, max_hits=2, window_sec=60)
+        self.assertTrue(ok1)
+        self.assertTrue(ok2)
+        self.assertFalse(ok3)
+        self.assertEqual(RateLimitEvent.objects.filter(key=key).count(), 2)
+
+    def test_p0_11_delete_account_requires_confirm_and_password(self):
+        r_no_confirm = self.client.post("/api/auth/delete-account", data="{}", content_type="application/json", **self.auth)
+        self.assertEqual(r_no_confirm.status_code, 400)
+        r_bad_pw = self.client.post(
+            "/api/auth/delete-account",
+            data=json.dumps({"confirm_text": "DELETE", "password": "WrongPassword"}),
+            content_type="application/json",
+            **self.auth,
+        )
+        self.assertEqual(r_bad_pw.status_code, 403)
+        self.assertTrue(MyUser.objects.filter(pk=self.user.pk).exists())
+
+    def test_p0_12_complete_zip_data_export(self):
+        import io, zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "output"
+            (out_dir / "image").mkdir(parents=True, exist_ok=True)
+            (out_dir / "image" / "sample.jpg").write_bytes(b"fake-jpg-bytes")
+            with override_settings(OUTPUT_DIRS=str(out_dir)):
+                ConversionJob.objects.create(
+                    job_id="zipjob1",
+                    owner=self.user,
+                    status="done",
+                    result_json=json.dumps({"filename": "sample.jpg", "out_rel": "image/sample.jpg"}),
+                )
+                r = self.client.get("/api/account/export?format=zip", **self.auth)
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(r["Content-Type"], "application/zip")
+                with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+                    names = zf.namelist()
+                    self.assertIn("account_data.json", names)
+                    self.assertIn("creations/zipjob1_sample.jpg", names)
+
+    def test_p0_15_google_sub_persisted_and_matched(self):
+        info = {
+            "aud": "test-client-id.apps.googleusercontent.com",
+            "iss": "https://accounts.google.com",
+            "sub": "google-sub-99887766",
+            "email": "subuser@example.com",
+            "email_verified": True,
+            "name": "Sub Creator",
+        }
+        with override_settings(GOOGLE_CLIENT_ID="test-client-id.apps.googleusercontent.com"), patch(
+            "userapp.views._verify_google_id_token", return_value=(info, None)
+        ):
+            r = self.client.post(
+                "/api/auth/google",
+                data=json.dumps({"credential": "fake.google.jwt.token.1234567890"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r.status_code, 200)
+            u = MyUser.objects.get(email="subuser@example.com")
+            self.assertEqual(u.google_sub, "google-sub-99887766")

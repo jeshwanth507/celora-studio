@@ -752,6 +752,9 @@ def _call_hf_onnx_worker(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024
     hf_tok = os.getenv("HF_TOKEN", "").strip()
     if hf_tok:
         headers["Authorization"] = f"Bearer {hf_tok}"
+    worker_secret = os.getenv("CELORA_WORKER_SECRET", "").strip()
+    if worker_secret:
+        headers["X-Celora-Secret"] = worker_secret
 
     call_resp = requests.post(
         f"{worker_url}/gradio_api/call/stylize",
@@ -1782,6 +1785,9 @@ def _call_hf_space_fn(fn_name: str, data_list: list, timeout_sec: int = 75) -> O
     hf_tok = os.getenv("HF_TOKEN", "").strip()
     if hf_tok:
         headers["Authorization"] = f"Bearer {hf_tok}"
+    worker_secret = os.getenv("CELORA_WORKER_SECRET", "").strip()
+    if worker_secret:
+        headers["X-Celora-Secret"] = worker_secret
 
     call_resp = requests.post(
         f"{worker_url}/gradio_api/call/{fn_name}",

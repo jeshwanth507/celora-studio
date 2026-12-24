@@ -59,6 +59,7 @@ from userapp.models import (
     MobileAuthToken,
     MyUser,
     Profile,
+    RateLimitEvent,
     TermsAcceptance,
     UserActivityLog,
     Video_c,
@@ -75,14 +76,29 @@ _SLIDING_RATE_HITS = {}
 
 
 def _check_sliding_rate_limit(key: str, max_hits: int, window_sec: int, msg: str = "Too many requests. Please try again later."):
-    now = time.time()
-    hits = [t for t in _SLIDING_RATE_HITS.get(key, []) if now - t < window_sec]
-    if len(hits) >= max_hits:
-        _SLIDING_RATE_HITS[key] = hits
-        return False, msg
-    hits.append(now)
-    _SLIDING_RATE_HITS[key] = hits
-    return True, None
+    """P0 #5: Persistent DB-backed sliding-window rate limiter (works across workers & restarts at $0)."""
+    clean_key = str(key or "")[:160]
+    try:
+        now_dt = timezone.now()
+        cutoff = now_dt - timedelta(seconds=max(1, int(window_sec)))
+        with transaction.atomic():
+            count = RateLimitEvent.objects.filter(key=clean_key, created_at__gte=cutoff).count()
+            if count >= max_hits:
+                return False, msg
+            RateLimitEvent.objects.create(key=clean_key)
+        # Opportunistically prune old events for this key
+        RateLimitEvent.objects.filter(key=clean_key, created_at__lt=cutoff).delete()
+        return True, None
+    except Exception:
+        # Graceful fallback to in-memory if DB table is not migrated yet
+        now = time.time()
+        hits = [t for t in _SLIDING_RATE_HITS.get(clean_key, []) if now - t < window_sec]
+        if len(hits) >= max_hits:
+            _SLIDING_RATE_HITS[clean_key] = hits
+            return False, msg
+        hits.append(now)
+        _SLIDING_RATE_HITS[clean_key] = hits
+        return True, None
 
 
 def _sanitize_text(val, max_len: int = 80, default: str = "") -> str:
@@ -238,21 +254,14 @@ def _check_user_job_limits(user, is_cloud: bool = False, check_daily_ai: bool = 
     if is_cloud and not getattr(user, "has_active_pro", False):
         limit = int(os.getenv("CLOUD_HD_HOURLY_LIMIT", "15"))
         if limit > 0:
-            now = time.time()
-            key = f"cloud:{user.id}"
-            hits = [t for t in _CLOUD_USER_HITS.get(key, []) if now - t < 3600]
-            if len(hits) >= limit:
-                return _cors(
-                    JsonResponse(
-                        {
-                            "ok": False,
-                            "error": f"Hourly studio HD limit ({limit}/hr) reached. Try an Instant style or check back soon.",
-                        },
-                        status=429,
-                    )
-                )
-            hits.append(now)
-            _CLOUD_USER_HITS[key] = hits
+            ok_cloud, cloud_msg = _check_sliding_rate_limit(
+                f"cloud_hd:{user.id}",
+                max_hits=limit,
+                window_sec=3600,
+                msg=f"Hourly studio HD limit ({limit}/hr) reached. Try an Instant style or check back soon.",
+            )
+            if not ok_cloud:
+                return _cors(JsonResponse({"ok": False, "error": cloud_msg}, status=429))
     return None
 
 
@@ -273,13 +282,12 @@ def _validate_style_id(style_id: str, include_cloud: bool = True):
 
 
 def _check_otp_rate_limit(key: str):
-    now = time.time()
-    hits = [t for t in _OTP_ATTEMPTS.get(key, []) if now - t < 900]
-    if len(hits) >= 3:
-        return False, "Too many verification code requests. Please wait 15 minutes."
-    hits.append(now)
-    _OTP_ATTEMPTS[key] = hits
-    return True, None
+    return _check_sliding_rate_limit(
+        f"otp:{key}",
+        max_hits=3,
+        window_sec=900,
+        msg="Too many verification code requests. Please wait 15 minutes.",
+    )
 
 
 def _cors(response):
@@ -782,6 +790,42 @@ def api_auth_login(request):
     return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
 
 
+def _verify_google_id_token(id_token_str: str, client_id: str):
+    """P0 #15: Cryptographically verify Google ID token via google-auth (fallback to POST tokeninfo only if lib missing)."""
+    try:
+        from google.oauth2 import id_token as google_id_token
+        from google.auth.transport import requests as google_requests
+
+        info = google_id_token.verify_oauth2_token(
+            id_token_str,
+            google_requests.Request(),
+            client_id,
+        )
+        return info, None
+    except ImportError:
+        pass
+    except ValueError:
+        return None, ("Google sign-in token is invalid or expired.", 401)
+    except Exception:
+        return None, ("Could not verify Google authentication token. Try again.", 502)
+
+    # Fallback when google-auth is not installed: send token in POST body (never URL query string)
+    try:
+        verify_resp = requests.post(
+            "https://oauth2.googleapis.com/tokeninfo",
+            data={"id_token": id_token_str},
+            timeout=8,
+        )
+    except Exception:
+        return None, ("Could not reach Google authentication service. Try again.", 502)
+    if verify_resp.status_code != 200:
+        return None, ("Google sign-in token is invalid or expired.", 401)
+    try:
+        return verify_resp.json(), None
+    except Exception:
+        return None, ("Malformed Google token response.", 401)
+
+
 @csrf_exempt
 def api_auth_google(request):
     """POST /api/auth/google -> verify Google ID token and issue Celora Bearer token."""
@@ -814,26 +858,15 @@ def api_auth_google(request):
     if not id_token or len(id_token) < 20:
         return _cors(JsonResponse({"ok": False, "error": "Missing Google credential token."}, status=400))
 
-    try:
-        verify_resp = requests.get(
-            "https://oauth2.googleapis.com/tokeninfo",
-            params={"id_token": id_token},
-            timeout=8,
-        )
-    except Exception:
-        return _cors(JsonResponse({"ok": False, "error": "Could not reach Google authentication service. Try again."}, status=502))
-
-    if verify_resp.status_code != 200:
-        _audit("login_failed", request, device_name=device, detail="Invalid Google ID token")
-        return _cors(JsonResponse({"ok": False, "error": "Google sign-in token is invalid or expired."}, status=401))
-
-    try:
-        info = verify_resp.json()
-    except Exception:
-        return _cors(JsonResponse({"ok": False, "error": "Malformed Google token response."}, status=401))
+    info, verify_err = _verify_google_id_token(id_token, client_id)
+    if verify_err:
+        err_msg, err_status = verify_err
+        _audit("login_failed", request, device_name=device, detail=err_msg)
+        return _cors(JsonResponse({"ok": False, "error": err_msg}, status=err_status))
 
     aud = (info.get("aud") or "").strip()
     iss = (info.get("iss") or "").strip()
+    google_sub = (info.get("sub") or "").strip()[:128] or None
     email = (info.get("email") or "").strip().lower()
     email_verified = str(info.get("email_verified", "")).lower() == "true"
     fullname = (info.get("name") or "").strip()[:100]
@@ -845,10 +878,14 @@ def api_auth_google(request):
     if not email or "@" not in email or not email_verified:
         return _cors(JsonResponse({"ok": False, "error": "Your Google account must have a verified email address."}, status=401))
 
-    user = MyUser.objects.filter(email__iexact=email).first()
+    user = None
+    if google_sub:
+        user = MyUser.objects.filter(google_sub=google_sub).first()
+    if user is None:
+        user = MyUser.objects.filter(email__iexact=email).first()
     created = False
     if user is None:
-        user = MyUser(email=email, fullname=fullname or email.split("@")[0])
+        user = MyUser(email=email, fullname=fullname or email.split("@")[0], google_sub=google_sub)
         user.set_unusable_password()
         user.save()
         created = True
@@ -857,6 +894,9 @@ def api_auth_google(request):
         if not user.is_active:
             _audit("login_failed", request, user=user, email=email, device_name=device, detail="Suspended account attempted Google sign-in")
             return _cors(JsonResponse({"ok": False, "error": "This account has been suspended."}, status=403))
+        if google_sub and not user.google_sub:
+            user.google_sub = google_sub
+            user.save(update_fields=["google_sub"])
         if not user.fullname and fullname:
             user.fullname = fullname
             user.save(update_fields=["fullname"])
@@ -1446,8 +1486,10 @@ def _safe_unlink_under(base_dir: Path, rel_path: str) -> None:
         pass
 
 
-def _delete_user_files(user: MyUser) -> None:
+def _delete_user_files(user: MyUser) -> dict:
     """Remove all uploaded media and generated output files belonging to a user."""
+    cloud_deleted = 0
+    cloud_failed = []
     media_root = Path(settings.MEDIA_ROOT)
     output_root = Path(settings.OUTPUT_DIRS)
 
@@ -1477,7 +1519,14 @@ def _delete_user_files(user: MyUser) -> None:
             _safe_unlink_under(output_root, res.get("gif_rel", ""))
             cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
             if cloud_path:
-                cloud_storage.delete_object(cloud_path)
+                deleted_ok = cloud_storage.delete_object(cloud_path)
+                if not deleted_ok:
+                    # P0 #11: Retry once on transient cloud storage failure
+                    deleted_ok = cloud_storage.delete_object(cloud_path)
+                if deleted_ok:
+                    cloud_deleted += 1
+                else:
+                    cloud_failed.append(cloud_path)
         except Exception:
             pass
 
@@ -1492,6 +1541,7 @@ def _delete_user_files(user: MyUser) -> None:
                         p.unlink(missing_ok=True)
                     except OSError:
                         pass
+    return {"cloud_deleted": cloud_deleted, "cloud_failed": cloud_failed}
 
 
 @csrf_exempt
@@ -1503,20 +1553,52 @@ def api_auth_delete_account(request):
     user, err = _require_auth(request)
     if err:
         return err
+
+    try:
+        body = json.loads(request.body.decode("utf-8") or "{}") if request.body else {}
+    except Exception:
+        body = request.POST
+
+    # P0 #11: Require typed DELETE confirmation + password re-authentication for password accounts
+    confirm_text = str(body.get("confirm_text") or "").strip()
+    if confirm_text != "DELETE":
+        return _cors(
+            JsonResponse(
+                {"ok": False, "error": "Please type DELETE to confirm permanent account deletion."},
+                status=400,
+            )
+        )
+    if user.has_usable_password():
+        pw = str(body.get("password") or "")
+        if not pw or not user.check_password(pw):
+            _audit("account_delete_failed", request, user=user, email=user.email, detail="Invalid password during account deletion")
+            return _cors(
+                JsonResponse(
+                    {"ok": False, "error": "Please enter your current password to confirm account deletion."},
+                    status=403,
+                )
+            )
+
     user_email = user.email
     user_pk = user.pk
     creations_count = ConversionJob.objects.filter(owner=user).count()
+    file_summary = _delete_user_files(user) or {"cloud_deleted": 0, "cloud_failed": []}
+    failed_cloud = file_summary.get("cloud_failed") or []
+    outcome = "partial_cloud_failure" if failed_cloud else "success"
+    with transaction.atomic():
+        MobileAuthToken.objects.filter(user=user).delete()
+        user.delete()
     _audit(
         "account_deleted",
         request,
         email=user_email,
-        detail=f"User id={user_pk} deleted account (creations={creations_count}, outcome=success)",
+        detail=(
+            f"User id={user_pk} deleted account (creations={creations_count}, "
+            f"cloud_deleted={file_summary.get('cloud_deleted', 0)}, "
+            f"cloud_failed={len(failed_cloud)}, outcome={outcome})"
+        ),
     )
-    _delete_user_files(user)
-    with transaction.atomic():
-        MobileAuthToken.objects.filter(user=user).delete()
-        user.delete()
-    return _cors(JsonResponse({"ok": True, "message": "Account and associated files deleted."}))
+    return _cors(JsonResponse({"ok": True, "message": "Account and associated files deleted.", "outcome": outcome}))
 
 
 @csrf_exempt
@@ -1530,27 +1612,36 @@ def api_account_export(request):
     if err:
         return err
 
+    # P0 #12: Export ALL user creations, policy acceptances, and activity records (no truncation)
     jobs = (
         ConversionJob.objects.filter(owner=user)
         .only("job_id", "status", "created_at", "deleted_at", "result_json")
-        .order_by("-created_at")[:200]
+        .order_by("-created_at")
     )
     creations = []
+    media_sources = []
     for j in jobs:
         try:
             res = json.loads(j.result_json or "{}")
         except Exception:
             res = {}
+        fname = res.get("filename", "")
         creations.append({
             "job_id": j.job_id,
             "status": j.status,
             "style": res.get("style_used", "Celora"),
             "media_type": res.get("media_type", "image"),
-            "filename": res.get("filename", ""),
+            "filename": fname,
             "created_at": j.created_at.isoformat() if j.created_at else None,
             "in_trash": bool(j.deleted_at),
             "deleted_at": j.deleted_at.isoformat() if j.deleted_at else None,
         })
+        media_sources.append((
+            j.job_id,
+            fname or f"{j.job_id}.bin",
+            (res.get("out_rel") or "").strip(),
+            (res.get("storage_path") or res.get("cloud_storage_path") or "").strip(),
+        ))
 
     acceptances = [
         {
@@ -1559,7 +1650,7 @@ def api_account_export(request):
             "method": a.method,
             "accepted_at": a.accepted_at.isoformat() if a.accepted_at else None,
         }
-        for a in TermsAcceptance.objects.filter(user=user).order_by("-accepted_at")[:50]
+        for a in TermsAcceptance.objects.filter(user=user).order_by("-accepted_at")
     ]
 
     activities = [
@@ -1569,7 +1660,7 @@ def api_account_export(request):
             "detail": log.detail,
             "created_at": log.created_at.isoformat() if log.created_at else None,
         }
-        for log in UserActivityLog.objects.filter(user=user).order_by("-created_at")[:100]
+        for log in UserActivityLog.objects.filter(user=user).order_by("-created_at")
     ]
 
     export_payload = {
@@ -1589,6 +1680,42 @@ def api_account_export(request):
         "creations": creations,
         "recent_activity": activities,
     }
+
+    req_fmt = (request.GET.get("format") or "json").strip().lower()
+    if req_fmt == "zip":
+        import io
+        import zipfile
+
+        output_root = Path(settings.OUTPUT_DIRS).resolve()
+        buf = io.BytesIO()
+        max_zip_bytes = 40 * 1024 * 1024  # 40 MB memory-safe cap on Render free tier
+        written_bytes = 0
+        included_files = 0
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("account_data.json", json.dumps(export_payload, indent=2, ensure_ascii=False))
+            for jid, fname, out_rel, spath in media_sources:
+                if written_bytes >= max_zip_bytes:
+                    break
+                raw_media = None
+                if out_rel:
+                    local_fp = (output_root / out_rel.lstrip("/")).resolve()
+                    if _is_path_within(output_root, local_fp) and local_fp.is_file():
+                        try:
+                            raw_media = local_fp.read_bytes()
+                        except OSError:
+                            raw_media = None
+                if raw_media is None and spath:
+                    raw_media = cloud_storage.download_bytes(spath, max_bytes=12 * 1024 * 1024)
+                if raw_media and (written_bytes + len(raw_media) <= max_zip_bytes):
+                    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(fname).name)[:80] or f"{jid}.bin"
+                    zf.writestr(f"creations/{jid}_{safe_name}", raw_media)
+                    written_bytes += len(raw_media)
+                    included_files += 1
+        _audit("account_data_export", request, user=user, detail=f"Exported complete ZIP ({len(creations)} creations, {included_files} media files)")
+        resp = HttpResponse(buf.getvalue(), content_type="application/zip")
+        resp["Content-Disposition"] = 'attachment; filename="celora-account-export.zip"'
+        return _cors(resp)
+
     _audit("account_data_export", request, user=user, detail=f"Exported personal data JSON ({len(creations)} creations)")
     resp = HttpResponse(
         json.dumps(export_payload, indent=2, ensure_ascii=False),
@@ -1673,9 +1800,9 @@ def api_history(request):
             stale_job_ids.append(j.job_id)
             continue
 
-        # Prefer persistent Supabase Storage URL; fall back to live local signed URL
-        if cloud_url:
-            fresh_url = cloud_url
+        # P0 #2: Prefer fresh private signed Supabase URL when private bucket mode is enabled
+        if cloud_url or storage_path:
+            fresh_url = cloud_storage.resolve_access_url(storage_path, fallback_url=cloud_url)
         else:
             if not _is_path_within(output_root, target) or not target.is_file():
                 stale_job_ids.append(j.job_id)

@@ -3443,13 +3443,13 @@
         if (!app.user) { openAuthModal('login'); return; }
         showToast('Preparing your data export...');
         try {
-          const r = await celoraFetch('/api/account/export', { credentials: 'include', headers: authHeaders() });
+          const r = await celoraFetch('/api/account/export?format=zip', { credentials: 'include', headers: authHeaders() });
           if (!r.ok) throw new Error('Export failed');
           const blob = await r.blob();
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = 'celora-account-export.json';
+          a.download = 'celora-account-export.zip';
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -3491,12 +3491,22 @@
         if (!delAccInput || delAccInput.value.trim().toUpperCase() !== 'DELETE') return;
         delAccConfirm.disabled = true;
         try {
-          const r = await celoraFetch('/api/auth/delete-account', {
+          const sendDelete = (pw) => celoraFetch('/api/auth/delete-account', {
             method: 'POST',
             credentials: 'include',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ confirm_text: 'DELETE', password: pw || '' }),
           });
-          if (!r.ok) throw new Error('Delete failed');
+          let r = await sendDelete('');
+          if (r.status === 403) {
+            const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
+            if (!pw) { delAccConfirm.disabled = false; return; }
+            r = await sendDelete(pw);
+          }
+          if (!r.ok) {
+            const errData = await r.json().catch(() => ({}));
+            throw new Error(errData.error || 'Delete failed');
+          }
           localStorage.clear();
           app.user = null;
           app.token = '';

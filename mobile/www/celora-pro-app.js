@@ -3434,10 +3434,17 @@
         if (!app.token || !$('mobDelAccInput') || $('mobDelAccInput').value.trim().toUpperCase() !== 'DELETE') return;
         $('mobDelAccConfirmBtn').disabled = true;
         try {
-          const r = await fetch(app.serverUrl + '/api/auth/delete-account', {
+          const sendDelete = (pw) => fetch(app.serverUrl + '/api/auth/delete-account', {
             method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + app.token },
+            headers: { 'Authorization': 'Bearer ' + app.token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm_text: 'DELETE', password: pw || '' }),
           });
+          let r = await sendDelete('');
+          if (r.status === 403) {
+            const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
+            if (!pw) { $('mobDelAccConfirmBtn').disabled = false; return; }
+            r = await sendDelete(pw);
+          }
           if (r.ok) {
             app.token = ''; app.user = null;
             localStorage.clear();
@@ -3458,7 +3465,7 @@
         if (!app.token) { showToast('Sign in to export your data'); return; }
         showToast('Exporting account data...');
         try {
-          const r = await fetch(app.serverUrl + '/api/account/export', {
+          const r = await fetch(app.serverUrl + '/api/account/export?format=zip', {
             headers: { 'Authorization': 'Bearer ' + app.token },
           });
           if (!r.ok) throw new Error('Export failed');
@@ -3466,7 +3473,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = 'celora-account-export.json';
+          a.download = 'celora-account-export.zip';
           document.body.appendChild(a);
           a.click();
           a.remove();

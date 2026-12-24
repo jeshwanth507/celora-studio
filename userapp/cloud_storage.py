@@ -43,6 +43,11 @@ def is_configured() -> bool:
     return bool(url and key)
 
 
+def is_private_bucket() -> bool:
+    """When True (SUPABASE_PRIVATE_BUCKET=True), mint short-lived signed URLs instead of public object URLs."""
+    return os.environ.get("SUPABASE_PRIVATE_BUCKET", "False").strip().lower() in ("true", "1", "yes")
+
+
 def retention_expiry():
     return timezone.now() + timedelta(days=RETENTION_DAYS)
 
@@ -85,6 +90,10 @@ def upload_bytes(
     try:
         resp = requests.post(endpoint, headers=headers, data=data, timeout=timeout)
         if resp.status_code in (200, 201):
+            if is_private_bucket():
+                signed = create_signed_url(clean_path, expires_in=3600)
+                if signed:
+                    return signed
             return f"{url}/storage/v1/object/public/{bucket}/{encoded_path}"
         logger.warning(
             "Supabase Storage upload failed (%s): %s",
@@ -132,3 +141,68 @@ def delete_object(object_path: str, timeout: int = 15) -> bool:
     except Exception as exc:
         logger.warning("Supabase Storage delete error: %s", exc)
         return False
+
+
+def create_signed_url(object_path: str, expires_in: int = 3600, timeout: int = 12) -> Optional[str]:
+    """P0 #2: Mint a short-lived Supabase Storage signed URL for a private bucket object."""
+    url, key, bucket = _get_config()
+    if not (url and key and object_path):
+        return None
+    clean_path = _sanitize_object_path(object_path)
+    encoded_path = quote(clean_path, safe="/")
+    endpoint = f"{url}/storage/v1/object/sign/{bucket}/{encoded_path}"
+    try:
+        resp = requests.post(
+            endpoint,
+            headers=_headers(key, "application/json"),
+            json={"expiresIn": max(60, int(expires_in))},
+            timeout=timeout,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            signed_rel = (data.get("signedURL") or data.get("signedUrl") or "").strip()
+            if signed_rel:
+                if signed_rel.startswith("http://") or signed_rel.startswith("https://"):
+                    return signed_rel
+                if not signed_rel.startswith("/storage/v1"):
+                    signed_rel = "/storage/v1" + (signed_rel if signed_rel.startswith("/") else "/" + signed_rel)
+                return f"{url}{signed_rel}"
+    except Exception as exc:
+        logger.warning("Supabase signed URL error: %s", exc)
+    return None
+
+
+def resolve_access_url(storage_path: str, fallback_url: str = "", expires_in: int = 3600) -> str:
+    """Return a fresh signed URL when private bucket mode is enabled, else fallback_url."""
+    if storage_path and is_private_bucket():
+        signed = create_signed_url(storage_path, expires_in=expires_in)
+        if signed:
+            return signed
+    return fallback_url
+
+
+def download_bytes(object_path: str, timeout: int = 25, max_bytes: int = 15 * 1024 * 1024) -> Optional[bytes]:
+    """P0 #12: Download an object directly from Supabase Storage (works for both public and private buckets)."""
+    url, key, bucket = _get_config()
+    if not (url and key and object_path):
+        return None
+    clean_path = _sanitize_object_path(object_path)
+    encoded_path = quote(clean_path, safe="/")
+    endpoint = f"{url}/storage/v1/object/authenticated/{bucket}/{encoded_path}"
+    try:
+        with requests.get(endpoint, headers=_headers(key), timeout=timeout, stream=True) as resp:
+            if resp.status_code != 200:
+                return None
+            chunks = []
+            total = 0
+            for chunk in resp.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    return None
+                chunks.append(chunk)
+            return b"".join(chunks)
+    except Exception as exc:
+        logger.warning("Supabase download error: %s", exc)
+        return None
