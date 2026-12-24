@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""P1 #22: Single-source sync for shared Web -> Mobile assets (prevents drift).
+
+Usage:
+  python scripts/sync_shared_assets.py          # Copy canonical web assets into mobile/www/
+  python scripts/sync_shared_assets.py --check  # Fail with exit code 1 if any copy has drifted
+"""
+import argparse
+import filecmp
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+SHARED_PAIRS = [
+    ("assets/static/js/celora-pro-engine.js", "mobile/www/celora-pro-engine.js"),
+    ("assets/static/js/celora-lightroom.js", "mobile/www/celora-lightroom.js"),
+    ("assets/static/css/celora-motion.css", "mobile/www/celora-motion.css"),
+]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Sync or verify shared Celora Web/Mobile assets.")
+    parser.add_argument("--check", action="store_true", help="Check parity without modifying files.")
+    args = parser.parse_args()
+
+    drifted = []
+    for src_rel, dst_rel in SHARED_PAIRS:
+        src = ROOT / src_rel
+        dst = ROOT / dst_rel
+        if not src.is_file():
+            print(f"MISSING SOURCE: {src_rel}", file=sys.stderr)
+            return 2
+        if args.check:
+            if not dst.is_file() or not filecmp.cmp(src, dst, shallow=False):
+                drifted.append((src_rel, dst_rel))
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            print(f"SYNCED: {src_rel} -> {dst_rel}")
+
+    if args.check:
+        if drifted:
+            for s, d in drifted:
+                print(f"DRIFT DETECTED: {d} differs from {s}", file=sys.stderr)
+            print("Run `python scripts/sync_shared_assets.py` to resync.", file=sys.stderr)
+            return 1
+        print(f"OK: All {len(SHARED_PAIRS)} shared Web/Mobile assets are in sync.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

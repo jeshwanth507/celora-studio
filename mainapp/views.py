@@ -68,7 +68,26 @@ def notices(request):
 
 
 def health(request):
-    return JsonResponse({"ok": True})
+    """P1 #27: Real readiness check verifying database connectivity & storage configuration."""
+    from django.db import connection
+    from userapp import cloud_storage
+
+    db_ok = False
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+        db_ok = True
+    except Exception:
+        db_ok = False
+
+    payload = {
+        "ok": db_ok,
+        "db": "ok" if db_ok else "error",
+        "cloud_storage_configured": cloud_storage.is_configured(),
+        "private_bucket": cloud_storage.is_private_bucket(),
+    }
+    return JsonResponse(payload, status=200 if db_ok else 503)
 
 
 def robots_txt(request):

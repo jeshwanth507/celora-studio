@@ -1746,7 +1746,6 @@ def api_history(request):
 
     output_root = Path(settings.OUTPUT_DIRS).resolve()
     now = timezone.now()
-    _maybe_trigger_background_purge()
     retention_days = cloud_storage.RETENTION_DAYS
     cutoff = now - timedelta(days=retention_days)
     try:
@@ -1759,7 +1758,8 @@ def api_history(request):
     except (TypeError, ValueError):
         req_offset = 0
 
-    base_qs = ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=True)
+    # P1 #28: Pure read-only filter by retention window (actual deletion handled by `purge_expired_creations` command)
+    base_qs = ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=True, created_at__gte=cutoff)
     total_count = base_qs.count()
     trash_count = ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=False).count()
     fetch_window = min(req_limit + 16, 80)
@@ -1787,17 +1787,8 @@ def api_history(request):
         out_rel = res.get("out_rel") or f"{media_type}/{filename}"
         target = (output_root / str(out_rel).lstrip("/")).resolve()
 
-        # Check 7-day retention expiry
-        is_expired = j.created_at < cutoff
-        if is_expired:
-            if storage_path:
-                cloud_storage.delete_object(storage_path)
-            if _is_path_within(output_root, target):
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            stale_job_ids.append(j.job_id)
+        # P1 #28: Pure read-only GET — skip expired items without mutating storage/DB during GET
+        if j.created_at < cutoff:
             continue
 
         # P0 #2: Prefer fresh private signed Supabase URL when private bucket mode is enabled

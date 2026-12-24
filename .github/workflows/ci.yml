@@ -1,0 +1,63 @@
+name: Celora CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-frontend-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEBUG: "True"
+      SECRET_KEY: "ci-ephemeral-secret-key-not-for-production-use-only-123456"
+      DATABASE_URL: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Python compilation
+        run: |
+          python -m py_compile manage.py cartoonify/*.py mainapp/*.py userapp/*.py hf_space_worker/app.py
+
+      - name: Verify no pending Django migrations
+        run: |
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run Django backend test suite
+        run: |
+          python manage.py test userapp --verbosity=1
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify JavaScript syntax (Web & Mobile)
+        run: |
+          node --check assets/static/js/celora-studio-app.js
+          node --check assets/static/js/celora-pro-engine.js
+          node --check assets/static/js/celora-lightroom.js
+          node --check mobile/www/celora-pro-app.js
+          node --check mobile/www/celora-pro-engine.js
+          node --check mobile/www/celora-lightroom.js
+
+      - name: Verify shared Web/Mobile assets are in sync
+        run: |
+          python scripts/sync_shared_assets.py --check

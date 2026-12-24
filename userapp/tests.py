@@ -1659,3 +1659,42 @@ class Batch2PrivacyAuthOpsTests(TestCase):
             self.assertEqual(r.status_code, 200)
             u = MyUser.objects.get(email="subuser@example.com")
             self.assertEqual(u.google_sub, "google-sub-99887766")
+
+
+class Batch3EngineeringHygieneTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.user = MyUser.objects.create_user(email="b3_user@example.com", password="StrongPassword!123")
+        self.tok = views._issue_token(self.user, "Test")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
+
+    def test_p1_27_health_endpoint_checks_database(self):
+        r = self.client.get("/health")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["db"], "ok")
+        self.assertIn("cloud_storage_configured", data)
+
+    def test_p1_28_history_get_is_read_only_and_management_command_purges(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        old_job = ConversionJob.objects.create(
+            job_id="exp_8d_job",
+            owner=self.user,
+            status="done",
+            result_json=json.dumps({"filename": "old.jpg", "cloud_url": "https://demo/old.jpg"}),
+        )
+        ConversionJob.objects.filter(pk=old_job.pk).update(created_at=timezone.now() - timedelta(days=9))
+
+        # GET /api/history hides expired item without deleting DB row
+        r = self.client.get("/api/history", **self.auth)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json().get("items", [])), 0)
+        self.assertTrue(ConversionJob.objects.filter(job_id="exp_8d_job").exists())
+
+        # Dedicated management command purges expired creation
+        call_command("purge_expired_creations", days=7)
+        self.assertFalse(ConversionJob.objects.filter(job_id="exp_8d_job").exists())

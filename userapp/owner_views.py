@@ -96,6 +96,9 @@ def owner_dashboard_page(request):
     )
 
 
+_OVERVIEW_CACHE = {"ts": 0.0, "payload": None}
+
+
 @csrf_exempt
 def api_owner_overview(request):
     if request.method == "OPTIONS":
@@ -104,26 +107,53 @@ def api_owner_overview(request):
     if err:
         return err
 
+    # P1 #37: Serve cached overview for 12s unless ?fresh=1 is requested (prevents polling storms)
+    import time as _time
+    if (
+        not request.GET.get("fresh")
+        and _OVERVIEW_CACHE["payload"] is not None
+        and (_time.time() - _OVERVIEW_CACHE["ts"]) < 12.0
+    ):
+        return _cors(JsonResponse(_OVERVIEW_CACHE["payload"]))
+
     now = timezone.now()
     since_24h = now - timedelta(hours=24)
     since_7d = now - timedelta(days=7)
 
-    total_users = MyUser.objects.count()
-    active_pro_users = MyUser.objects.filter(
-        Q(is_admin=True) | (Q(is_pro=True) & (Q(pro_expires_at__isnull=True) | Q(pro_expires_at__gt=now)))
-    ).count()
-    banned_users = MyUser.objects.filter(is_active=False).count()
+    # P1 #37: Aggregate user, activity, and job KPIs in 3 queries instead of 12 separate COUNT(*) calls
+    user_agg = MyUser.objects.aggregate(
+        total=Count("id"),
+        active_pro=Count(
+            "id",
+            filter=Q(is_admin=True) | (Q(is_pro=True) & (Q(pro_expires_at__isnull=True) | Q(pro_expires_at__gt=now))),
+        ),
+        banned=Count("id", filter=Q(is_active=False)),
+    )
+    total_users = user_agg["total"] or 0
+    active_pro_users = user_agg["active_pro"] or 0
+    banned_users = user_agg["banned"] or 0
     active_sessions = MobileAuthToken.objects.filter(expires_at__gt=now).count()
     waitlist_count = ProWaitlist.objects.count()
 
-    logins_24h = UserActivityLog.objects.filter(event_type="login_success", created_at__gte=since_24h).count()
-    logins_7d = UserActivityLog.objects.filter(event_type="login_success", created_at__gte=since_7d).count()
-    failed_logins_24h = UserActivityLog.objects.filter(event_type="login_failed", created_at__gte=since_24h).count()
+    log_agg = UserActivityLog.objects.aggregate(
+        logins_24h=Count("id", filter=Q(event_type="login_success", created_at__gte=since_24h)),
+        logins_7d=Count("id", filter=Q(event_type="login_success", created_at__gte=since_7d)),
+        failed_24h=Count("id", filter=Q(event_type="login_failed", created_at__gte=since_24h)),
+    )
+    logins_24h = log_agg["logins_24h"] or 0
+    logins_7d = log_agg["logins_7d"] or 0
+    failed_logins_24h = log_agg["failed_24h"] or 0
 
-    total_conversions = ConversionJob.objects.count()
-    conversions_24h = ConversionJob.objects.filter(created_at__gte=since_24h).count()
-    running_jobs = ConversionJob.objects.filter(status__in=("queued", "running"), created_at__gte=now - timedelta(minutes=15)).count()
-    failed_jobs_24h = ConversionJob.objects.filter(status="error", created_at__gte=since_24h).count()
+    job_agg = ConversionJob.objects.aggregate(
+        total=Count("id"),
+        last_24h=Count("id", filter=Q(created_at__gte=since_24h)),
+        running=Count("id", filter=Q(status__in=("queued", "running"), created_at__gte=now - timedelta(minutes=15))),
+        failed_24h=Count("id", filter=Q(status="error", created_at__gte=since_24h)),
+    )
+    total_conversions = job_agg["total"] or 0
+    conversions_24h = job_agg["last_24h"] or 0
+    running_jobs = job_agg["running"] or 0
+    failed_jobs_24h = job_agg["failed_24h"] or 0
 
     # Style & mode breakdown from recent jobs + conversion logs
     style_counts = {}
@@ -226,7 +256,7 @@ def api_owner_overview(request):
         for a in UserActivityLog.objects.filter(event_type__in=("login_failed", "user_banned", "sessions_revoked"))[:10]
     ]
 
-    return _cors(JsonResponse({
+    resp_payload = {
         "ok": True,
         "owner": {"email": owner.email, "fullname": owner.fullname},
         "kpis": {
@@ -262,7 +292,10 @@ def api_owner_overview(request):
             "otp_required": os.getenv("REQUIRE_EMAIL_OTP", "True").lower() in ("true", "1", "yes"),
             "owner_email_locked": bool(os.getenv("OWNER_EMAIL", "").strip()),
         },
-    }))
+    }
+    _OVERVIEW_CACHE["ts"] = _time.time()
+    _OVERVIEW_CACHE["payload"] = resp_payload
+    return _cors(JsonResponse(resp_payload))
 
 
 @csrf_exempt
