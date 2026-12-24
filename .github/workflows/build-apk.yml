@@ -100,6 +100,8 @@ jobs:
 
       - name: Build & Sign Non-Debuggable Release APK
         run: |
+          export CELORA_VERSION_CODE=$((200 + GITHUB_RUN_NUMBER))
+          export CELORA_VERSION_NAME="2.0.${GITHUB_RUN_NUMBER}"
           cd android
           chmod +x gradlew
           for attempt in 1 2 3; do
