@@ -66,9 +66,10 @@ jobs:
 
       - name: Inject App Version, Install Dependencies & Sync Capacitor
         env:
-          CELORA_VERSION_CODE: ${{ 200 + github.run_number }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
           CELORA_VERSION_NAME: 2.0.${{ github.run_number }}
         run: |
+          export CELORA_VERSION_CODE=$((200 + GITHUB_RUN_NUMBER))
           echo "CELORA_VERSION_CODE=${CELORA_VERSION_CODE}" >> "$GITHUB_ENV"
           echo "CELORA_VERSION_NAME=${CELORA_VERSION_NAME}" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=v${CELORA_VERSION_NAME}" >> "$GITHUB_ENV"
