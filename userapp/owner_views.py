@@ -108,9 +108,12 @@ def api_owner_overview(request):
         return err
 
     # P1 #37: Serve cached overview for 12s unless ?fresh=1 is requested (prevents polling storms)
+    import sys as _sys
     import time as _time
     if (
-        not request.GET.get("fresh")
+        not settings.DEBUG
+        and "test" not in _sys.argv
+        and not request.GET.get("fresh")
         and _OVERVIEW_CACHE["payload"] is not None
         and (_time.time() - _OVERVIEW_CACHE["ts"]) < 12.0
     ):
@@ -145,10 +148,10 @@ def api_owner_overview(request):
     failed_logins_24h = log_agg["failed_24h"] or 0
 
     job_agg = ConversionJob.objects.aggregate(
-        total=Count("id"),
-        last_24h=Count("id", filter=Q(created_at__gte=since_24h)),
-        running=Count("id", filter=Q(status__in=("queued", "running"), created_at__gte=now - timedelta(minutes=15))),
-        failed_24h=Count("id", filter=Q(status="error", created_at__gte=since_24h)),
+        total=Count("job_id"),
+        last_24h=Count("job_id", filter=Q(created_at__gte=since_24h)),
+        running=Count("job_id", filter=Q(status__in=("queued", "running"), created_at__gte=now - timedelta(minutes=15))),
+        failed_24h=Count("job_id", filter=Q(status="error", created_at__gte=since_24h)),
     )
     total_conversions = job_agg["total"] or 0
     conversions_24h = job_agg["last_24h"] or 0
