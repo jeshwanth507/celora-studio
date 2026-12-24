@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover" />
-  <meta name="theme-color" content="#000000" />
-  <title>Celora</title>
+  <meta name="theme-color" content="#0B0C0F" />
+  <title>Celora Studio</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="celora-pro.css" />
   <link rel="stylesheet" href="celora-motion.css" />
@@ -32,7 +32,7 @@
   <input id="fileVideoInput" type="file" accept="video/*,image/gif" style="display:none" />
 
   <!-- =========================================================
-       MAIN APP SHELL (4 TABS: Home · Device · CeloraPRO · Styles)
+       MAIN APP SHELL (Home · Styles · Create · Library · Device)
        ========================================================= -->
   <div class="app-shell" id="appShell">
     <!-- Floating Top Bar -->
@@ -40,12 +40,12 @@
       <div style="display:flex;align-items:center;gap:9px;min-width:0;">
         <button class="top-mascot-btn celora-crown-host" id="topMascotBtn" aria-label="Studio Mascot"></button>
         <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
-          <span class="celora-brand-wordmark" id="mobBrandWordmark" style="font-size:15.5px;">Celora</span>
+          <span class="celora-brand-wordmark" id="mobBrandWordmark">Celora <small>Studio</small></span>
           <button class="celora-usage-pill" id="mobUsagePill" style="display:none;padding:2px 7px;font-size:10px;width:fit-content;" title="Plan &amp; Daily AI Usage"><span class="celora-usage-dot"></span><span id="mobUsagePillTxt">5/5 Free AI</span></button>
         </div>
       </div>
       <div class="lg-pill top-actions-pill">
-        <button class="top-icon-btn pro-star" id="topProBtn" aria-label="CeloraPRO Status" title="CeloraPRO">
+        <button class="top-icon-btn pro-star" id="topProBtn" aria-label="Celora Pro status" title="Celora Pro">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
         </button>
         <button class="top-icon-btn" id="topNotifBtn" aria-label="Notifications">
@@ -65,21 +65,38 @@
     <main id="main-content" class="views-wrap">
       <!-- TAB 1: HOME -->
       <section class="tab-view active" id="viewHome">
+        <div class="home-intro">
+          <p class="home-kicker">Celora Studio</p>
+          <h1>Create finished artwork from your photos.</h1>
+          <p>AI styles, a professional editor and your cloud library in one calm workspace.</p>
+        </div>
+        <div class="home-hero">
+          <picture><source type="image/webp" srcset="samples/sample_anime_cinema.webp" /><img src="samples/sample_anime_cinema.jpg" alt="Celora AI artwork" /></picture>
+          <div class="home-hero-copy">
+            <strong>Create with AI Styles</strong>
+            <span>Watercolour, anime, cinema and graphic novel.</span>
+            <div class="home-hero-actions">
+              <button type="button" class="btn-primary-solid" id="homeCreateBtn">Start creating</button>
+              <button type="button" class="btn-secondary-solid" id="homeStylesBtn">Explore styles</button>
+            </div>
+          </div>
+        </div>
+
         <div class="sec-head">
-          <h2 class="sec-title">Studio Library</h2>
+          <h2 class="sec-title">Quick actions</h2>
+        </div>
+        <div class="start-grid" id="homeStartGrid"></div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">Recent creations</h2>
           <span class="sec-sub" id="homeEditsCount"></span>
         </div>
         <div class="h-strip" id="homeEditsStrip"></div>
 
         <div class="sec-head">
-          <h2 class="sec-title">Imported Media</h2>
+          <h2 class="sec-title">Imported media</h2>
         </div>
         <div class="h-strip" id="homeRecentStrip"></div>
-
-        <div class="sec-head">
-          <h2 class="sec-title">Quick Workflows</h2>
-        </div>
-        <div class="start-grid" id="homeStartGrid"></div>
       </section>
 
       <!-- TAB 2: DEVICE -->
@@ -101,16 +118,16 @@
         <div class="empty-state" id="deviceEmptyState" style="display:none">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
           <h3>Import photos from your device</h3>
-          <p>Tap the blue import button below to pick photos or capture with your camera.</p>
+          <p>Use Create below to pick photos or capture with your camera.</p>
         </div>
       </section>
 
-      <!-- TAB 3: CELORAPRO (CLOUD GALLERY & AI CREATIONS) -->
+      <!-- TAB 3: LIBRARY (CLOUD GALLERY & AI CREATIONS) -->
       <section class="tab-view" id="viewCloud">
         <div class="lib-head">
           <div>
             <button class="lib-title-btn" id="cloudAlbumBtn">
-              <span id="cloudAlbumLabel">All photos</span>
+              <span id="cloudAlbumLabel">Library</span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="lib-count" id="cloudCountLabel">0 items</div>
@@ -139,6 +156,7 @@
 
       <!-- TAB 4: STYLES (AI STYLES & PRESETS SHOWCASE) -->
       <section class="tab-view" id="viewStyles">
+        <div class="page-intro"><h1>Styles</h1><p>A focused collection for photos, video and GIFs.</p></div>
         <div class="chip-row" id="stylesFilterChips">
           <button class="chip-btn active" data-cat="All">All</button>
           <button class="chip-btn" data-cat="Signature">Signature HD</button>
@@ -164,21 +182,25 @@
 
     <!-- Floating Liquid Glass Bottom Dock -->
     <nav class="lg-pill bottom-dock" id="bottomDock" aria-label="Main navigation">
-      <button class="dock-btn active" data-tab="home">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <button class="dock-btn active" data-tab="home" aria-label="Home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-9Z"/></svg>
         <span>Home</span>
       </button>
-      <button class="dock-btn" data-tab="device">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        <span>Device</span>
-      </button>
-      <button class="dock-btn" data-tab="cloud">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-        <span id="mobCloudTabLbl">Celora</span>
-      </button>
-      <button class="dock-btn" data-tab="styles">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      <button class="dock-btn" data-tab="styles" aria-label="Styles">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="16" cy="15" r="1"/></svg>
         <span>Styles</span>
+      </button>
+      <button class="dock-btn dock-create" data-action="create" aria-label="Create">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Create</span>
+      </button>
+      <button class="dock-btn" data-tab="cloud" aria-label="Library">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17 5-5 3 3 3-3 3 3"/></svg>
+        <span id="mobCloudTabLbl">Library</span>
+      </button>
+      <button class="dock-btn" data-tab="device" aria-label="Device">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+        <span>Device</span>
       </button>
     </nav>
   </div>
@@ -410,8 +432,8 @@
         </div>
         <div class="mascot-picker" id="settingsMascotPicker"></div>
 
-        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About CeloraPRO</span></span><span style="color:var(--muted)" id="appVersionTap">v2.0.0</span></button>
-        <button class="set-row" id="setProBtn"><span class="set-row-l"><span>CeloraPRO features</span></span><span style="color:var(--muted)">›</span></button>
+        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.0.0</span></button>
+        <button class="set-row" id="setProBtn"><span class="set-row-l"><span>Celora Pro features</span></span><span style="color:var(--muted)">›</span></button>
                 <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;">
           <div>
             <div>Pro Render Engine</div>
@@ -442,7 +464,7 @@
         <button class="sheet-close" data-close="albumsSheet">✕</button>
       </div>
       <div class="sheet-body">
-        <div style="font-size:16px;font-weight:600;margin:4px 0 12px;">CeloraPRO albums</div>
+        <div style="font-size:16px;font-weight:600;margin:4px 0 12px;">Library albums</div>
         <div id="albumsListMount"></div>
       </div>
     </div>
@@ -506,7 +528,7 @@
           </button>
         </div>
         <button class="set-row" id="shareSaveDeviceBtn"><span class="set-row-l"><span>Save to device (JPG 92%)</span></span><span style="color:var(--blue-bright)">Save</span></button>
-        <button class="set-row" id="shareSaveCloudBtn"><span class="set-row-l"><span>Save to CeloraPRO Cloud</span></span><span style="color:var(--muted)">Sync</span></button>
+        <button class="set-row" id="shareSaveCloudBtn"><span class="set-row-l"><span>Save to Celora Cloud</span></span><span style="color:var(--muted)">Sync</span></button>
         <button class="set-row" id="shareLinkBtn"><span class="set-row-l"><span>Create expiring share link</span></span><span style="color:var(--blue-bright)">Link ›</span></button>
         <button class="set-row" id="shareWithBorderRow"><span class="set-row-l"><span>Add white gallery border &amp; save</span></span><span style="color:var(--muted)">›</span></button>
         <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 2px 4px;font-size:12px;color:var(--muted);">

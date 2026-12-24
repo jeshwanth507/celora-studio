@@ -354,11 +354,11 @@
     const tiles = [
       { type: 'icon', label: 'Open photo', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>', act: () => $('filePhotoInput').click() },
       { type: 'icon', label: 'Create video', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/></svg>', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'video'; setEditorTier1('ai'); }) },
-      { type: 'split', label: 'Fine tune colors', a: 'samples/sample_orig.jpg', b: 'samples/sample_shinkai.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('color'); }) },
+      { type: 'split', label: 'Colour grade', a: 'samples/sample_orig.jpg', b: 'samples/sample_shinkai.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('color'); }) },
       { type: 'split', label: 'Fix lighting', a: 'samples/sample_orig.jpg', b: 'samples/home-hero.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('light'); }) },
       { type: 'split', label: 'AI Anime', a: 'samples/sample_orig.jpg', b: 'samples/sample_anime_cinema.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_anime_hd'; setEditorTier1('ai'); }) },
       { type: 'split', label: '3D Cinema', a: 'samples/sample_orig.jpg', b: 'samples/sample_stylized_3d.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_pixar'; setEditorTier1('ai'); }) },
-      { type: 'split', label: 'Pastoral Paint', a: 'samples/sample_orig.jpg', b: 'samples/sample_painted_anime.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_ghibli'; setEditorTier1('ai'); }) },
+      { type: 'split', label: 'Watercolour', a: 'samples/sample_orig.jpg', b: 'samples/sample_painted_anime.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_ghibli'; setEditorTier1('ai'); }) },
       { type: 'split', label: 'Create GIF', a: 'samples/sample_orig.jpg', b: 'samples/sample_comic.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'gif'; setEditorTier1('ai'); }) },
     ];
     tiles.forEach((t) => {
@@ -2877,7 +2877,7 @@
       else wm.innerHTML = 'Celora<span class="celora-tier-free">Free</span>';
     }
     document.title = pro ? 'Celora PRO' : (signedIn ? 'Celora Free' : 'Celora');
-    if ($('mobCloudTabLbl')) $('mobCloudTabLbl').textContent = pro ? 'Celora PRO' : 'Celora';
+    if ($('mobCloudTabLbl')) $('mobCloudTabLbl').textContent = 'Library';
 
     const usagePill = $('mobUsagePill');
     const usageTxt = $('mobUsagePillTxt');
@@ -3113,8 +3113,17 @@
   function bindEvents() {
     // Bottom dock tabs
     document.querySelectorAll('.dock-btn').forEach((b) => {
-      b.addEventListener('click', () => switchTab(b.dataset.tab));
+      b.addEventListener('click', () => {
+        if (b.dataset.action === 'create') {
+          haptic('LIGHT');
+          if ($('filePhotoInput')) $('filePhotoInput').click();
+          return;
+        }
+        switchTab(b.dataset.tab);
+      });
     });
+    if ($('homeCreateBtn')) $('homeCreateBtn').addEventListener('click', () => $('filePhotoInput').click());
+    if ($('homeStylesBtn')) $('homeStylesBtn').addEventListener('click', () => switchTab('styles'));
 
     // Global click to dismiss popovers
     document.addEventListener('click', (e) => {

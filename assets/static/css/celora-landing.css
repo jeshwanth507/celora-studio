@@ -24,9 +24,9 @@
   --card: #16161B;
   --border: rgba(255, 255, 255, 0.09);
   --border-hi: rgba(255, 255, 255, 0.16);
-  --blue: #2563EB;
-  --blue-hi: #3B82F6;
-  --blue-soft: rgba(37, 99, 235, 0.16);
+  --blue: #D9A441;
+  --blue-hi: #F4C95D;
+  --blue-soft: rgba(217, 164, 65, 0.16);
   --text: #F5F5F7;
   --muted: #9A9AA3;
   --font-display: 'Clash Display', -apple-system, sans-serif;
@@ -180,7 +180,7 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
 .hero {
   position: relative;
   padding: 76px 0 64px;
-  background: radial-gradient(70% 55% at 72% 28%, rgba(37, 99, 235, 0.14), transparent 70%);
+  background: radial-gradient(70% 55% at 72% 28%, rgba(217, 164, 65, 0.14), transparent 70%);
 }
 .hero-grid {
   display: grid;
@@ -354,8 +354,8 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
   flex-direction: column;
 }
 .p-card.pro {
-  border-color: rgba(59, 130, 246, 0.55);
-  background: linear-gradient(180deg, rgba(37, 99, 235, 0.11), var(--card) 48%);
+  border-color: rgba(244, 201, 93, 0.55);
+  background: linear-gradient(180deg, rgba(217, 164, 65, 0.11), var(--card) 48%);
 }
 .p-card h3 { margin: 0 0 6px; font-size: 20px; font-family: var(--font-display); }
 .p-price { font-size: 32px; font-weight: 700; font-family: var(--font-display); margin: 8px 0 16px; }
@@ -416,7 +416,7 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 30px rgba(37, 99, 235, 0.45);
+  box-shadow: 0 10px 30px rgba(217, 164, 65, 0.45);
 }
 .helper-drawer {
   position: fixed;
@@ -457,8 +457,8 @@ button { font-family: inherit; color: inherit; background: none; border: none; c
 .helper-reply {
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(37, 99, 235, 0.14);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: rgba(217, 164, 65, 0.14);
+  border: 1px solid rgba(244, 201, 93, 0.3);
   font-size: 13px;
   color: #E4E4EB;
 }
@@ -534,12 +534,12 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   box-shadow: 0 24px 60px rgba(0,0,0,0.65);
 }
 .p-card.pro {
-  border-color: rgba(37, 99, 235,0.55) !important;
-  box-shadow: 0 22px 64px rgba(37, 99, 235,0.18);
+  border-color: rgba(217, 164, 65,0.55) !important;
+  box-shadow: 0 22px 64px rgba(217, 164, 65,0.18);
 }
 .p-card.pro:hover {
-  border-color: #3B82F6 !important;
-  box-shadow: 0 28px 76px rgba(37, 99, 235,0.28);
+  border-color: #F4C95D !important;
+  box-shadow: 0 28px 76px rgba(217, 164, 65,0.28);
 }
 .p-card-hero {
   position: relative; height: 158px; overflow: hidden; background: #09090C;
@@ -563,7 +563,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   letter-spacing: 0.05em; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
 }
 .p-card.pro .p-tier-pill {
-  background: rgba(37, 99, 235,0.25); border-color: rgba(59,130,246,0.65); color: #93C5FD;
+  background: rgba(217, 164, 65,0.25); border-color: rgba(244, 201, 93,0.65); color: #F7D98A;
 }
 .p-card-body { padding: 22px 26px 26px; }
 
@@ -1116,12 +1116,12 @@ body.celora-is-pro .celora-pro-micro-badge {
   max-height: 64px;
   padding: 9px 44px 9px 16px;
   overflow: hidden;
-  background: linear-gradient(90deg, #4338CA, #5B6CFF 50%, #00B8D4);
+  background: linear-gradient(90deg, #8A6420, #D9A441 50%, #F4C95D);
   color: #ffffff;
   font-size: 13px;
   font-weight: 550;
   letter-spacing: 0.01em;
-  box-shadow: 0 8px 26px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 8px 26px rgba(217, 164, 65, 0.28);
   transition: max-height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
               padding 0.36s cubic-bezier(0.22, 1, 0.36, 1),
               transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1182,11 +1182,11 @@ body.celora-is-pro .celora-pro-micro-badge {
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #7B8BFF;
+  color: #F4C95D;
   padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(37, 99, 235, 0.12);
-  border: 1px solid rgba(37, 99, 235, 0.32);
+  background: rgba(217, 164, 65, 0.12);
+  border: 1px solid rgba(217, 164, 65, 0.32);
   margin-bottom: 12px;
 }
 .compare-head h2 {
@@ -1206,9 +1206,9 @@ body.celora-is-pro .celora-pro-micro-badge {
   margin: 0 auto;
   padding: 12px;
   border-radius: 26px;
-  background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(91,108,255,0.08));
+  background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(217, 164, 65,0.08));
   border: 1px solid var(--border-hi);
-  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.58), 0 0 50px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.58), 0 0 50px rgba(217, 164, 65, 0.14);
 }
 .celora-compare {
   position: relative;
@@ -1248,8 +1248,8 @@ body.celora-is-pro .celora-pro-micro-badge {
   left: var(--pos);
   width: 2px;
   transform: translateX(-50%);
-  background: linear-gradient(180deg, transparent, #00E5FF 20%, #5B6CFF 50%, #00E5FF 80%, transparent);
-  box-shadow: 0 0 18px #00E5FF, 0 0 36px rgba(37, 99, 235, 0.85);
+  background: linear-gradient(180deg, transparent, #F4C95D 20%, #D9A441 50%, #F4C95D 80%, transparent);
+  box-shadow: 0 0 18px #F4C95D, 0 0 36px rgba(217, 164, 65, 0.85);
   pointer-events: none;
   z-index: 4;
 }
@@ -1257,7 +1257,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   content: "";
   position: absolute;
   top: 0; bottom: 0; left: -18px; width: 38px;
-  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.22), transparent);
+  background: linear-gradient(90deg, transparent, rgba(244, 201, 93, 0.22), transparent);
 }
 .celora-compare-knob {
   position: absolute;
@@ -1266,10 +1266,10 @@ body.celora-is-pro .celora-pro-micro-badge {
   width: 36px; height: 36px;
   border-radius: 50%;
   background: rgba(12, 16, 30, 0.88);
-  border: 1.5px solid #00E5FF;
+  border: 1.5px solid #F4C95D;
   color: #fff;
   display: grid; place-items: center;
-  box-shadow: 0 0 22px rgba(0, 229, 255, 0.55);
+  box-shadow: 0 0 22px rgba(244, 201, 93, 0.55);
   font-size: 13px;
 }
 .celora-compare-pill {
@@ -1289,7 +1289,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   pointer-events: none;
 }
 .celora-compare-pill.left { left: 14px; }
-.celora-compare-pill.right { right: 14px; border-color: rgba(0, 229, 255, 0.45); color: #00E5FF; }
+.celora-compare-pill.right { right: 14px; border-color: rgba(244, 201, 93, 0.45); color: #F4C95D; }
 
 .compare-styles-bar {
   display: flex;
@@ -1312,10 +1312,10 @@ body.celora-is-pro .celora-pro-micro-badge {
 }
 .compare-style-btn:hover { color: #fff; border-color: var(--border-hi); }
 .compare-style-btn.active {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.3), rgba(0, 229, 255, 0.18));
-  border-color: #7B8BFF;
+  background: linear-gradient(135deg, rgba(217, 164, 65, 0.3), rgba(244, 201, 93, 0.18));
+  border-color: #F4C95D;
   color: #fff;
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 6px 20px rgba(217, 164, 65, 0.25);
 }
 
 /* Pick #2: Magnetic macOS Floating Dock */
@@ -1358,12 +1358,12 @@ body.celora-is-pro .celora-pro-micro-badge {
 }
 .celora-dock-item svg { width: 50%; height: 50%; }
 .celora-dock-item:hover {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.36), rgba(0, 229, 255, 0.24));
-  border-color: rgba(0, 229, 255, 0.55);
+  background: linear-gradient(135deg, rgba(217, 164, 65, 0.36), rgba(244, 201, 93, 0.24));
+  border-color: rgba(244, 201, 93, 0.55);
   color: #fff;
 }
 .celora-dock-item.accent {
-  background: linear-gradient(135deg, #5B6CFF, #00B8D4);
+  background: linear-gradient(135deg, #D9A441, #F4C95D);
   border-color: rgba(255,255,255,0.35);
   color: #fff;
 }
@@ -1422,8 +1422,8 @@ body.celora-is-pro .celora-pro-micro-badge {
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(ellipse 58% 60% at 50% 18%, rgba(0, 229, 255, 0.22), transparent 70%),
-    conic-gradient(from 180deg at 50% 0%, rgba(37, 99, 235, 0.28) 0deg, transparent 58deg, transparent 302deg, rgba(0, 229, 255, 0.26) 360deg);
+    radial-gradient(ellipse 58% 60% at 50% 18%, rgba(244, 201, 93, 0.22), transparent 70%),
+    conic-gradient(from 180deg at 50% 0%, rgba(217, 164, 65, 0.28) 0deg, transparent 58deg, transparent 302deg, rgba(244, 201, 93, 0.26) 360deg);
   filter: blur(36px);
   opacity: 0;
   animation: celoraLampBloom 1.35s cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
@@ -1433,8 +1433,8 @@ body.celora-is-pro .celora-pro-micro-badge {
   position: absolute;
   top: 122px; left: 50%; transform: translateX(-50%);
   width: min(520px, 72vw); height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.9), rgba(37, 99, 235, 0.9), transparent);
-  box-shadow: 0 0 28px rgba(0, 229, 255, 0.75);
+  background: linear-gradient(90deg, transparent, rgba(244, 201, 93, 0.9), rgba(217, 164, 65, 0.9), transparent);
+  box-shadow: 0 0 28px rgba(244, 201, 93, 0.75);
   border-radius: 999px;
 }
 .hero > .wrap { position: relative; z-index: 1; }
@@ -1491,14 +1491,14 @@ body.celora-is-pro .celora-pro-micro-badge {
   transition: border-color 0.28s ease, background 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .celora-mq-pill:hover {
-  border-color: rgba(0, 229, 255, 0.45);
-  background: rgba(37, 99, 235, 0.14);
+  border-color: rgba(244, 201, 93, 0.45);
+  background: rgba(217, 164, 65, 0.14);
   transform: translateY(-2px);
 }
 .celora-mq-dot {
   width: 7px; height: 7px; border-radius: 50%;
-  background: linear-gradient(135deg, #5B6CFF, #00E5FF);
-  box-shadow: 0 0 10px rgba(0, 229, 255, 0.6);
+  background: linear-gradient(135deg, #D9A441, #F4C95D);
+  box-shadow: 0 0 10px rgba(244, 201, 93, 0.6);
 }
 .celora-mq-dot.gold { background: #F5C451; box-shadow: 0 0 10px rgba(245, 196, 81, 0.65); }
 
@@ -1530,12 +1530,12 @@ body.celora-is-pro .celora-pro-micro-badge {
 .celora-bento-card::before {
   content: "";
   position: absolute; inset: 0; opacity: 0; pointer-events: none;
-  background: radial-gradient(320px circle at var(--bx, 50%) var(--by, 50%), rgba(0, 229, 255, 0.14), transparent 68%);
+  background: radial-gradient(320px circle at var(--bx, 50%) var(--by, 50%), rgba(244, 201, 93, 0.14), transparent 68%);
   transition: opacity 0.36s ease;
 }
 .celora-bento-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(37, 99, 235, 0.48);
+  border-color: rgba(217, 164, 65, 0.48);
   box-shadow: 0 24px 56px rgba(0, 0, 0, 0.48);
 }
 .celora-bento-card:hover::before { opacity: 1; }
@@ -1546,9 +1546,9 @@ body.celora-is-pro .celora-pro-micro-badge {
 .bento-tag {
   display: inline-flex; align-items: center; gap: 6px; width: fit-content;
   font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em;
-  text-transform: uppercase; color: #00E5FF;
+  text-transform: uppercase; color: #F4C95D;
   padding: 4px 10px; border-radius: 999px;
-  background: rgba(0, 229, 255, 0.1); border: 1px solid rgba(0, 229, 255, 0.28);
+  background: rgba(244, 201, 93, 0.1); border: 1px solid rgba(244, 201, 93, 0.28);
 }
 .bento-tag.gold { color: #F5C451; background: rgba(245, 196, 81, 0.12); border-color: rgba(245, 196, 81, 0.32); }
 .celora-bento-card h3 { font-family: var(--font-display); font-size: 21px; margin: 0; letter-spacing: -0.015em; }
@@ -1556,7 +1556,7 @@ body.celora-is-pro .celora-pro-micro-badge {
 .bento-bars { display: flex; align-items: flex-end; gap: 6px; height: 48px; margin-top: 4px; }
 .bento-bar {
   flex: 1; border-radius: 6px 6px 2px 2px;
-  background: linear-gradient(180deg, #00E5FF, rgba(37, 99, 235, 0.45));
+  background: linear-gradient(180deg, #F4C95D, rgba(217, 164, 65, 0.45));
   transition: height 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1604,18 +1604,18 @@ body.celora-is-pro .celora-pro-micro-badge {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
 }
-.beam-node:hover { transform: translateY(-4px); border-color: #00E5FF; }
+.beam-node:hover { transform: translateY(-4px); border-color: #F4C95D; }
 .beam-node.core {
   border-color: rgba(245, 196, 81, 0.55);
-  box-shadow: 0 0 38px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 0 38px rgba(217, 164, 65, 0.28);
 }
 .beam-ico {
   width: 42px; height: 42px; border-radius: 13px; margin: 0 auto 10px;
   display: grid; place-items: center;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.25), rgba(0, 229, 255, 0.14));
-  color: #00E5FF; font-size: 18px;
+  background: linear-gradient(135deg, rgba(217, 164, 65, 0.25), rgba(244, 201, 93, 0.14));
+  color: #F4C95D; font-size: 18px;
 }
-.beam-node.core .beam-ico { background: linear-gradient(135deg, rgba(245, 196, 81, 0.28), rgba(37, 99, 235, 0.24)); color: #F5C451; }
+.beam-node.core .beam-ico { background: linear-gradient(135deg, rgba(245, 196, 81, 0.28), rgba(217, 164, 65, 0.24)); color: #F5C451; }
 .beam-title { font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 4px; }
 .beam-sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
 
@@ -1636,7 +1636,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   inset: -1px;
   border-radius: inherit;
   padding: 1.5px;
-  background: conic-gradient(from var(--beam-ang, 0deg), transparent 0deg, transparent 275deg, #F5C451 315deg, #00E5FF 345deg, transparent 360deg);
+  background: conic-gradient(from var(--beam-ang, 0deg), transparent 0deg, transparent 275deg, #F5C451 315deg, #F4C95D 345deg, transparent 360deg);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -1668,8 +1668,8 @@ body.celora-is-pro .celora-pro-micro-badge {
 .celora-trace-fill {
   width: 100%;
   height: 0%;
-  background: linear-gradient(180deg, #5B6CFF, #00E5FF 75%, #F5C451);
-  box-shadow: 0 0 14px rgba(0, 229, 255, 0.75);
+  background: linear-gradient(180deg, #D9A441, #F4C95D 75%, #F5C451);
+  box-shadow: 0 0 14px rgba(244, 201, 93, 0.75);
   border-radius: 999px;
   transition: height 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1677,8 +1677,8 @@ body.celora-is-pro .celora-pro-micro-badge {
   position: absolute;
   left: 2px; top: 4px;
   width: 10px; height: 10px; border-radius: 50%;
-  background: #00E5FF;
-  box-shadow: 0 0 14px #00E5FF;
+  background: #F4C95D;
+  box-shadow: 0 0 14px #F4C95D;
 }
 
 @media (max-width: 900px) {
@@ -1856,13 +1856,13 @@ html, body {
 
 /* Tactile Button Micro-Interactions */
 .btn-blue {
-  box-shadow: 0 1px 0 inset rgba(255, 255, 255, 0.22), 0 8px 24px rgba(37, 99, 235, 0.32);
+  box-shadow: 0 1px 0 inset rgba(255, 255, 255, 0.22), 0 8px 24px rgba(217, 164, 65, 0.32);
   transition: background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
 }
 .btn-blue:hover {
-  background: #3B82F6;
+  background: #F4C95D;
   transform: translateY(-1.5px);
-  box-shadow: 0 1px 0 inset rgba(255, 255, 255, 0.28), 0 12px 30px rgba(37, 99, 235, 0.44);
+  box-shadow: 0 1px 0 inset rgba(255, 255, 255, 0.28), 0 12px 30px rgba(217, 164, 65, 0.44);
 }
 .btn-blue:active, .btn-outline:active {
   transform: translateY(0) scale(0.98);
@@ -1922,7 +1922,7 @@ html, body {
 .celora-bento-card:hover,
 .price-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(59, 130, 246, 0.38);
+  border-color: rgba(244, 201, 93, 0.38);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 18px 44px rgba(0, 0, 0, 0.45);
 }
 .feat-card img,
@@ -2130,8 +2130,8 @@ h1, h2, h3, .sec-h2 {
   font-size: 12px;
   font-weight: 500;
   color: #D8E4FF;
-  background: rgba(37, 99, 235, 0.14);
-  border: 1px solid rgba(59, 130, 246, 0.32);
+  background: rgba(217, 164, 65, 0.14);
+  border: 1px solid rgba(244, 201, 93, 0.32);
   padding: 5px 11px;
   border-radius: 999px;
 }
@@ -2162,6 +2162,18 @@ h1, h2, h3, .sec-h2 {
   box-shadow: none !important;
 }
 .celora-share-tt-btn:hover {
-  background: rgba(37, 99, 235, 0.22) !important;
-  border-color: rgba(59, 130, 246, 0.45) !important;
+  background: rgba(217, 164, 65, 0.22) !important;
+  border-color: rgba(244, 201, 93, 0.45) !important;
 }
+
+/* Celora Studio official UI refresh: shared charcoal/gold system. */
+:root {
+  --bg: #0B0C0F; --surface: #121318; --card: #15161B;
+  --border: rgba(247,245,239,.10); --border-hi: rgba(247,245,239,.18);
+  --blue: #D9A441; --blue-hi: #F4C95D; --blue-soft: rgba(244,201,93,.14);
+  --text: #F7F5EF; --muted: #A8A49A;
+}
+body { letter-spacing: -.01em; }
+.nav { background: rgba(11,12,15,.88); backdrop-filter: blur(16px); }
+.btn-blue { color: #171207 !important; font-weight: 850; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #F4C95D; outline-offset: 3px; }
