@@ -729,3 +729,33 @@ html.reduce-transparency .mode-switch {
 @media (prefers-reduced-motion: reduce) {
   .sheet-panel.cm-dragging { will-change: auto; }
 }
+
+/* Batch F: style-intensity blend slider + Remix pill (charcoal/gold, opaque) */
+.celora-blend-row {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(244, 201, 93, 0.28);
+  background: #15161B;
+}
+.celora-blend-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 13px; font-weight: 650; color: #F7F5EF; margin-bottom: 8px;
+}
+.celora-blend-head span:last-child { color: #F4C95D; font-variant-numeric: tabular-nums; }
+.celora-blend-row input[type="range"] { width: 100%; accent-color: #F4C95D; margin: 0; }
+.celora-blend-scale {
+  display: flex; justify-content: space-between;
+  font-size: 11px; color: rgba(247, 245, 239, 0.55); margin-top: 4px;
+}
+.celora-remix-btn {
+  position: absolute; right: 7px; bottom: 7px; z-index: 4;
+  padding: 4px 10px; border-radius: 999px;
+  border: 1px solid rgba(244, 201, 93, 0.55);
+  background: rgba(21, 22, 27, 0.82); color: #F4C95D;
+  font-size: 11px; font-weight: 700; line-height: 1.4; cursor: pointer;
+}
+.celora-remix-btn:active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) {
+  .celora-remix-btn:active { transform: none; }
+}

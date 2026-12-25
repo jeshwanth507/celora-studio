@@ -174,6 +174,7 @@
       opticLens: 0,
       // Profile
       profile: 'color',
+      styleBlend: 100, // Batch F: AI style intensity 0..100 (100 = full styled)
       // Crop & Geometry
       crop: { x: 0, y: 0, w: 1, h: 1 },
       straighten: 0,    // -45 .. +45 deg
@@ -369,7 +370,7 @@
   }
 
   // Render source image with crop/straighten/rotate/flip onto target canvas
-  function drawGeometryToCanvas(img, canvas, st, maxDim) {
+  function drawGeometryToCanvas(img, canvas, st, maxDim, blendOriginal, showOriginal) {
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
     const rot = ((st.rotate90 || 0) % 360 + 360) % 360;
@@ -421,7 +422,27 @@
     if (st.flipV) ctx.scale(1, -1);
     if (rot) ctx.rotate((rot * Math.PI) / 180);
 
-    ctx.drawImage(img, -iw * 0.5, -ih * 0.5, iw, ih);
+    // Batch F: style-intensity blend. Base is the styled image; the true
+    // original is composited over it at (100 - styleBlend)% alpha, cover-fit
+    // to the styled frame. showOriginal draws the true original only, so
+    // press-and-hold compare never shows a blended frame.
+    const drawCover = (src) => {
+      const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+      if (!sw || !sh) return;
+      const sc = Math.max(iw / sw, ih / sh);
+      ctx.drawImage(src, -sw * sc * 0.5, -sh * sc * 0.5, sw * sc, sh * sc);
+    };
+    if (showOriginal && blendOriginal) {
+      drawCover(blendOriginal);
+    } else {
+      ctx.drawImage(img, -iw * 0.5, -ih * 0.5, iw, ih);
+      const blend = st.styleBlend == null ? 100 : clamp(st.styleBlend, 0, 100);
+      if (blendOriginal && blend < 100) {
+        ctx.globalAlpha = 1 - blend / 100;
+        drawCover(blendOriginal);
+        ctx.globalAlpha = 1;
+      }
+    }
     ctx.restore();
     return ctx;
   }
@@ -502,7 +523,7 @@
     const maxDim = options.maxDim || 760;
     const showOriginal = !!options.showOriginal;
 
-    const ctx = drawGeometryToCanvas(img, canvas, state, maxDim);
+    const ctx = drawGeometryToCanvas(img, canvas, state, maxDim, options.blendOriginal || null, showOriginal);
     if (showOriginal) return;
 
     const eff = resolveEffectiveState(state);
@@ -974,7 +995,7 @@
     const addBorder = !!o.addBorder;
 
     const work = document.createElement('canvas');
-    renderToCanvas(img, work, state, { maxDim, isExport: true });
+    renderToCanvas(img, work, state, { maxDim, isExport: true, blendOriginal: o.blendOriginal || null });
     if (!addBorder) return work.toDataURL(format, quality);
 
     const pad = Math.round(Math.min(work.width, work.height) * 0.055);
@@ -1008,8 +1029,8 @@
 
     const beforeC = document.createElement('canvas');
     const afterC = document.createElement('canvas');
-    renderToCanvas(img, beforeC, baseState, { maxDim: maxPane });
-    renderToCanvas(img, afterC, state, { maxDim: maxPane });
+    renderToCanvas(img, beforeC, baseState, { maxDim: maxPane, blendOriginal: o.blendOriginal || null, showOriginal: !!o.blendOriginal });
+    renderToCanvas(img, afterC, state, { maxDim: maxPane, blendOriginal: o.blendOriginal || null });
 
     const pw = Math.max(1, afterC.width);
     const ph = Math.max(1, afterC.height);

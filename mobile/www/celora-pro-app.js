@@ -139,6 +139,8 @@
     panY: 0,
     splitWipe: false,
     splitRatio: 0.5,
+    blendOriginal: null, // Batch F: true original Image for style-intensity blend
+    remixKey: '',
     showHistogram: false,
     activeMedia: null,
   };
@@ -333,6 +335,15 @@
           openEditorWithSrc(item.src, item.name || 'Edit');
         }
       });
+      if (!isVid && !isGif) {
+        const remixBtn = document.createElement('button');
+        remixBtn.type = 'button';
+        remixBtn.className = 'celora-remix-btn';
+        remixBtn.textContent = 'Remix';
+        remixBtn.setAttribute('aria-label', 'Remix this creation');
+        remixBtn.addEventListener('click', (ev) => { ev.stopPropagation(); remixItem(item); });
+        card.appendChild(remixBtn);
+      }
       editsStrip.appendChild(card);
     });
 
@@ -405,6 +416,40 @@
     saveMobFavs();
     haptic('LIGHT');
     renderAllLibraries();
+  }
+
+  // Batch F: Remix metadata. Server history stores only the style name, so
+  // style/blend for creations made on this device are kept locally (capped).
+  const MOB_REMIX_KEY = 'celora_remix_meta_v1';
+  function loadRemixMeta() {
+    try { return JSON.parse(localStorage.getItem(MOB_REMIX_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function saveRemixMeta(key, meta) {
+    if (!key || !meta) return;
+    try {
+      const all = loadRemixMeta();
+      all[String(key)] = Object.assign({}, all[String(key)] || {}, meta, { ts: Date.now() });
+      const keys = Object.keys(all).sort((a, b) => (all[b].ts || 0) - (all[a].ts || 0));
+      keys.slice(60).forEach((k) => delete all[k]);
+      localStorage.setItem(MOB_REMIX_KEY, JSON.stringify(all));
+    } catch (_) {}
+  }
+  function resolveRemixStyle(item) {
+    const meta = loadRemixMeta()[String(item.jobId || item.id || '')] || loadRemixMeta()[String(item.src || '')] || {};
+    const wanted = [item.styleId, meta.styleId, item.name].filter(Boolean).map((x) => String(x).toLowerCase());
+    const hit = app.aiStyles.find((st) => wanted.includes(String(st.id).toLowerCase()) || wanted.includes(String(st.name).toLowerCase()));
+    return { styleId: hit ? hit.id : null, styleName: hit ? hit.name : null, styleBlend: meta.styleBlend };
+  }
+  function remixItem(item) {
+    if (!item || !item.src) return;
+    const r = resolveRemixStyle(item);
+    haptic('LIGHT');
+    openEditorWithSrc(item.src, item.name || 'Remix', item.file || null, () => {
+      if (r.styleId) ed.aiSelectedStyle = r.styleId;
+      ed.aiMode = 'image';
+      setEditorTier1('ai');
+      showToast(r.styleId ? ('Remix ready — ' + r.styleName + ' pre-selected') : 'Remix ready — pick a style');
+    }, { remixKey: String(item.jobId || item.id || item.src || '') });
   }
 
   function updateMobSelectBar() {
@@ -551,6 +596,15 @@
       favBtn.textContent = mobFavIds.has(fKey) ? '★' : '☆';
       favBtn.addEventListener('click', (ev) => { ev.stopPropagation(); toggleMobFav(item); });
       cell.appendChild(favBtn);
+      if (!isVid && !isGif && (item.kind === 'ai' || item.isEdit)) {
+        const remixBtn = document.createElement('button');
+        remixBtn.type = 'button';
+        remixBtn.className = 'celora-remix-btn';
+        remixBtn.textContent = 'Remix';
+        remixBtn.setAttribute('aria-label', 'Remix this creation');
+        remixBtn.addEventListener('click', (ev) => { ev.stopPropagation(); remixItem(item); });
+        cell.appendChild(remixBtn);
+      }
       gridEl.appendChild(cell);
     });
   }
@@ -645,7 +699,8 @@
   // =========================================================
   // FULL-BLEED CELORAPRO EDITOR
   // =========================================================
-  function openEditorWithSrc(src, name, file, onReady) {
+  function openEditorWithSrc(src, name, file, onReady, opts) {
+    const openOpts = opts || {};
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -663,6 +718,9 @@
       ed.wbEyedropper = false;
       ed.zoom = 1; ed.panX = 0; ed.panY = 0;
       ed.splitWipe = false; ed.splitRatio = 0.5;
+      ed.blendOriginal = openOpts.blendOriginal || null;
+      ed.remixKey = openOpts.remixKey || '';
+      if (openOpts.styleBlend != null) ed.state.styleBlend = Math.max(0, Math.min(100, openOpts.styleBlend));
       ed.open = true;
       applyCanvasTransform();
       $('editorScreen').classList.add('open');
@@ -687,6 +745,13 @@
     closeAllPopovers();
   }
 
+  // Batch F: cap heal/source history (full data URLs) to avoid Android OOM.
+  function pushHealUndo(src) {
+    if (!src) return;
+    ed.healUndoStack.push(src);
+    while (ed.healUndoStack.length > 8) ed.healUndoStack.shift();
+  }
+
   function pushUndo() {
     ed.undoStack.push(Engine.cloneState(ed.state));
     if (ed.undoStack.length > 30) ed.undoStack.shift();
@@ -699,6 +764,7 @@
     ed.state = ed.undoStack.pop();
     scheduleRender();
     renderEditorDrawer();
+    haptic('LIGHT');
     showToast('Undid last change');
   }
 
@@ -708,6 +774,7 @@
     ed.state = ed.redoStack.pop();
     scheduleRender();
     renderEditorDrawer();
+    haptic('LIGHT');
     showToast('Redid change');
   }
 
@@ -791,7 +858,7 @@
     ed.renderRaf = requestAnimationFrame(() => {
       if (!ed.img) return;
       const maxDim = ed.isScrubbing ? 560 : 880;
-      Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal });
+      Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal, blendOriginal: ed.blendOriginal });
       if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
         const cv = $('editorCanvas');
         const rc = document.createElement('canvas');
@@ -808,7 +875,7 @@
         cv.getContext('2d').drawImage(rc, 0, 0);
       }
       if (ed.splitWipe) {
-        Engine.renderToCanvas(ed.img, $('splitBeforeCanvas'), ed.state, { maxDim, showOriginal: true });
+        Engine.renderToCanvas(ed.img, $('splitBeforeCanvas'), ed.state, { maxDim, showOriginal: true, blendOriginal: ed.blendOriginal });
         updateSplitWipeUI();
       }
       if (ed.showHistogram) drawHistogram();
@@ -1065,7 +1132,7 @@
       });
       const d = await r.json();
       if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || d.message || 'Removal failed');
-      ed.healUndoStack.push(ed.img.src);
+      pushHealUndo(ed.img.src);
       const healed = new Image();
       healed.crossOrigin = 'anonymous';
       healed.onload = () => {
@@ -1155,7 +1222,7 @@
       });
       const d = await r.json();
       if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || 'Retouch failed');
-      ed.healUndoStack.push(ed.img.src);
+      pushHealUndo(ed.img.src);
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
@@ -1244,7 +1311,7 @@
       });
       const d = await r.json();
       if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || d.message || 'Expand failed');
-      ed.healUndoStack.push(ed.img.src);
+      pushHealUndo(ed.img.src);
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
@@ -1337,7 +1404,7 @@
       });
       const d = await r.json();
       if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || d.message || 'Upscale failed');
-      ed.healUndoStack.push(ed.img.src);
+      pushHealUndo(ed.img.src);
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Upscaled ' + d.scale + 'x (' + d.width + '×' + d.height + ')'); };
@@ -1374,7 +1441,7 @@
         haptic('LIGHT');
         showToast('Transparent PNG saved');
       } else {
-        ed.healUndoStack.push(ed.img.src);
+        pushHealUndo(ed.img.src);
         const outImg = new Image();
         outImg.crossOrigin = 'anonymous';
         outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Studio backdrop applied'); };
@@ -2394,6 +2461,34 @@
     });
     body.appendChild(strip);
 
+    // Batch F: style-intensity blend slider (only when original retained)
+    if (ed.blendOriginal) {
+      const wrap = document.createElement('div');
+      wrap.className = 'celora-blend-row';
+      const cur = ed.state.styleBlend == null ? 100 : ed.state.styleBlend;
+      wrap.innerHTML = '<div class="celora-blend-head"><span>Style intensity</span><span id="mobBlendVal">' + cur + '%</span></div>' +
+        '<input type="range" id="mobBlendSlider" min="0" max="100" step="1" value="' + cur + '" aria-label="Style intensity" />' +
+        '<div class="celora-blend-scale"><span>Original</span><span>Full style</span></div>';
+      body.appendChild(wrap);
+      const slider = wrap.querySelector('#mobBlendSlider');
+      let blendUndoPushed = false;
+      const armBlendUndo = () => { if (!blendUndoPushed) { pushUndo(); blendUndoPushed = true; } };
+      slider.addEventListener('pointerdown', armBlendUndo);
+      slider.addEventListener('keydown', armBlendUndo);
+      slider.addEventListener('input', () => {
+        armBlendUndo();
+        ed.state.styleBlend = parseInt(slider.value, 10);
+        const v = wrap.querySelector('#mobBlendVal');
+        if (v) v.textContent = slider.value + '%';
+        scheduleRender();
+      });
+      slider.addEventListener('change', () => {
+        blendUndoPushed = false;
+        saveRemixMeta(ed.remixKey, { styleId: ed.aiSelectedStyle, styleBlend: ed.state.styleBlend });
+        haptic('LIGHT');
+      });
+    }
+
     const goBtn = document.createElement('button');
     goBtn.className = 'btn-blue';
     goBtn.style.marginTop = '8px';
@@ -2419,7 +2514,7 @@
       return;
     }
     // Convert current edited canvas to JPEG blob for AI stylization
-    const dataUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 1280, quality: 0.9 });
+    const dataUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 1280, quality: 0.9, blendOriginal: ed.blendOriginal });
     const blob = dataUrlToBlob(dataUrl);
     const file = new File([blob], 'celora_photo.jpg', { type: 'image/jpeg' });
     await submitAiJob('/api/image', file, 'image');
@@ -2427,6 +2522,8 @@
 
   async function submitAiJob(endpoint, file, fieldName) {
     ed.jobCancelled = false;
+    // Batch F: retain the true original so the result can be blended back.
+    const blendOriginalImg = endpoint === '/api/image' ? ed.img : null;
     showProgress('Celora AI', 'Uploading to studio...', 12);
     try {
       const fd = new FormData();
@@ -2458,10 +2555,12 @@
         hideProgress();
         const fullUrl = d.output_url.startsWith('http') ? d.output_url : app.serverUrl + d.output_url;
         if (endpoint === '/api/image') {
-          app.cloudItems.unshift({ id: String(d.id || Date.now()), src: fullUrl, name: styleId, isEdit: true, kind: 'ai', badge: 'AI' });
+          const remixKeySync = String(d.id || fullUrl);
+          saveRemixMeta(remixKeySync, { styleId, styleBlend: 100 });
+          app.cloudItems.unshift({ id: String(d.id || Date.now()), jobId: String(d.id || ''), src: fullUrl, name: styleId, styleId, isEdit: true, kind: 'ai', badge: 'AI' });
           if (app.user && !isProUser()) { app.user.daily_ai_used = Number(app.user.daily_ai_used || 0) + 1; updateSettingsUI(); }
           renderAllLibraries();
-          openEditorWithSrc(fullUrl, 'AI Styled');
+          openEditorWithSrc(fullUrl, 'AI Styled', null, () => setEditorTier1('ai'), { blendOriginal: blendOriginalImg, remixKey: remixKeySync });
           haptic('SUCCESS'); showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
         } else {
           haptic('SUCCESS'); showToast('AI render complete! Check Cloud gallery.');
@@ -2485,9 +2584,10 @@
           const outUrl = pd.output_url || (pd.result && pd.result.output_url);
           if (outUrl && endpoint === '/api/image') {
             const fullUrl = outUrl.startsWith('http') ? outUrl : app.serverUrl + outUrl;
-            app.cloudItems.unshift({ id: d.job_id, src: fullUrl, name: ed.aiSelectedStyle, isEdit: true, kind: 'ai', badge: 'AI' });
+            saveRemixMeta(String(d.job_id || fullUrl), { styleId: ed.aiSelectedStyle, styleBlend: 100 });
+            app.cloudItems.unshift({ id: d.job_id, jobId: d.job_id, src: fullUrl, name: ed.aiSelectedStyle, styleId: ed.aiSelectedStyle, isEdit: true, kind: 'ai', badge: 'AI' });
             renderAllLibraries();
-            openEditorWithSrc(fullUrl, 'AI Styled');
+            openEditorWithSrc(fullUrl, 'AI Styled', null, () => setEditorTier1('ai'), { blendOriginal: blendOriginalImg, remixKey: String(d.job_id || fullUrl) });
             haptic('SUCCESS'); showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
           } else {
             haptic('SUCCESS'); showToast('AI render complete! Check CeloraPRO gallery.');
@@ -2511,7 +2611,7 @@
   // =========================================================
   function openShareSheet() {
     if (!ed.img) return;
-    const previewUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 640, quality: 0.85 });
+    const previewUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 640, quality: 0.85, blendOriginal: ed.blendOriginal });
     $('sharePreviewImg').src = previewUrl;
     openSheet('shareSheet');
   }
@@ -2532,6 +2632,7 @@
         maxDim: 1280,
         showTag,
         isPro: isProUser(),
+        blendOriginal: ed.blendOriginal,
       });
       const ext = format === 'image/png' ? 'png' : 'jpg';
       const fname = 'celora_before_after_' + Date.now() + '.' + ext;
@@ -2579,6 +2680,7 @@
         quality: 0.93,
         maxDim: dimSel,
         addBorder: !!o.addBorder,
+        blendOriginal: ed.blendOriginal,
       });
       if (sigTxt) {
         const tmp = new Image();
@@ -2817,6 +2919,7 @@
             jobId: it.job_id || '',
             src,
             name: it.style || 'CeloraPRO Cloud',
+            styleId: it.style || '',
             date: it.created_at || '',
             isEdit: true,
             kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
