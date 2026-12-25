@@ -2761,6 +2761,7 @@
       if (!resultUrl) throw new Error('No output URL returned');
 
       completeCheck('ai');
+      if (window.CeloraMotion && window.CeloraMotion.haptic) window.CeloraMotion.haptic('SUCCESS');
       const mediaType = app.aiTab === 'video' ? 'video' : (app.aiTab === 'gif' ? 'gif' : 'image');
       const created = {
         id: 'ai_' + Date.now(),
@@ -3239,6 +3240,21 @@
     }
 
     let panning = false, paintingCanvas = false, panStartX = 0, panStartY = 0;
+    // Batch C+: pinch-to-zoom, double-tap zoom, press-and-hold original.
+    const stagePtrs = new Map();
+    let pinchStartDist = 0, pinchStartZoom = 1, pinchMidX = 0, pinchMidY = 0;
+    let holdTimer = 0, lastStageTap = 0, holdStartX = 0, holdStartY = 0;
+    const brushModeActive = () =>
+      app.tool === 'masking' || app.tool === 'remove' ||
+      app.tool === 'crop' || app.eydropperActive;
+    const endBeforeHold = () => {
+      clearTimeout(holdTimer);
+      if (app.beforeHeld) {
+        app.beforeHeld = false;
+        $('stBeforeBadge').classList.remove('show');
+        updateSplitClip();
+      }
+    };
     const canvasNormPos = (ev) => {
       const cv = $('stEditorCanvas');
       const r = cv.getBoundingClientRect();
@@ -3271,6 +3287,42 @@
     };
 
     stage.addEventListener('pointerdown', (ev) => {
+      if (ev.target === $('stEditorCanvas')) {
+        stagePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (stagePtrs.size === 2) {
+          // 2nd finger = pinch: cancel press-and-hold + painting.
+          endBeforeHold();
+          paintingCanvas = false;
+          panning = false;
+          const pts = Array.from(stagePtrs.values());
+          pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+          pinchStartZoom = app.zoom;
+          pinchMidX = (pts[0].x + pts[1].x) / 2;
+          pinchMidY = (pts[0].y + pts[1].y) / 2;
+          return;
+        }
+        if (stagePtrs.size === 1 && !brushModeActive()) {
+          const now = Date.now();
+          if (now - lastStageTap < 280) {
+            clearTimeout(holdTimer);
+            lastStageTap = 0;
+            app.zoom = app.zoom > 1.05 ? 1 : 2.2;
+            if (app.zoom === 1) { app.panX = 0; app.panY = 0; }
+            updateZoomUI();
+            return;
+          }
+          lastStageTap = now;
+          holdStartX = ev.clientX; holdStartY = ev.clientY;
+          if (!app.splitActive) {
+            holdTimer = setTimeout(() => {
+              if (stagePtrs.size !== 1 || brushModeActive()) return;
+              app.beforeHeld = true;
+              $('stBeforeBadge').classList.add('show');
+              updateSplitClip();
+            }, 250);
+          }
+        }
+      }
       if ((app.tool === 'masking' || app.tool === 'remove') && ev.target === $('stEditorCanvas')) {
         paintingCanvas = true;
         if (app.tool === 'masking') pushUndo();
@@ -3300,13 +3352,42 @@
       }
     });
     window.addEventListener('pointermove', (ev) => {
+      if (stagePtrs.has(ev.pointerId)) {
+        stagePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (stagePtrs.size === 2) {
+          const pts = Array.from(stagePtrs.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          app.zoom = Math.max(1, Math.min(4, pinchStartZoom * (dist / pinchStartDist)));
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          if (app.zoom > 1.02) {
+            app.panX += midX - pinchMidX;
+            app.panY += midY - pinchMidY;
+          }
+          pinchMidX = midX; pinchMidY = midY;
+          if (app.zoom <= 1.02) { app.zoom = 1; app.panX = 0; app.panY = 0; }
+          updateZoomUI();
+          return;
+        }
+        if (stagePtrs.size === 1 &&
+            Math.hypot(ev.clientX - holdStartX, ev.clientY - holdStartY) > 8) {
+          endBeforeHold(); // movement cancels press-and-hold
+        }
+      }
       if (paintingCanvas) { applyCanvasPaint(ev, false); return; }
       if (!panning) return;
       app.panX = ev.clientX - panStartX;
       app.panY = ev.clientY - panStartY;
       updateZoomUI();
     });
-    window.addEventListener('pointerup', () => { if (paintingCanvas) { paintingCanvas = false; renderInspector(); scheduleRender(true); } panning = false; });
+    const onStagePtrEnd = (ev) => {
+      if (ev && ev.pointerId !== undefined) stagePtrs.delete(ev.pointerId);
+      endBeforeHold();
+      if (paintingCanvas) { paintingCanvas = false; renderInspector(); scheduleRender(true); }
+      panning = false;
+    };
+    window.addEventListener('pointerup', onStagePtrEnd);
+    window.addEventListener('pointercancel', onStagePtrEnd);
 
     // Split Wipe Drag
     let draggingSplit = false;

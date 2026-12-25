@@ -157,9 +157,23 @@
   }
 
   function haptic(style) {
+    // Batch C+: shared safe helper (feature check + try/catch +
+    // reduced-motion + SUCCESS/WARNING/ERROR via notification API).
     try {
+      if (window.CeloraMotion && window.CeloraMotion.haptic) {
+        window.CeloraMotion.haptic(style);
+        return;
+      }
       const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
-      if (H && H.impact) H.impact({ style: style || 'LIGHT' });
+      if (!H) return;
+      const kind = String(style || 'LIGHT').toUpperCase();
+      let call = null;
+      if ((kind === 'SUCCESS' || kind === 'WARNING' || kind === 'ERROR') && H.notification) {
+        call = H.notification({ type: kind });
+      } else if (H.impact) {
+        call = H.impact({ style: (kind === 'MEDIUM' || kind === 'HEAVY') ? kind : 'LIGHT' });
+      }
+      if (call && call.catch) call.catch(() => {});
     } catch (_) {}
   }
 
@@ -2448,9 +2462,9 @@
           if (app.user && !isProUser()) { app.user.daily_ai_used = Number(app.user.daily_ai_used || 0) + 1; updateSettingsUI(); }
           renderAllLibraries();
           openEditorWithSrc(fullUrl, 'AI Styled');
-          showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
+          haptic('SUCCESS'); showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
         } else {
-          showToast('AI render complete! Check Cloud gallery.');
+          haptic('SUCCESS'); showToast('AI render complete! Check Cloud gallery.');
           loadCloudHistory();
         }
         return;
@@ -2474,9 +2488,9 @@
             app.cloudItems.unshift({ id: d.job_id, src: fullUrl, name: ed.aiSelectedStyle, isEdit: true, kind: 'ai', badge: 'AI' });
             renderAllLibraries();
             openEditorWithSrc(fullUrl, 'AI Styled');
-            showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
+            haptic('SUCCESS'); showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
           } else {
-            showToast('AI render complete! Check CeloraPRO gallery.');
+            haptic('SUCCESS'); showToast('AI render complete! Check CeloraPRO gallery.');
             loadCloudHistory();
           }
           return;
@@ -3381,7 +3395,13 @@
     let lastCanvasTap = 0;
     const activePtrs = new Map();
     let pinchStartDist = 0, pinchStartZoom = 1;
+    let pinchMidX = 0, pinchMidY = 0;
     let panStartX = 0, panStartY = 0, panOrigX = 0, panOrigY = 0;
+    // Batch C+ guardrail: no press-and-hold compare while a brush /
+    // inpaint / crop tool owns the canvas.
+    const brushModeActive = () =>
+      ed.tier1 === 'masking' || ed.tier1 === 'remove' ||
+      ed.tier1 === 'crop' || ed.wbEyedropper;
 
     const endBeforeHold = () => {
       clearTimeout(holdTimer);
@@ -3409,10 +3429,13 @@
       }
       activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePtrs.size === 2) {
+        // 2nd finger = pinch: cancel any press-and-hold immediately.
         endBeforeHold();
         const pts = Array.from(activePtrs.values());
         pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
         pinchStartZoom = ed.zoom;
+        pinchMidX = (pts[0].x + pts[1].x) / 2;
+        pinchMidY = (pts[0].y + pts[1].y) / 2;
         return;
       }
       if (activePtrs.size === 1) {
@@ -3420,20 +3443,27 @@
         panOrigX = ed.panX; panOrigY = ed.panY;
         const now = Date.now();
         if (now - lastCanvasTap < 280) {
+          // Double-tap zoom toggle; kill any pending hold first.
+          clearTimeout(holdTimer);
           lastCanvasTap = 0;
           ed.zoom = ed.zoom > 1.05 ? 1 : 2.2;
           if (ed.zoom === 1) { ed.panX = 0; ed.panY = 0; }
+          haptic('LIGHT');
           applyCanvasTransform();
           return;
         }
         lastCanvasTap = now;
-        if (!ed.splitWipe && ed.zoom <= 1.05) {
+        // Press-and-hold peek: 1 finger, still ~250ms, <8px movement
+        // (movement cancels in pointermove below). Works zoomed too;
+        // pan only starts once movement passes the 8px threshold.
+        if (!ed.splitWipe && !brushModeActive()) {
           holdTimer = setTimeout(() => {
+            if (activePtrs.size !== 1 || brushModeActive()) return;
             showingBefore = true;
             $('scrubPill').textContent = 'Before';
             $('scrubPill').classList.add('show');
             scheduleRender(true);
-          }, 260);
+          }, 250);
         }
       }
     });
@@ -3445,13 +3475,22 @@
         const pts = Array.from(activePtrs.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         ed.zoom = Math.max(1, Math.min(4, pinchStartZoom * (dist / pinchStartDist)));
+        // Pan follows the pinch midpoint so zooming feels anchored.
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        if (ed.zoom > 1.02) {
+          ed.panX += midX - pinchMidX;
+          ed.panY += midY - pinchMidY;
+        }
+        pinchMidX = midX; pinchMidY = midY;
         if (ed.zoom <= 1.02) { ed.zoom = 1; ed.panX = 0; ed.panY = 0; }
         applyCanvasTransform();
         return;
       }
       if (activePtrs.size === 1) {
         const dx = e.clientX - panStartX, dy = e.clientY - panStartY;
-        if (Math.hypot(dx, dy) > 8) clearTimeout(holdTimer);
+        // >8px movement cancels press-and-hold, even if already peeking.
+        if (Math.hypot(dx, dy) > 8) endBeforeHold();
         if (ed.zoom > 1.05) {
           ed.panX = panOrigX + dx;
           ed.panY = panOrigY + dy;
@@ -3466,7 +3505,7 @@
     };
     cv.addEventListener('pointerup', onPtrEnd);
     cv.addEventListener('pointercancel', onPtrEnd);
-    cv.addEventListener('pointerleave', endBeforeHold);
+    cv.addEventListener('pointerleave', onPtrEnd);
     window.addEventListener('touchend', endBeforeHold, { passive: true });
     window.addEventListener('touchcancel', endBeforeHold, { passive: true });
 
@@ -3938,7 +3977,11 @@
           scheduleRender(false);
         }
       };
+      const paintPtrs = new Set();
       edCv.addEventListener('pointerdown', (ev) => {
+        paintPtrs.add(ev.pointerId);
+        // 2nd finger is a pinch, not a brush stroke.
+        if (paintPtrs.size > 1) { mobPainting = false; return; }
         if (ed.tier1 === 'masking' || ed.tier1 === 'remove') {
           ev.stopPropagation();
           mobPainting = true;
@@ -3947,8 +3990,10 @@
           paintAt(ev, true);
         }
       });
-      edCv.addEventListener('pointermove', (ev) => { if (mobPainting) { ev.stopPropagation(); paintAt(ev, false); } });
-      edCv.addEventListener('pointerup', () => { if (mobPainting) { mobPainting = false; renderEditorDrawer(); scheduleRender(true); } });
+      edCv.addEventListener('pointermove', (ev) => { if (mobPainting && paintPtrs.size === 1) { ev.stopPropagation(); paintAt(ev, false); } });
+      const endPaintPtr = (ev) => { paintPtrs.delete(ev.pointerId); if (mobPainting) { mobPainting = false; renderEditorDrawer(); scheduleRender(true); } };
+      edCv.addEventListener('pointerup', endPaintPtr);
+      edCv.addEventListener('pointercancel', endPaintPtr);
     }
 
     // Android hardware back button & app resume update check

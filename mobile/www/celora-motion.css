@@ -702,3 +702,30 @@ html.reduce-transparency .mode-switch {
   .cm-skeleton::after { animation: none !important; }
   button:active, .dock-btn:active { transform: none !important; }
 }
+
+/* =========================================================================
+   Batch C+ (26 Dec 2026): drag-to-dismiss sheets, pinch/press-compare.
+   Transform/opacity only; blur is never animated.
+   ========================================================================= */
+.cm-sheet-handle, .celora-drag-handle.cm-sheet-handle {
+  width: 42px; height: 4px; border-radius: 999px;
+  background: rgba(244, 201, 93, 0.45);
+  margin: 8px auto 6px; flex-shrink: 0;
+}
+.cm-sheet-grab { touch-action: none; cursor: grab; }
+.cm-sheet-grab:active { cursor: grabbing; }
+.sheet-panel.cm-dragging {
+  transition: none !important;
+  will-change: transform;
+}
+/* Preview canvases: pointer gestures own the touch (no browser zoom /
+   scroll / long-press callout stealing pinch or press-and-hold). */
+#editorCanvas, #stEditorCanvas {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel.cm-dragging { will-change: auto; }
+}

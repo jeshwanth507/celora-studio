@@ -6,58 +6,9 @@
 (function initCeloraMobileDropB() {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* 1. Bottom Sheet Swipe-Down-to-Dismiss Gesture (Flowbite-style) */
-  function wireSheetSwipe() {
-    document.querySelectorAll('.sheet-backdrop:not(.fullscreen)').forEach((backdrop) => {
-      const sheet = backdrop.querySelector('.sheet-panel, .sheet, .bottom-sheet, .modal-card');
-      if (!sheet || sheet.dataset.swipeWired || sheet.classList.contains('progress-card')) return;
-      sheet.dataset.swipeWired = '1';
-
-      if (!sheet.querySelector('.celora-drag-handle')) {
-        const handle = document.createElement('div');
-        handle.className = 'celora-drag-handle';
-        handle.setAttribute('aria-hidden', 'true');
-        sheet.insertBefore(handle, sheet.firstChild);
-      }
-
-      let startY = 0;
-      let curDy = 0;
-      let dragging = false;
-
-      sheet.addEventListener('touchstart', (e) => {
-        if (sheet.scrollTop > 4) return;
-        startY = e.touches[0].clientY;
-        curDy = 0;
-        dragging = true;
-        sheet.style.transition = 'none';
-      }, { passive: true });
-
-      sheet.addEventListener('touchmove', (e) => {
-        if (!dragging) return;
-        const dy = e.touches[0].clientY - startY;
-        if (dy > 0) {
-          curDy = dy;
-          sheet.style.transform = `translateY(${dy}px)`;
-        }
-      }, { passive: true });
-
-      sheet.addEventListener('touchend', () => {
-        if (!dragging) return;
-        dragging = false;
-        sheet.style.transition = 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)';
-        if (curDy > 95) {
-          sheet.style.transform = 'translateY(110%)';
-          setTimeout(() => {
-            backdrop.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (_) {} });
-            backdrop.classList.remove('open', 'show', 'active');
-            sheet.style.transform = '';
-          }, 280);
-        } else {
-          sheet.style.transform = 'translateY(0)';
-        }
-      });
-    });
-  }
+  /* 1. Bottom-sheet drag-to-dismiss moved to shared celora-motion.js
+        (Batch C+, pointer events + velocity/snap, web + mobile).
+        The old touch-only handler was removed to avoid double-handling. */
 
   /* 2. Cool Mode / Gold Confetti Burst (Magic UI-style, auto-cleans after ~1.1s) */
   window.celoraBurst = function celoraBurst(originX, originY) {
@@ -273,7 +224,6 @@
 
   function boot() {
     wireOpeningSplash();
-    wireSheetSwipe();
     wireProgressBurst();
     wireSegmentedPills();
     wireSwipeableToast();

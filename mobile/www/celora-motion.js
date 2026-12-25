@@ -267,7 +267,209 @@
     }
   }
 
-  function initAll() { initGlass(); initMotion(); }
+  /* =======================================================================
+     Batch C+ (26 Dec 2026): safe haptics, drag-to-dismiss sheets,
+     slider-snap ticks. Runs even under prefers-reduced-motion for the
+     gesture itself (accessibility), but haptics/spring are suppressed.
+     ======================================================================= */
+  function safeHaptic(style) {
+    try {
+      if (reduced()) return;
+      try {
+        if (window.localStorage &&
+            localStorage.getItem('celora-haptics-off') === '1') return;
+      } catch (e) {}
+      var H = window.Capacitor && window.Capacitor.Plugins &&
+              window.Capacitor.Plugins.Haptics;
+      if (!H) return; // Web Studio / plain browser: silent no-op.
+      var kind = String(style || 'LIGHT').toUpperCase();
+      var call = null;
+      if ((kind === 'SUCCESS' || kind === 'WARNING' || kind === 'ERROR') &&
+          typeof H.notification === 'function') {
+        call = H.notification({ type: kind });
+      } else if (typeof H.impact === 'function') {
+        call = H.impact({
+          style: (kind === 'MEDIUM' || kind === 'HEAVY') ? kind : 'LIGHT',
+        });
+      }
+      if (call && typeof call.catch === 'function') call.catch(function () {});
+    } catch (e) { /* haptics must never break the app */ }
+  }
+
+  function initSheetDrag() {
+    document.querySelectorAll('.sheet-backdrop').forEach(function (backdrop) {
+      if (backdrop.id === 'progressModal' ||
+          backdrop.id === 'mediaPlayerModal') return;
+      var panel = backdrop.querySelector('.sheet-panel');
+      if (!panel || panel.dataset.cmSheetWired) return;
+      panel.dataset.cmSheetWired = '1';
+
+      // Dialog semantics (preserved/added, IDs untouched).
+      if (!panel.getAttribute('role')) panel.setAttribute('role', 'dialog');
+      if (!panel.getAttribute('aria-modal')) {
+        panel.setAttribute('aria-modal', 'true');
+      }
+      var title = panel.querySelector('.sheet-title');
+      if (title && !panel.getAttribute('aria-label')) {
+        panel.setAttribute('aria-label', title.textContent.trim());
+      }
+
+      var handle = panel.querySelector('.celora-drag-handle');
+      if (!handle) {
+        handle = document.createElement('div');
+        handle.className = 'celora-drag-handle cm-sheet-handle';
+        handle.setAttribute('aria-hidden', 'true');
+        panel.insertBefore(handle, panel.firstChild);
+      }
+      var header = panel.querySelector('.sheet-header');
+      var grabZones = [handle];
+      if (header) grabZones.push(header);
+      grabZones.forEach(function (z) { z.classList.add('cm-sheet-grab'); });
+
+      // Tap alternative: tapping the dimmed backdrop dismisses.
+      backdrop.addEventListener('click', function (ev) {
+        if (ev.target === backdrop) closePanel(false);
+      });
+
+      var drag = null;
+      function resetPanel() {
+        panel.classList.remove('cm-dragging');
+        panel.style.transform = '';
+        panel.style.transition = '';
+        backdrop.style.opacity = '';
+      }
+      function closePanel(animated) {
+        var finish = function () {
+          backdrop.querySelectorAll('video').forEach(function (v) {
+            try { v.pause(); } catch (e) {}
+          });
+          backdrop.classList.remove('open', 'show', 'active');
+          resetPanel();
+        };
+        if (animated && !reduced()) {
+          panel.style.transition =
+            'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)';
+          panel.style.transform = 'translateY(105%)';
+          setTimeout(finish, 300);
+        } else {
+          finish();
+        }
+      }
+      function snapBack() {
+        if (reduced()) { resetPanel(); return; }
+        panel.classList.remove('cm-dragging');
+        panel.style.transition =
+          'transform 0.42s var(--cm-spring-linear, cubic-bezier(0.22,1.12,0.36,1))';
+        panel.style.transform = 'translateY(0)';
+        backdrop.style.opacity = '';
+        setTimeout(resetPanel, 440);
+      }
+
+      grabZones.forEach(function (zone) {
+        zone.addEventListener('pointerdown', function (ev) {
+          if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+          if (ev.target.closest &&
+              ev.target.closest('button, input, select, textarea, a, ' +
+                                '[role="switch"], .set-row')) return;
+          drag = {
+            id: ev.pointerId, startY: ev.clientY, dy: 0,
+            samples: [{ y: ev.clientY, t: performance.now() }],
+            ticked: false,
+          };
+          panel.classList.add('cm-dragging');
+          panel.style.transition = 'none';
+          try { zone.setPointerCapture(ev.pointerId); } catch (e) {}
+        });
+        zone.addEventListener('pointermove', function (ev) {
+          if (!drag || ev.pointerId !== drag.id) return;
+          var raw = ev.clientY - drag.startY;
+          // Rubber-band resistance when pulling up.
+          drag.dy = raw < 0 ? Math.max(-24, raw * 0.25) : raw;
+          panel.style.transform = 'translateY(' + drag.dy + 'px)';
+          var h = panel.offsetHeight || 1;
+          backdrop.style.opacity =
+            String(Math.max(0.35, 1 - Math.max(0, drag.dy) / h * 0.7));
+          var now = performance.now();
+          drag.samples.push({ y: ev.clientY, t: now });
+          while (drag.samples.length > 2 &&
+                 now - drag.samples[0].t > 100) drag.samples.shift();
+          if (!drag.ticked && drag.dy > 90) {
+            drag.ticked = true;
+            safeHaptic('LIGHT'); // crossed dismiss threshold
+          } else if (drag.dy < 70) {
+            drag.ticked = false;
+          }
+        });
+        var endDrag = function (ev) {
+          if (!drag || ev.pointerId !== drag.id) return;
+          var dy = drag.dy;
+          var first = drag.samples[0];
+          var last = drag.samples[drag.samples.length - 1];
+          var dt = Math.max(1, last.t - first.t);
+          var velocity = (last.y - first.y) / dt; // px per ms, down = +
+          drag = null;
+          var h = panel.offsetHeight || 1;
+          var dismiss = dy > 110 || dy > h * 0.35 ||
+                        (dy > 40 && velocity > 0.55);
+          if (dismiss) {
+            safeHaptic('LIGHT');
+            closePanel(true);
+          } else {
+            snapBack();
+          }
+        };
+        zone.addEventListener('pointerup', endDrag);
+        zone.addEventListener('pointercancel', endDrag);
+      });
+    });
+
+    // Escape closes the topmost open sheet (tap/keyboard alternative).
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var open = document.querySelectorAll(
+        '.sheet-backdrop.open:not(#progressModal)');
+      var top = open[open.length - 1];
+      if (top) top.classList.remove('open', 'show', 'active');
+    });
+  }
+
+  function initSliderSnapHaptics() {
+    var buckets = new WeakMap();
+    var lastTick = 0;
+    document.addEventListener('input', function (ev) {
+      var r = ev.target;
+      if (!r || r.tagName !== 'INPUT' || r.type !== 'range') return;
+      var min = parseFloat(r.min || '0');
+      var max = parseFloat(r.max || '100');
+      var val = parseFloat(r.value || '0');
+      if (!(max > min)) return;
+      // One tick per 10% of travel (a "snap" feel, not a buzz per step).
+      var bucket = Math.round(((val - min) / (max - min)) * 10);
+      var prev = buckets.get(r);
+      buckets.set(r, bucket);
+      if (prev === undefined || prev === bucket) return;
+      var now = performance.now();
+      if (now - lastTick < 70) return;
+      lastTick = now;
+      safeHaptic('LIGHT');
+    }, { passive: true });
+
+    // Web Studio tool-rail tab switches (mobile dock already ticks via
+    // switchTab in celora-pro-app.js, so it is deliberately excluded).
+    document.addEventListener('click', function (ev) {
+      if (ev.target.closest &&
+          ev.target.closest('.ed-right-rail .icon-btn')) {
+        safeHaptic('LIGHT');
+      }
+    }, { passive: true });
+  }
+
+  function initBatchC() {
+    try { initSheetDrag(); } catch (e) {}
+    try { initSliderSnapHaptics(); } catch (e) {}
+  }
+
+  function initAll() { initGlass(); initBatchC(); initMotion(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAll);
   else initAll();
 
@@ -278,5 +480,6 @@
     triggerPresetPulse,
     triggerOdometer,
     setReduceTransparency: applyReduceTransparency,
+    haptic: safeHaptic,
   };
 })(window);
