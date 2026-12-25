@@ -1954,8 +1954,8 @@ body.celora-is-pro .celora-pro-micro-badge {
   transition: all 0.15s ease;
 }
 .celora-filter-chip.active {
-  background: rgba(59, 130, 246, 0.2);
-  border-color: rgba(96, 165, 250, 0.65);
+  background: rgba(244, 201, 93, 0.18);
+  border-color: rgba(244, 201, 93, 0.65);
   color: #fff;
 }
 
@@ -2609,7 +2609,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* Library and styles */
 .lib-head { padding: 18px 20px 14px; }
-.lib-title-btn { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.04em; }
+.lib-title-btn { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.015em; }
 .lib-title-btn svg { display: none; }
 .lib-count { margin-top: 4px; color: var(--muted); font-size: 13px; }
 .lib-tools { gap: 8px; }

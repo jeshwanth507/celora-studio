@@ -626,6 +626,8 @@ button:active, .dock-btn:active, .ed-chip-btn:active, .pill-btn:active,
 }
 /* One glass CTA/FAB per screen keeps gold identity, gains specular rim */
 .split-fab { border-color: var(--glass-rim); }
+.split-fab button { color: #F7F5EF !important; }
+.split-fab .fab-div { background: rgba(247,245,239,0.22) !important; }
 
 /* Floating dock: sliding gold pill + shrink on scroll (transform only) */
 .bottom-dock { position: fixed !important; transition: scale 0.28s var(--cm-spring-soft); }

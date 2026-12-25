@@ -132,7 +132,7 @@
 .celora-ripple-wave {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.42) 0%, rgba(0, 229, 255, 0.2) 60%, transparent 100%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.42) 0%, rgba(244, 201, 93, 0.22) 60%, transparent 100%);
   pointer-events: none;
   z-index: 4;
   animation: celoraRippleOut 0.5s var(--celora-ease) forwards;
