@@ -2661,8 +2661,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* Bottom navigation */
 .bottom-dock {
   left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 10px);
+  width: auto; max-width: none; transform: none;
   grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 7px;
   border-radius: 28px;
+}
+@media (min-width: 768px) {
+  .bottom-dock {
+    left: 50%; right: auto;
+    width: min(560px, calc(100vw - 32px));
+    transform: translateX(-50%);
+  }
 }
 .dock-btn { padding: 8px 2px; border-radius: 20px; color: #8F8B82; font-size: 10px; font-weight: 800; }
 .dock-btn svg { width: 21px; height: 21px; }
