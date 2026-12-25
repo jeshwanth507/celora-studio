@@ -197,6 +197,7 @@
     $('progSub').textContent = sub;
     $('progPct').textContent = Math.round(pct) + '%';
     $('progFill').style.width = Math.min(100, Math.max(0, pct)) + '%';
+    var progBar = $('progBar'); if (progBar) progBar.setAttribute('aria-valuenow', String(Math.round(Math.min(100, Math.max(0, pct)))));
     openSheet('progressModal');
   }
 

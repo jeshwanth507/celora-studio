@@ -1392,7 +1392,8 @@ button {
 .prog-fill {
   height: 100%;
   width: 0%;
-  background: var(--blue-bright);
+  background: linear-gradient(90deg, #8A6420, #D9A441 52%, #F4C95D);
+  border-radius: 999px;
   transition: width 0.25s;
 }
 
@@ -2155,43 +2156,34 @@ body.celora-is-pro .celora-pro-micro-badge {
 #fabAddPop.open .pop-item:nth-child(3),
 #fabAddPop.show .pop-item:nth-child(3) { transition-delay: 175ms; }
 
-/* 8. Animated Circular Progress Ring inside #progressModal */
-.celora-prog-ring-wrap {
+/* 8. Golden orb hero inside #progressModal (progress shown by line + % text) */
+.celora-golden-orb {
   position: relative;
-  width: 84px;
-  height: 84px;
-  margin: 0 auto 12px;
+  width: 148px;
+  height: 148px;
+  margin: 4px auto 14px;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, rgba(244, 201, 93, 0.22), rgba(217, 164, 65, 0.08) 55%, rgba(217, 164, 65, 0) 72%);
+  border: 1px solid rgba(244, 201, 93, 0.35);
+  box-shadow: 0 0 42px rgba(217, 164, 65, 0.35), inset 0 0 28px rgba(244, 201, 93, 0.16);
+  animation: celoraOrbPulse 2.2s ease-in-out infinite;
 }
-.celora-prog-ring-svg {
-  width: 84px;
-  height: 84px;
-  transform: rotate(-90deg);
-  filter: drop-shadow(0 0 12px rgba(91, 108, 255, 0.42));
-}
-.celora-prog-ring-bg {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.1);
-  stroke-width: 6;
-}
-#progRingArc {
-  fill: none;
-  stroke: url(#celoraRingGrad);
-  stroke-width: 6;
-  stroke-linecap: round;
-  stroke-dasharray: 226.2;
-  stroke-dashoffset: 226.2;
-  transition: stroke-dashoffset 0.44s cubic-bezier(0.22, 1, 0.36, 1);
-}
-#progRingVal {
+.celora-golden-orb::after {
+  content: "\2726";
   position: absolute;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #F8FAFC;
-  font-variant-numeric: tabular-nums;
+  font-size: 44px;
+  line-height: 1;
+  color: #F4C95D;
+  text-shadow: 0 0 18px rgba(244, 201, 93, 0.85);
+  pointer-events: none;
+}
+.celora-golden-orb .celora-lottie { position: relative; z-index: 1; }
+@keyframes celoraOrbPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 34px rgba(217, 164, 65, 0.30), inset 0 0 24px rgba(244, 201, 93, 0.14); }
+  50% { transform: scale(1.035); box-shadow: 0 0 54px rgba(217, 164, 65, 0.48), inset 0 0 34px rgba(244, 201, 93, 0.22); }
 }
 
 /* 9. Dynamic-Island Swipeable Toast Pill */
@@ -2233,7 +2225,7 @@ body.celora-is-pro .celora-pro-micro-badge {
 @media (prefers-reduced-motion: reduce) {
   .celora-seg-thumb,
   #fabAddPop .pop-item,
-  #progRingArc,
+  .celora-golden-orb,
   #toastPill,
   .ios-switch,
   .ios-switch::after,

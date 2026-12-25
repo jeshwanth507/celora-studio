@@ -114,20 +114,14 @@
     requestAnimationFrame(frame);
   };
 
-  /* 8. Animated Circular Progress Ring synced live to #progPct */
-  function wireCircularProgressRing() {
+  /* 8. Progress completion burst (line + % text show progress; no ring) */
+  function wireProgressBurst() {
     const pctEl = document.getElementById('progPct');
-    const arcEl = document.getElementById('progRingArc');
-    const ringVal = document.getElementById('progRingVal');
-    if (!pctEl || !arcEl) return;
-    const CIRC = 226.2; // 2 * PI * 36
+    if (!pctEl) return;
     let lastDone = false;
-
     function sync() {
       const m = (pctEl.textContent || '').match(/\d+/);
       const val = m ? Math.max(0, Math.min(100, parseInt(m[0], 10))) : 0;
-      arcEl.style.strokeDashoffset = String(CIRC * (1 - val / 100));
-      if (ringVal) ringVal.textContent = `${val}%`;
       if (val >= 100 && !lastDone) {
         lastDone = true;
         setTimeout(() => window.celoraBurst && window.celoraBurst(), 200);
@@ -280,7 +274,7 @@
   function boot() {
     wireOpeningSplash();
     wireSheetSwipe();
-    wireCircularProgressRing();
+    wireProgressBurst();
     wireSegmentedPills();
     wireSwipeableToast();
     wireFavoriteBurst();

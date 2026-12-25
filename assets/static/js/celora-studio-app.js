@@ -1927,7 +1927,7 @@
 
     if (app.aiBusy) {
       const lottieEl = document.createElement('div');
-      lottieEl.className = 'celora-lottie celora-lottie-sm';
+      lottieEl.className = 'celora-lottie celora-lottie-lg';
       lottieEl.setAttribute('data-celora-lottie', '');
       lottieEl.setAttribute('data-lottie-src', '/static/lottie/celora-processing.json');
       lottieEl.setAttribute('aria-hidden', 'true');
