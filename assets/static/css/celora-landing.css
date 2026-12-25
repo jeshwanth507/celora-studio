@@ -2177,3 +2177,22 @@ body { letter-spacing: -.01em; }
 .nav { background: rgba(11,12,15,.88); backdrop-filter: blur(16px); }
 .btn-blue { color: #171207 !important; font-weight: 850; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #F4C95D; outline-offset: 3px; }
+
+/* Motion upgrade: GSAP + Lenis (landing only).
+   .celora-motion-pending is set by an inline head script before first paint
+   so the CSS hero entrance does not double-play with GSAP; it is removed
+   by celora-landing-motion.js, or by a head-script timeout if GSAP fails,
+   in which case the original CSS animations run unchanged.
+   Content is visible by default in every state below. */
+.celora-motion-pending .hero [data-enter],
+.celora-gsap-on .hero [data-enter] { animation: none; }
+.celora-gsap-on .celora-reveal {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+/* Lenis recommended base styles (desktop landing only). */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }

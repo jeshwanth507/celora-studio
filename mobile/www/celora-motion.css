@@ -500,3 +500,23 @@ input[type="range"]:active {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Motion upgrade: Lottie processing animation (Web Studio + Mobile).
+   The container collapses to nothing until lottie-web successfully mounts
+   (.celora-lottie-on), so the existing spinner/status text is the fallback. */
+.celora-lottie {
+  width: 0;
+  height: 0;
+  margin: 0 auto;
+  overflow: hidden;
+  pointer-events: none;
+}
+.celora-lottie.celora-lottie-on {
+  width: 84px;
+  height: 84px;
+}
+.celora-lottie svg { display: block; width: 100%; height: 100%; }
+.celora-lottie-sm.celora-lottie-on { width: 56px; height: 56px; }
+@media (prefers-reduced-motion: reduce) {
+  .celora-lottie { display: none !important; }
+}

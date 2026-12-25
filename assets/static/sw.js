@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v6";
+const CACHE_NAME = "celora-studio-v7";
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-studio.css",
@@ -10,6 +10,9 @@ const STATIC_ASSETS = [
   "/static/js/celora-motion.js",
   "/static/js/celora-studio-app.js",
   "/static/js/celora-shared-fx.js",
+  "/static/js/vendor/lottie_light.min.js",
+  "/static/js/celora-lottie.js",
+  "/static/lottie/celora-processing.json",
   "/static/fonts/ClashDisplay-Variable.woff2",
   "/static/fonts/GeneralSans-Variable.woff2",
   "/static/fonts/JetBrainsMono-Variable.woff2",

@@ -8,6 +8,9 @@ Celora Studio incorporates open-source software and AI inference libraries. All 
 - **OpenCV / NumPy / Pillow** — Apache-2.0 / BSD / HPND Licenses
 - **ONNX Runtime** — MIT License
 - **Uiverse.io Share Tooltip component** — MIT License
+- **GSAP 3.15.1 + ScrollTrigger** — GreenSock Standard "No Charge" License (https://gsap.com/standard-license); vendored in `assets/static/js/vendor/` with copyright notices intact
+- **Lenis 1.3.32** — MIT License (see `assets/static/js/vendor/licenses/LENIS-LICENSE.txt`)
+- **lottie-web 5.13.0 (light player)** — MIT License (see `assets/static/js/vendor/licenses/LOTTIE-WEB-LICENSE.md`)
 
 ## AI Model Weights & Commercial Licensing Notice
 - Bundled ONNX stylization weights (`AnimeGANv3_Hayao_36.onnx`, `Shinkai_53.onnx`, `face_paint_512_v2_0.onnx`) and external cloud inference tiers are subject to their respective upstream model licenses.

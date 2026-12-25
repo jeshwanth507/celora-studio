@@ -53,6 +53,18 @@
   <link rel="stylesheet" href="/static/css/celora-landing.css" />
   <link rel="stylesheet" href="/static/css/celora-motion.css" />
   <link rel="stylesheet" href="/static/css/celora-shared-fx.css" />
+  <script>
+    // Motion upgrade: hold the CSS hero entrance until GSAP takes over.
+    // If GSAP fails to load, the timeout restores the CSS animations.
+    (function () {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var r = document.documentElement;
+      r.classList.add('celora-motion-pending');
+      setTimeout(function () {
+        if (!r.classList.contains('celora-gsap-on')) r.classList.remove('celora-motion-pending');
+      }, 3000);
+    })();
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -1129,6 +1141,10 @@
       }
     })();
   </script>
+  <script src="/static/js/vendor/gsap.min.js" defer></script>
+  <script src="/static/js/vendor/ScrollTrigger.min.js" defer></script>
+  <script src="/static/js/vendor/lenis.min.js" defer></script>
+  <script src="/static/js/celora-landing-motion.js" defer></script>
   <script src="/static/js/celora-shared-fx.js" defer></script>
   <script>
     (function(){

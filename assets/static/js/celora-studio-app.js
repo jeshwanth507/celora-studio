@@ -1925,6 +1925,16 @@
       root.appendChild(inp);
     }
 
+    if (app.aiBusy) {
+      const lottieEl = document.createElement('div');
+      lottieEl.className = 'celora-lottie celora-lottie-sm';
+      lottieEl.setAttribute('data-celora-lottie', '');
+      lottieEl.setAttribute('data-lottie-src', '/static/lottie/celora-processing.json');
+      lottieEl.setAttribute('aria-hidden', 'true');
+      root.appendChild(lottieEl);
+      if (window.CeloraLottie) window.CeloraLottie.mount(lottieEl);
+    }
+
     const runBtn = document.createElement('button');
     runBtn.className = 'pill-btn';
     runBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;';
