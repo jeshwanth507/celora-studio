@@ -986,16 +986,123 @@
     return { temp, tint, wbMode: 'Custom' };
   }
 
-  // Export full-res dataURL (with optional crisp white border)
+  // Batch G: Platform Export Presets & Face-Safe Smart Crop
+  const EXPORT_PRESETS = [
+    { id: 'orig', label: 'Original', aspect: null, maxDim: null },
+    { id: 'ig45', label: 'IG 4:5', aspect: 4 / 5, maxDim: 1350 },
+    { id: 'story916', label: 'Story 9:16', aspect: 9 / 16, maxDim: 1920 },
+    { id: 'avatar11', label: 'Avatar 1:1', aspect: 1, maxDim: 1080 },
+    { id: 'hd169', label: 'HD 16:9', aspect: 16 / 9, maxDim: 1920 },
+  ];
+
+  function _normalizeFormat(fmt) {
+    if (fmt === 'image/png') return 'image/png';
+    if (fmt === 'image/webp') return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  function _roundedPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // Lightweight client-side face anchor detection on edited canvas with portrait-safe fallback
+  async function detectFaceAnchor(img, state, opts) {
+    const fallback = { cx: 0.5, cy: 0.32, detected: false };
+    if (!img) return fallback;
+    try {
+      if (typeof window === 'undefined' || typeof window.FaceDetector !== 'function') return fallback;
+      const iw = img.naturalWidth || img.width || 0;
+      const ih = img.naturalHeight || img.height || 0;
+      if (!iw || !ih) return fallback;
+      const probe = document.createElement('canvas');
+      if (state) {
+        renderToCanvas(img, probe, state, {
+          maxDim: 480,
+          blendOriginal: opts && opts.blendOriginal ? opts.blendOriginal : null,
+        });
+      } else {
+        const scale = Math.min(1, 480 / Math.max(iw, ih));
+        probe.width = Math.max(1, Math.round(iw * scale));
+        probe.height = Math.max(1, Math.round(ih * scale));
+        probe.getContext('2d').drawImage(img, 0, 0, probe.width, probe.height);
+      }
+      const pw = probe.width;
+      const ph = probe.height;
+      if (!pw || !ph) return fallback;
+
+      const detector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 3 });
+      const faces = await Promise.race([
+        detector.detect(probe),
+        new Promise((resolve) => setTimeout(() => resolve([]), 350)),
+      ]);
+      if (!Array.isArray(faces) || !faces.length) return fallback;
+
+      let best = null;
+      let bestArea = -1;
+      for (const f of faces) {
+        const b = f && f.boundingBox;
+        if (!b || !b.width || !b.height) continue;
+        const area = b.width * b.height;
+        if (area > bestArea) { bestArea = area; best = b; }
+      }
+      if (!best) return fallback;
+      return {
+        cx: clamp((best.x + best.width * 0.5) / pw, 0.15, 0.85),
+        cy: clamp((best.y + best.height * 0.42) / ph, 0.12, 0.85),
+        detected: true,
+      };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function computeSmartCropRect(srcW, srcH, targetAspect, anchor) {
+    if (!targetAspect || targetAspect <= 0 || !srcW || !srcH) {
+      return { sx: 0, sy: 0, sw: srcW, sh: srcH };
+    }
+    const srcAspect = srcW / srcH;
+    if (Math.abs(srcAspect - targetAspect) < 0.005) {
+      return { sx: 0, sy: 0, sw: srcW, sh: srcH };
+    }
+    const cx = anchor && anchor.cx != null ? clamp(anchor.cx, 0.1, 0.9) : 0.5;
+    const cy = anchor && anchor.cy != null ? clamp(anchor.cy, 0.1, 0.9) : 0.32;
+    if (srcAspect > targetAspect) {
+      const sw = Math.max(1, Math.round(srcH * targetAspect));
+      const sx = Math.round(clamp(cx * srcW - sw * 0.5, 0, Math.max(0, srcW - sw)));
+      return { sx, sy: 0, sw, sh: srcH };
+    }
+    const sh = Math.max(1, Math.round(srcW / targetAspect));
+    const sy = Math.round(clamp(cy * srcH - sh * 0.44, 0, Math.max(0, srcH - sh)));
+    return { sx: 0, sy, sw: srcW, sh };
+  }
+
+  // Export full-res dataURL (with optional face-safe aspect crop & crisp white border)
   function exportImage(img, state, opts) {
     const o = opts || {};
-    const format = o.format === 'image/png' ? 'image/png' : 'image/jpeg';
+    const format = _normalizeFormat(o.format);
     const quality = o.quality != null ? o.quality : 0.92;
     const maxDim = o.maxDim || 2048;
     const addBorder = !!o.addBorder;
 
-    const work = document.createElement('canvas');
+    let work = document.createElement('canvas');
     renderToCanvas(img, work, state, { maxDim, isExport: true, blendOriginal: o.blendOriginal || null });
+
+    if (o.aspectRatio && o.aspectRatio > 0) {
+      const rect = computeSmartCropRect(work.width, work.height, o.aspectRatio, o.faceAnchor);
+      const cropped = document.createElement('canvas');
+      cropped.width = rect.sw;
+      cropped.height = rect.sh;
+      cropped.getContext('2d').drawImage(work, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, rect.sw, rect.sh);
+      work = cropped;
+    }
+
     if (!addBorder) return work.toDataURL(format, quality);
 
     const pad = Math.round(Math.min(work.width, work.height) * 0.055);
@@ -1010,14 +1117,16 @@
   }
 
 
-  // Drop 1: Side-by-side or Split Before / After Share Card Exporter
+  // Batch G: Upgraded Before / After Share Card Exporter (Side-by-Side, Split Wipe, 9:16 Story)
   function exportBeforeAfterCard(img, state, opts) {
     const o = opts || {};
-    const format = o.format === 'image/png' ? 'image/png' : 'image/jpeg';
+    const format = _normalizeFormat(o.format);
     const quality = o.quality != null ? o.quality : 0.93;
     const maxPane = o.maxDim || 1080;
     const showTag = o.showTag !== false;
+    const layout = (o.layout === 'split' || o.layout === 'story') ? o.layout : 'side';
     const brandText = o.isPro ? 'Edited in Celora PRO' : 'Edited in Celora';
+    const accentGold = '#F4C95D';
 
     // Render untouched BEFORE (respecting crop/rotation if set) and edited AFTER
     const baseState = createDefaultState();
@@ -1032,90 +1141,194 @@
     renderToCanvas(img, beforeC, baseState, { maxDim: maxPane, blendOriginal: o.blendOriginal || null, showOriginal: !!o.blendOriginal });
     renderToCanvas(img, afterC, state, { maxDim: maxPane, blendOriginal: o.blendOriginal || null });
 
+    const drawPill = (ctx, bx, by, label, isAfter, fontSize, alignRight) => {
+      ctx.save();
+      ctx.font = '700 ' + fontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bpx = Math.round(fontSize * 0.72);
+      const bpy = Math.round(fontSize * 0.38);
+      const bw = tw + bpx * 2;
+      const bh = fontSize + bpy * 2;
+      const px = alignRight ? (bx - bw) : bx;
+      ctx.fillStyle = isAfter ? 'rgba(11,12,16,0.86)' : 'rgba(11,12,16,0.74)';
+      _roundedPath(ctx, px, by, bw, bh, bh / 2);
+      ctx.fill();
+      ctx.strokeStyle = isAfter ? 'rgba(244,201,93,0.78)' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = isAfter ? '#F4C95D' : '#F7F5EF';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, px + bpx, by + bh / 2 + 0.5);
+      ctx.restore();
+    };
+
+    const drawBackdrop = (ctx, w, h) => {
+      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+      bgGrad.addColorStop(0, '#0B0C10');
+      bgGrad.addColorStop(1, '#15161B');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+    };
+
+    const drawFooter = (ctx, w, yCenter, footerH) => {
+      if (!showTag) return;
+      const fSize = Math.round(Math.max(15, footerH * 0.36));
+      ctx.save();
+      ctx.font = '600 ' + fSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = o.isPro ? accentGold : 'rgba(247,245,239,0.78)';
+      ctx.fillText(brandText, w / 2, yCenter);
+      ctx.restore();
+    };
+
+    const card = document.createElement('canvas');
+
+    if (layout === 'split') {
+      const pw = Math.max(1, afterC.width);
+      const ph = Math.max(1, afterC.height);
+      const pad = Math.round(Math.max(20, Math.min(pw, ph) * 0.035));
+      const footerH = showTag ? Math.round(Math.max(46, pad * 1.95)) : 0;
+      const r = Math.round(Math.max(12, Math.min(pw, ph) * 0.022));
+
+      card.width = pad * 2 + pw;
+      card.height = pad * 2 + ph + footerH;
+      const ctx = card.getContext('2d');
+      drawBackdrop(ctx, card.width, card.height);
+
+      const x = pad;
+      const y = pad;
+      const midX = x + Math.round(pw / 2);
+
+      // Left half: BEFORE, Right half: AFTER
+      ctx.save();
+      _roundedPath(ctx, x, y, pw, ph, r);
+      ctx.clip();
+      ctx.drawImage(beforeC, x, y, pw, ph);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(midX, y, pw - (midX - x), ph);
+      ctx.clip();
+      ctx.drawImage(afterC, x, y, pw, ph);
+      ctx.restore();
+
+      // Gold vertical split line & handle
+      ctx.strokeStyle = accentGold;
+      ctx.lineWidth = Math.max(2.5, Math.round(pw * 0.003));
+      ctx.beginPath();
+      ctx.moveTo(midX, y);
+      ctx.lineTo(midX, y + ph);
+      ctx.stroke();
+
+      const hr = Math.round(Math.max(15, Math.min(pw, ph) * 0.028));
+      const cy = y + ph / 2;
+      ctx.fillStyle = '#0B0C10';
+      ctx.beginPath();
+      ctx.arc(midX, cy, hr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = accentGold;
+      ctx.lineWidth = Math.max(2, hr * 0.14);
+      ctx.stroke();
+
+      ctx.fillStyle = accentGold;
+      ctx.font = '700 ' + Math.round(hr * 0.95) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('‹ ›', midX, cy + 0.5);
+      ctx.restore();
+
+      // Frame border
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244,201,93,0.42)';
+      ctx.lineWidth = Math.max(1.5, pad * 0.06);
+      _roundedPath(ctx, x, y, pw, ph, r);
+      ctx.stroke();
+      ctx.restore();
+
+      const fontSize = Math.round(Math.max(14, Math.min(pw, ph) * 0.026));
+      const inset = Math.round(pad * 0.65);
+      drawPill(ctx, x + inset, y + inset, 'BEFORE', false, fontSize, false);
+      drawPill(ctx, x + pw - inset, y + inset, 'AFTER', true, fontSize, true);
+      drawFooter(ctx, card.width, pad + ph + footerH * 0.58, footerH);
+      return card.toDataURL(format, quality);
+    }
+
+    if (layout === 'story') {
+      const cw = Math.min(1080, Math.max(720, maxPane));
+      const ch = Math.round(cw * 16 / 9);
+      const pad = Math.round(cw * 0.048);
+      const gap = Math.round(cw * 0.028);
+      const footerH = showTag ? Math.round(cw * 0.095) : 0;
+      const paneW = cw - pad * 2;
+      const paneH = Math.max(120, Math.floor((ch - pad * 2 - gap - footerH) / 2));
+      const r = Math.round(cw * 0.028);
+      const paneAspect = paneW / paneH;
+
+      card.width = cw;
+      card.height = ch;
+      const ctx = card.getContext('2d');
+      drawBackdrop(ctx, cw, ch);
+
+      const drawStoryPane = (srcCanvas, y, label, isAfter) => {
+        const crop = computeSmartCropRect(srcCanvas.width, srcCanvas.height, paneAspect, o.faceAnchor);
+        ctx.save();
+        _roundedPath(ctx, pad, y, paneW, paneH, r);
+        ctx.clip();
+        ctx.drawImage(srcCanvas, crop.sx, crop.sy, crop.sw, crop.sh, pad, y, paneW, paneH);
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = isAfter ? 'rgba(244,201,93,0.58)' : 'rgba(255,255,255,0.14)';
+        ctx.lineWidth = 2;
+        _roundedPath(ctx, pad, y, paneW, paneH, r);
+        ctx.stroke();
+        ctx.restore();
+
+        const fontSize = Math.round(Math.max(18, cw * 0.024));
+        const inset = Math.round(pad * 0.55);
+        drawPill(ctx, pad + inset, y + inset, label, isAfter, fontSize, false);
+      };
+
+      drawStoryPane(beforeC, pad, 'BEFORE', false);
+      drawStoryPane(afterC, pad + paneH + gap, 'AFTER', true);
+      drawFooter(ctx, cw, pad + paneH * 2 + gap + footerH * 0.6, footerH);
+      return card.toDataURL(format, quality);
+    }
+
+    // Default: Side-by-Side ('side')
     const pw = Math.max(1, afterC.width);
     const ph = Math.max(1, afterC.height);
     const pad = Math.round(Math.max(20, Math.min(pw, ph) * 0.035));
     const gap = Math.round(Math.max(12, pad * 0.55));
     const footerH = showTag ? Math.round(Math.max(44, pad * 1.9)) : 0;
 
-    const card = document.createElement('canvas');
     card.width = pad * 2 + pw * 2 + gap;
     card.height = pad * 2 + ph + footerH;
     const ctx = card.getContext('2d');
-
-    // Deep obsidian studio backdrop
-    const bgGrad = ctx.createLinearGradient(0, 0, card.width, card.height);
-    bgGrad.addColorStop(0, '#090B11');
-    bgGrad.addColorStop(1, '#111520');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, card.width, card.height);
+    drawBackdrop(ctx, card.width, card.height);
 
     const drawPane = (srcCanvas, x, y, label, isAfter) => {
       const r = Math.round(Math.max(10, Math.min(pw, ph) * 0.02));
       ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + pw, y, x + pw, y + ph, r);
-      ctx.arcTo(x + pw, y + ph, x, y + ph, r);
-      ctx.arcTo(x, y + ph, x, y, r);
-      ctx.arcTo(x, y, x + pw, y, r);
-      ctx.closePath();
+      _roundedPath(ctx, x, y, pw, ph, r);
       ctx.clip();
       ctx.drawImage(srcCanvas, x, y, pw, ph);
       ctx.restore();
 
-      // Subtle border
       ctx.save();
-      ctx.strokeStyle = isAfter && o.isPro ? 'rgba(245,158,11,0.5)' : 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = isAfter ? 'rgba(244,201,93,0.55)' : 'rgba(255,255,255,0.12)';
       ctx.lineWidth = Math.max(1.5, pad * 0.06);
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + pw, y, x + pw, y + ph, r);
-      ctx.arcTo(x + pw, y + ph, x, y + ph, r);
-      ctx.arcTo(x, y + ph, x, y, r);
-      ctx.arcTo(x, y, x + pw, y, r);
-      ctx.closePath();
+      _roundedPath(ctx, x, y, pw, ph, r);
       ctx.stroke();
       ctx.restore();
 
-      // Clean BEFORE / AFTER pill badge
       const fontSize = Math.round(Math.max(14, Math.min(pw, ph) * 0.026));
-      ctx.save();
-      ctx.font = '700 ' + fontSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const tw = ctx.measureText(label).width;
-      const bx = x + Math.round(pad * 0.65);
-      const by = y + Math.round(pad * 0.65);
-      const bpx = Math.round(fontSize * 0.72);
-      const bpy = Math.round(fontSize * 0.38);
-      const bw = tw + bpx * 2;
-      const bh = fontSize + bpy * 2;
-      ctx.fillStyle = isAfter ? 'rgba(11,13,19,0.82)' : 'rgba(11,13,19,0.72)';
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, bh / 2) : ctx.rect(bx, by, bw, bh);
-      ctx.fill();
-      ctx.strokeStyle = isAfter && o.isPro ? 'rgba(245,158,11,0.7)' : 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1.25;
-      ctx.stroke();
-      ctx.fillStyle = isAfter && o.isPro ? '#FDE68A' : '#F4F4F6';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, bx + bpx, by + bh / 2 + 0.5);
-      ctx.restore();
+      drawPill(ctx, x + Math.round(pad * 0.65), y + Math.round(pad * 0.65), label, isAfter, fontSize, false);
     };
 
     drawPane(beforeC, pad, pad, 'BEFORE', false);
     drawPane(afterC, pad + pw + gap, pad, 'AFTER', true);
-
-    if (showTag) {
-      const fSize = Math.round(Math.max(15, footerH * 0.36));
-      ctx.save();
-      ctx.font = '600 ' + fSize + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = o.isPro ? '#FBBF24' : 'rgba(255,255,255,0.72)';
-      ctx.fillText(brandText, card.width / 2, pad + ph + footerH * 0.58);
-      ctx.restore();
-    }
-
+    drawFooter(ctx, card.width, pad + ph + footerH * 0.58, footerH);
     return card.toDataURL(format, quality);
   }
 
@@ -1302,6 +1515,9 @@
     HSL_CHANNELS,
     PROFILES,
     BUILTIN_PRESETS,
+    EXPORT_PRESETS,
+    detectFaceAnchor,
+    computeSmartCropRect,
     createDefaultState,
     createMaskLayer,
     preloadMaskAlpha,

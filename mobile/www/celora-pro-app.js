@@ -140,6 +140,11 @@
     splitWipe: false,
     splitRatio: 0.5,
     blendOriginal: null, // Batch F: true original Image for style-intensity blend
+    exportPreset: 'orig', // Batch G: active platform export preset id
+    faceSafe: true,       // Batch G: face-safe auto-center toggle
+    baLayout: 'side',     // Batch G: share card layout ('side' | 'split' | 'story')
+    _faceAnchorImg: null,
+    _faceAnchor: null,
     remixKey: '',
     showHistogram: false,
     activeMedia: null,
@@ -2609,11 +2614,81 @@
   // =========================================================
   // EXPORT & SHARE (CAPACITOR + WEB + CLOUD SYNC)
   // =========================================================
+  function _getActiveMobilePreset() {
+    const list = Engine.EXPORT_PRESETS || [];
+    return list.find((p) => p.id === ed.exportPreset) || { id: 'orig', aspect: null, maxDim: null };
+  }
+
+  function _actualMimeAndExt(dataUrl, fallbackMime) {
+    if (typeof dataUrl === 'string') {
+      if (dataUrl.startsWith('data:image/webp')) return { mime: 'image/webp', ext: 'webp' };
+      if (dataUrl.startsWith('data:image/png')) return { mime: 'image/png', ext: 'png' };
+      if (dataUrl.startsWith('data:image/jpeg')) return { mime: 'image/jpeg', ext: 'jpg' };
+    }
+    const m = fallbackMime === 'image/png' ? 'image/png' : (fallbackMime === 'image/webp' ? 'image/webp' : 'image/jpeg');
+    return { mime: m, ext: m === 'image/png' ? 'png' : (m === 'image/webp' ? 'webp' : 'jpg') };
+  }
+
+  function _mobileFaceAnchorKey() {
+    const s = ed.state || {};
+    return [
+      ed.img ? (ed.img.src || 'img') : '',
+      s.rotate || 0,
+      s.straighten || 0,
+      s.flipH ? 1 : 0,
+      s.flipV ? 1 : 0,
+      s.crop ? [s.crop.x, s.crop.y, s.crop.w, s.crop.h].join(',') : '',
+    ].join('|');
+  }
+
+  async function _resolveMobileFaceAnchor() {
+    if (!ed.faceSafe) return { cx: 0.5, cy: 0.5, detected: false };
+    const key = _mobileFaceAnchorKey();
+    if (ed._faceAnchorImg === key && ed._faceAnchor) return ed._faceAnchor;
+    const anchor = typeof Engine.detectFaceAnchor === 'function'
+      ? await Engine.detectFaceAnchor(ed.img, ed.state, { blendOriginal: ed.blendOriginal })
+      : { cx: 0.5, cy: 0.32, detected: false };
+    ed._faceAnchorImg = key;
+    ed._faceAnchor = anchor;
+    return anchor;
+  }
+
+  function _refreshSharePreview(anchor) {
+    if (!ed.img || !$('sharePreviewImg')) return;
+    const preset = _getActiveMobilePreset();
+    const useAnchor = ed.faceSafe ? (anchor || ed._faceAnchor || { cx: 0.5, cy: 0.32, detected: false }) : { cx: 0.5, cy: 0.5, detected: false };
+    const badge = $('mobFaceSafeBadge');
+    if (badge) {
+      badge.textContent = !ed.faceSafe ? 'Center crop' : (useAnchor.detected ? 'Face centered' : 'Portrait-safe');
+    }
+    const previewUrl = Engine.exportImage(ed.img, ed.state, {
+      maxDim: 640,
+      quality: 0.85,
+      blendOriginal: ed.blendOriginal,
+      aspectRatio: preset.aspect,
+      faceAnchor: preset.aspect ? useAnchor : null,
+    });
+    $('sharePreviewImg').src = previewUrl;
+  }
+
   function openShareSheet() {
     if (!ed.img) return;
-    const previewUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 640, quality: 0.85, blendOriginal: ed.blendOriginal });
-    $('sharePreviewImg').src = previewUrl;
+    if ($('mobFaceSafeChk')) $('mobFaceSafeChk').checked = !!ed.faceSafe;
+    document.querySelectorAll('#mobExpPresets .celora-preset-pill').forEach((b) => {
+      const on = b.dataset.preset === ed.exportPreset;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('#mobBaLayouts .celora-preset-pill').forEach((b) => {
+      const on = b.dataset.balayout === ed.baLayout;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    _refreshSharePreview();
     openSheet('shareSheet');
+    _resolveMobileFaceAnchor().then((anchor) => {
+      if (ed.img) _refreshSharePreview(anchor);
+    });
   }
 
 
@@ -2624,18 +2699,21 @@
     await new Promise((r) => setTimeout(r, 80));
     try {
       const fmtSel = $('mobExpFmt') ? $('mobExpFmt').value : 'image/jpeg';
-      const format = fmtSel === 'image/png' ? 'image/png' : 'image/jpeg';
+      const format = fmtSel === 'image/png' ? 'image/png' : (fmtSel === 'image/webp' ? 'image/webp' : 'image/jpeg');
       const showTag = $('mobExpBaTag') ? $('mobExpBaTag').checked : true;
+      const anchor = await _resolveMobileFaceAnchor();
       const dataUrl = Engine.exportBeforeAfterCard(ed.img, ed.state, {
         format,
         quality: 0.93,
         maxDim: 1280,
         showTag,
+        layout: ed.baLayout || 'side',
+        faceAnchor: anchor,
         isPro: isProUser(),
         blendOriginal: ed.blendOriginal,
       });
-      const ext = format === 'image/png' ? 'png' : 'jpg';
-      const fname = 'celora_before_after_' + Date.now() + '.' + ext;
+      const resolved = _actualMimeAndExt(dataUrl, format);
+      const fname = 'celora_before_after_' + Date.now() + '.' + resolved.ext;
       const cap = window.Capacitor;
       if (cap && cap.Plugins && cap.Plugins.Filesystem) {
         const b64 = dataUrl.split(',')[1];
@@ -2675,11 +2753,15 @@
       const dimSel = $('mobExpDim') ? (parseInt($('mobExpDim').value, 10) || 2048) : 2048;
       const sigTxt = $('mobExpSig') ? ($('mobExpSig').value || '').trim() : '';
       const fmt = o.png ? 'image/png' : fmtSel;
+      const preset = _getActiveMobilePreset();
+      const anchor = preset.aspect ? await _resolveMobileFaceAnchor() : null;
       let dataUrl = Engine.exportImage(ed.img, ed.state, {
         format: fmt,
         quality: 0.93,
-        maxDim: dimSel,
+        maxDim: preset.maxDim ? Math.min(dimSel, preset.maxDim) : dimSel,
         addBorder: !!o.addBorder,
+        aspectRatio: preset.aspect,
+        faceAnchor: anchor,
         blendOriginal: ed.blendOriginal,
       });
       if (sigTxt) {
@@ -2720,8 +2802,8 @@
         }).catch(() => {});
       }
 
-      const ext = o.png ? 'png' : 'jpg';
-      const fname = `CeloraPRO_${Date.now()}.${ext}`;
+      const resolved = _actualMimeAndExt(dataUrl, fmt);
+      const fname = `CeloraPRO_${Date.now()}.${resolved.ext}`;
       const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
       const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
 
@@ -2735,7 +2817,7 @@
         }
       } else if (o.share && navigator.share) {
         const blob = dataUrlToBlob(dataUrl);
-        const f = new File([blob], fname, { type: o.png ? 'image/png' : 'image/jpeg' });
+        const f = new File([blob], fname, { type: resolved.mime });
         hideProgress();
         await navigator.share({ files: [f], title: 'CeloraPRO Photo' });
         return;
@@ -3622,6 +3704,36 @@
       savePhotoToDevice({});
     });
     $('shareWithBorderRow').addEventListener('click', () => savePhotoToDevice({ addBorder: true }));
+    document.querySelectorAll('#mobExpPresets .celora-preset-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ed.exportPreset = btn.dataset.preset || 'orig';
+        document.querySelectorAll('#mobExpPresets .celora-preset-pill').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        haptic('LIGHT');
+        _refreshSharePreview();
+      });
+    });
+    if ($('mobFaceSafeChk')) {
+      $('mobFaceSafeChk').addEventListener('change', (e) => {
+        ed.faceSafe = !!e.target.checked;
+        haptic('LIGHT');
+        _resolveMobileFaceAnchor().then((anchor) => _refreshSharePreview(anchor));
+      });
+    }
+    document.querySelectorAll('#mobBaLayouts .celora-preset-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ed.baLayout = btn.dataset.balayout || 'side';
+        document.querySelectorAll('#mobBaLayouts .celora-preset-pill').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        haptic('LIGHT');
+      });
+    });
     if ($('shareBeforeAfterRow')) {
       $('shareBeforeAfterRow').addEventListener('click', () => saveBeforeAfterCardToDevice());
     document.querySelectorAll('#mobCloudFilterBar .celora-filter-chip').forEach((btn) => {

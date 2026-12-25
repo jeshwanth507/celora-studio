@@ -164,7 +164,7 @@
     expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
     upscale: { scale: 2, sharpen: 35, denoise: 20, busy: false },
     bgStudio: { mode: 'bokeh', blur: 28, busy: false },
-    exportOpts: { format: 'image/jpeg', maxDim: 2048, quality: 0.94, signatureOn: false, signatureText: '' },
+    exportOpts: { format: 'image/jpeg', maxDim: 2048, quality: 0.94, signatureOn: false, signatureText: '', preset: 'orig', faceSafe: true, baLayout: 'side' },
     aiBusy: false,
     aiStatus: '',
     blendOriginal: null, // Batch F: true original Image for style-intensity blend
@@ -2735,6 +2735,14 @@
           <button class="pill-btn ${ex.format === 'image/png' ? '' : 'ghost'}" data-exf="image/png" style="justify-content:center;">PNG</button>
           <button class="pill-btn ${ex.format === 'image/webp' ? '' : 'ghost'}" data-exf="image/webp" style="justify-content:center;">WebP</button>
         </div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">PLATFORM CROP PRESET</div>
+        <div class="celora-export-presets" role="group" aria-label="Platform crop presets" style="margin-bottom:8px;">
+          ${(E.EXPORT_PRESETS || []).map((p) => { const on = (ex.preset || 'orig') === p.id; return `<button type="button" class="celora-preset-pill ${on ? 'active' : ''}" data-expreset="${p.id}" aria-pressed="${on ? 'true' : 'false'}">${p.label}</button>`; }).join('')}
+        </div>
+        <label class="celora-face-safe-row" for="stExpFaceSafe" style="margin-bottom:12px;">
+          <span>Face-safe auto-center crop</span>
+          <input id="stExpFaceSafe" type="checkbox" ${ex.faceSafe !== false ? 'checked' : ''} />
+        </label>
         <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">RESOLUTION</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
           <button class="pill-btn ${ex.maxDim === 4096 ? '' : 'ghost'}" data-exd="4096" style="justify-content:center;">Original HD</button>
@@ -2745,12 +2753,18 @@
           <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Quality</span><span id="stExpQVal">${Math.round(ex.quality * 100)}%</span></div>
           <input id="stExpQ" type="range" min="70" max="100" step="1" value="${Math.round(ex.quality * 100)}" style="width:100%;" />
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:14px;">
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
           <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;cursor:pointer;">
             <span>Optional Creator Signature</span>
             <input id="stExpSigOn" type="checkbox" ${ex.signatureOn ? 'checked' : ''} />
           </label>
           <input id="stExpSigTxt" type="text" placeholder="e.g. © Your Name" value="${escapeHtml(ex.signatureText || '')}" style="display:${ex.signatureOn ? 'block' : 'none'};width:100%;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.35);color:#fff;font-size:12px;" />
+        </div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">SHARE CARD LAYOUT</div>
+        <div class="celora-ba-layouts" role="group" aria-label="Share card layout">
+          <button type="button" class="celora-preset-pill ${(ex.baLayout || 'side') === 'side' ? 'active' : ''}" data-exba="side" aria-pressed="${(ex.baLayout || 'side') === 'side' ? 'true' : 'false'}">Side-by-Side</button>
+          <button type="button" class="celora-preset-pill ${ex.baLayout === 'split' ? 'active' : ''}" data-exba="split" aria-pressed="${ex.baLayout === 'split' ? 'true' : 'false'}">Split Wipe</button>
+          <button type="button" class="celora-preset-pill ${ex.baLayout === 'story' ? 'active' : ''}" data-exba="story" aria-pressed="${ex.baLayout === 'story' ? 'true' : 'false'}">9:16 Story</button>
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
           <label style="display:flex;align-items:center;justify-content:space-between;font-size:12px;cursor:pointer;color:rgba(255,255,255,0.82);">
@@ -2769,31 +2783,48 @@
     modal.addEventListener('click', (ev) => { if (ev.target === modal) closeM(); });
     qsa('[data-exf]', modal).forEach((b) => b.addEventListener('click', () => { ex.format = b.dataset.exf; openSmartExportModal(); }));
     qsa('[data-exd]', modal).forEach((b) => b.addEventListener('click', () => { ex.maxDim = parseInt(b.dataset.exd, 10) || 2048; openSmartExportModal(); }));
+    qsa('[data-expreset]', modal).forEach((b) => b.addEventListener('click', () => { ex.preset = b.dataset.expreset || 'orig'; openSmartExportModal(); }));
+    qsa('[data-exba]', modal).forEach((b) => b.addEventListener('click', () => { ex.baLayout = b.dataset.exba || 'side'; openSmartExportModal(); }));
+    qs('#stExpFaceSafe', modal).addEventListener('change', (e) => { ex.faceSafe = !!e.target.checked; });
     qs('#stExpQ', modal).addEventListener('input', (e) => { ex.quality = (parseInt(e.target.value, 10) || 94) / 100; qs('#stExpQVal', modal).textContent = e.target.value + '%'; });
     qs('#stExpSigOn', modal).addEventListener('change', (e) => { ex.signatureOn = e.target.checked; qs('#stExpSigTxt', modal).style.display = ex.signatureOn ? 'block' : 'none'; });
     qs('#stExpSigTxt', modal).addEventListener('input', (e) => { ex.signatureText = e.target.value; });
-    qs('#stExpGoBtn', modal).addEventListener('click', () => {
+    qs('#stExpGoBtn', modal).addEventListener('click', async () => {
       closeM();
+      const preset = (E.EXPORT_PRESETS || []).find((p) => p.id === ex.preset) || { aspect: null, maxDim: null };
+      const cappedDim = preset.maxDim ? Math.min(ex.maxDim || 2048, preset.maxDim) : (ex.maxDim || 2048);
+      const faceAnchor = preset.aspect
+        ? (ex.faceSafe !== false && typeof E.detectFaceAnchor === 'function'
+          ? await E.detectFaceAnchor(app.sourceImg, app.state, { blendOriginal: app.blendOriginal })
+          : { cx: 0.5, cy: 0.5, detected: false })
+        : null;
       exportCurrent({
         format: ex.format,
-        maxDim: ex.maxDim,
+        maxDim: cappedDim,
         quality: ex.quality,
+        aspectRatio: preset.aspect,
+        faceAnchor,
         signature: ex.signatureOn ? (ex.signatureText || '').trim() : '',
       });
     });
-    qs('#stExpBaBtn', modal).addEventListener('click', () => {
+    qs('#stExpBaBtn', modal).addEventListener('click', async () => {
       const showTag = qs('#stExpBaTag', modal) ? qs('#stExpBaTag', modal).checked : true;
       closeM();
       try {
+        const faceAnchor = ex.faceSafe !== false && typeof E.detectFaceAnchor === 'function'
+          ? await E.detectFaceAnchor(app.sourceImg, app.state, { blendOriginal: app.blendOriginal })
+          : { cx: 0.5, cy: 0.5, detected: false };
         const dataUrl = E.exportBeforeAfterCard(app.sourceImg, app.state, {
-          format: ex.format === 'image/png' ? 'image/png' : 'image/jpeg',
+          format: ex.format,
           quality: ex.quality,
           maxDim: Math.min(ex.maxDim || 1440, 1440),
           showTag,
+          layout: ex.baLayout || 'side',
+          faceAnchor,
           isPro: isProUser(),
           blendOriginal: app.blendOriginal,
         });
-        const ext = ex.format === 'image/png' ? 'png' : 'jpg';
+        const ext = dataUrl.startsWith('data:image/webp') ? 'webp' : (dataUrl.startsWith('data:image/png') ? 'png' : 'jpg');
         const a = document.createElement('a');
         a.href = dataUrl;
         a.download = 'celora_before_after_' + Date.now() + '.' + ext;
@@ -2905,6 +2936,8 @@
       quality: o.quality || 0.94,
       maxDim: o.maxDim || 2048,
       addBorder: !!o.addBorder,
+      aspectRatio: o.aspectRatio || null,
+      faceAnchor: o.faceAnchor || null,
       blendOriginal: app.blendOriginal,
     });
     if (o.signature) {
@@ -2924,9 +2957,10 @@
       g.fillText(o.signature, c.width - Math.round(fs * 1.1), c.height - Math.round(fs * 0.9));
       dataUrl = c.toDataURL(fmt, o.quality || 0.94);
     }
+    const actualExt = dataUrl.startsWith('data:image/webp') ? '.webp' : (dataUrl.startsWith('data:image/png') ? '.png' : '.jpg');
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = ((app.activePhoto && app.activePhoto.title) || 'celorapro_edit').replace(/\s+/g, '_') + ext;
+    a.download = ((app.activePhoto && app.activePhoto.title) || 'celorapro_edit').replace(/\s+/g, '_') + actualExt;
     document.body.appendChild(a);
     a.click();
     a.remove();

@@ -519,6 +519,23 @@
           </select>
         </div>
         <input id="mobExpSig" type="text" placeholder="Optional creator signature (leave blank for none)" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);background:rgba(0,0,0,0.3);color:#fff;font-size:12px;" />
+        <div class="celora-export-group">
+          <div class="celora-export-label">Export Preset</div>
+          <div class="celora-export-presets" id="mobExpPresets" role="group" aria-label="Export presets">
+            <button type="button" class="celora-preset-pill active" data-preset="orig" aria-pressed="true">Original</button>
+            <button type="button" class="celora-preset-pill" data-preset="ig45" aria-pressed="false">IG 4:5</button>
+            <button type="button" class="celora-preset-pill" data-preset="story916" aria-pressed="false">Story 9:16</button>
+            <button type="button" class="celora-preset-pill" data-preset="avatar11" aria-pressed="false">Avatar 1:1</button>
+            <button type="button" class="celora-preset-pill" data-preset="hd169" aria-pressed="false">HD 16:9</button>
+          </div>
+          <label class="celora-face-safe-row" for="mobFaceSafeChk">
+            <span class="celora-face-safe-meta">
+              <span>Face-safe auto-center</span>
+              <span class="celora-face-safe-badge" id="mobFaceSafeBadge">Portrait-safe</span>
+            </span>
+            <input id="mobFaceSafeChk" type="checkbox" checked />
+          </label>
+        </div>
       </div>
         <div class="share-circles">
           <button class="share-circle-btn" id="shareNativeBtn">
@@ -538,6 +555,14 @@
         <button class="set-row" id="shareSaveCloudBtn"><span class="set-row-l"><span>Save to Celora Cloud</span></span><span style="color:var(--muted)">Sync</span></button>
         <button class="set-row" id="shareLinkBtn"><span class="set-row-l"><span>Create expiring share link</span></span><span style="color:var(--blue-bright)">Link ›</span></button>
         <button class="set-row" id="shareWithBorderRow"><span class="set-row-l"><span>Add white gallery border &amp; save</span></span><span style="color:var(--muted)">›</span></button>
+        <div class="celora-export-group" style="margin-top:12px;">
+          <div class="celora-export-label">Share Card Layout</div>
+          <div class="celora-ba-layouts" id="mobBaLayouts" role="group" aria-label="Share card layout">
+            <button type="button" class="celora-preset-pill active" data-balayout="side" aria-pressed="true">Side-by-Side</button>
+            <button type="button" class="celora-preset-pill" data-balayout="split" aria-pressed="false">Split Wipe</button>
+            <button type="button" class="celora-preset-pill" data-balayout="story" aria-pressed="false">9:16 Story</button>
+          </div>
+        </div>
         <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 2px 4px;font-size:12px;color:var(--muted);">
           <span>Include "Edited in Celora" tag on Before/After Card</span>
           <input id="mobExpBaTag" type="checkbox" checked />
