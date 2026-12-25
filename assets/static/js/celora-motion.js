@@ -202,8 +202,74 @@
     });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initMotion);
-  else initMotion();
+  /* Liquid Glass Batch A+B: reduce-transparency toggle + dock pill.
+     Runs even under prefers-reduced-motion (toggle is accessibility). */
+  var GLASS_KEY = 'celora-reduce-transparency';
+  function applyReduceTransparency(on) {
+    document.documentElement.classList.toggle('reduce-transparency', !!on);
+    var sw = document.getElementById('setReduceTransparencySwitch');
+    if (sw) sw.classList.toggle('on', !!on);
+    document.querySelectorAll('[data-reduce-transparency-toggle]').forEach(function (el) {
+      el.classList.toggle('on', !!on);
+      el.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    try { localStorage.setItem(GLASS_KEY, on ? '1' : '0'); } catch (e) {}
+  }
+  function initGlass() {
+    var stored = null;
+    try { stored = localStorage.getItem(GLASS_KEY); } catch (e) {}
+    var osPref = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
+    applyReduceTransparency(stored === null ? !!osPref : stored === '1');
+    document.querySelectorAll('[data-reduce-transparency-toggle]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        applyReduceTransparency(
+          !document.documentElement.classList.contains('reduce-transparency'));
+      });
+    });
+
+    // Sliding gold pill behind the active dock tab (transform/width only).
+    var dock = document.getElementById('bottomDock');
+    if (dock) {
+      var pill = document.createElement('span');
+      pill.className = 'dock-glass-pill';
+      pill.setAttribute('aria-hidden', 'true');
+      dock.insertBefore(pill, dock.firstChild);
+      var movePill = function () {
+        var active = dock.querySelector('.dock-btn.active');
+        if (!active) { pill.style.width = '0px'; return; }
+        pill.style.width = active.offsetWidth + 'px';
+        pill.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+      };
+      movePill();
+      window.addEventListener('resize', movePill, { passive: true });
+      if (window.MutationObserver) {
+        new MutationObserver(movePill).observe(dock,
+          { attributes: true, subtree: true, attributeFilter: ['class'] });
+      }
+      dock.addEventListener('click', function () { setTimeout(movePill, 30); });
+
+      // Shrink dock while scrolling content, restore near top (scale only).
+      if (!reduced()) {
+        var ticking = false;
+        document.addEventListener('scroll', function (ev) {
+          if (ticking) return; ticking = true;
+          requestAnimationFrame(function () {
+            ticking = false;
+            var t = ev.target;
+            var y = (t === document || t === window)
+              ? window.scrollY
+              : (t && t.scrollTop) || 0;
+            dock.classList.toggle('dock-compact', y > 90);
+          });
+        }, { passive: true, capture: true });
+      }
+    }
+  }
+
+  function initAll() { initGlass(); initMotion(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAll);
+  else initAll();
 
   global.CeloraMotion = {
     showKeyHud,
@@ -211,5 +277,6 @@
     triggerMagicCurtain,
     triggerPresetPulse,
     triggerOdometer,
+    setReduceTransparency: applyReduceTransparency,
   };
 })(window);

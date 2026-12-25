@@ -71,7 +71,7 @@
           <p>AI styles, a professional editor and your cloud library in one calm workspace.</p>
         </div>
         <div class="home-hero">
-          <picture><source type="image/webp" srcset="samples/sample_anime_cinema.webp" /><img src="samples/sample_anime_cinema.jpg" alt="Celora AI artwork" /></picture>
+          <picture><source type="image/webp" srcset="samples/sample_anime_cinema.webp" /><img src="samples/sample_anime_cinema.jpg" alt="Celora AI artwork" decoding="async" fetchpriority="high" /></picture>
           <div class="home-hero-copy">
             <strong>Create with AI Styles</strong>
             <span>Watercolour, anime, cinema and graphic novel.</span>
@@ -432,6 +432,13 @@
         </div>
         <div class="mascot-picker" id="settingsMascotPicker"></div>
 
+        <div class="set-row" id="setReduceTransparencyRow" style="cursor:pointer;" role="switch" aria-checked="false" aria-label="Reduce transparency" data-reduce-transparency-toggle>
+          <div>
+            <div>Reduce transparency</div>
+            <div style="font-size:11.5px;color:var(--muted);">Solid charcoal chrome, no glass blur</div>
+          </div>
+          <span class="ios-switch" id="setReduceTransparencySwitch"></span>
+        </div>
         <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.0.0</span></button>
         <button class="set-row" id="setProBtn"><span class="set-row-l"><span>Celora Pro features</span></span><span style="color:var(--muted)">›</span></button>
                 <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;">
@@ -613,7 +620,7 @@
   <div class="auth-screen" id="authScreen">
     <div class="auth-card branded">
       <div class="auth-banner">
-        <picture><source type="image/webp" srcset="samples/auth-showcase.webp" /><img src="samples/auth-showcase.jpg" alt="CeloraPRO Studio" /></picture>
+        <picture><source type="image/webp" srcset="samples/auth-showcase.webp" /><img src="samples/auth-showcase.jpg" alt="CeloraPRO Studio" decoding="async" loading="lazy" /></picture>
         <div class="auth-banner-inner">
           <div id="authCardMascot" style="width:36px;height:36px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;"></div>
           <div>
@@ -648,7 +655,7 @@
   <div class="auth-screen" id="proGateModal">
     <div class="auth-card branded">
       <div class="auth-banner">
-        <picture><source type="image/webp" srcset="samples/pricing-showcase.webp" /><img src="samples/pricing-showcase.jpg" alt="CeloraPRO Features" /></picture>
+        <picture><source type="image/webp" srcset="samples/pricing-showcase.webp" /><img src="samples/pricing-showcase.jpg" alt="CeloraPRO Features" decoding="async" loading="lazy" /></picture>
         <div class="auth-banner-inner" style="width:100%;justify-content:space-between;">
           <div style="display:flex;align-items:center;gap:10px;">
             <div id="proGateMascot" style="width:34px;height:34px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;"></div>
