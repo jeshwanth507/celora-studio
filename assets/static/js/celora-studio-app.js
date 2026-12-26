@@ -618,6 +618,7 @@
     const lbl = $('stSelectCountLbl');
     const delBtn = $('stDeleteSelectedBtn');
     const saveBtn = $('stSaveSelectedBtn');
+    const pasteBtn = $('stPasteSelectedBtn');
     const togBtn = $('stSelectToggleBtn');
     const grid = $('stPhotosGrid');
     const recGrid = $('stRecentGrid');
@@ -625,8 +626,13 @@
     if (recGrid) recGrid.classList.toggle('st-select-mode', webSelectMode);
     if (togBtn) togBtn.textContent = webSelectMode ? 'Done' : 'Select';
     if (lbl) lbl.textContent = webSelectedKeys.size + ' selected';
+    let hasCopiedRecipe = Boolean(app.copiedState);
+    if (!hasCopiedRecipe) {
+      try { hasCopiedRecipe = Boolean(localStorage.getItem('celora_copied_recipe')); } catch (_) {}
+    }
     if (delBtn) delBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0;
     if (saveBtn) saveBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0;
+    if (pasteBtn) pasteBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0 || !hasCopiedRecipe;
     if (bar) bar.classList.toggle('open', webSelectMode);
   }
 
@@ -730,6 +736,90 @@
     } else {
       showToast('Saved ' + saved + (saved === 1 ? ' creation' : ' creations'));
       setWebSelectMode(false);
+    }
+  }
+
+  // Batch J fix: never persist mask alphaData (large dataURLs) in
+  // celora_copied_recipe — it can blow the localStorage quota silently.
+  function persistCopiedRecipe() {
+    try {
+      const slim = E.cloneState(app.copiedState);
+      if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
+      if (slim.mask) slim.mask.alphaData = null;
+      localStorage.setItem('celora_copied_recipe', JSON.stringify(slim));
+    } catch (_) {}
+  }
+
+  async function executeWebBatchPaste() {
+    if (webBatchSaveBusy || !webSelectedKeys.size) return;
+    let recipe = app.copiedState;
+    if (!recipe) {
+      try { recipe = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {}
+    }
+    if (!recipe) {
+      showToast('Copy settings from a photo in the editor first');
+      return;
+    }
+    const items = app.photos.filter((ph) => webSelectedKeys.has(getPhotoFavKey(ph)) && ph.mediaType !== 'video' && ph.mediaType !== 'gif');
+    if (!items.length) { showToast('Select at least 1 photo to paste edits'); return; }
+    if (items.length > 20) { showToast('Batch paste is limited to 20 photos at a time'); return; }
+
+    // Apply tone/color/effects/profile without forcing source crop/rotation onto other aspect ratios
+    const cleanRecipe = E.cloneState(recipe);
+    cleanRecipe.crop = { x: 0, y: 0, w: 1, h: 1 };
+    cleanRecipe.rotate90 = 0;
+    cleanRecipe.straighten = 0;
+    cleanRecipe.perspV = 0;
+    cleanRecipe.perspH = 0;
+    cleanRecipe.flipH = false;
+    cleanRecipe.flipV = false;
+    cleanRecipe.masks = []; // Batch J fix: source-photo masks must not paste onto other photos
+    cleanRecipe.mask = E.createDefaultState().mask; // guard: legacy single-mask fallback must not trigger
+    cleanRecipe.activeMaskIndex = 0;
+
+    webBatchSaveBusy = true;
+    const pasteBtn = $('stPasteSelectedBtn');
+    const prevLbl = pasteBtn ? pasteBtn.textContent : 'Paste Edits';
+    updateWebSelectBar();
+    let applied = 0;
+    let failed = 0;
+    try {
+      for (let i = 0; i < items.length; i += 1) {
+        if (pasteBtn) pasteBtn.textContent = 'Pasting ' + (i + 1) + '/' + items.length + '…';
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('load'));
+            im.src = items[i].url;
+          });
+          const dataUrl = E.exportImage(img, cleanRecipe, { format: 'image/jpeg', quality: 0.92, maxDim: 1600 });
+          app.photos.unshift({
+            id: 'batch_' + Date.now() + '_' + i,
+            title: (items[i].title || 'Photo') + ' · Edited',
+            url: dataUrl,
+            kind: 'local',
+            mediaType: 'image',
+            createdAt: new Date().toISOString(),
+          });
+          applied += 1;
+        } catch (_) {
+          failed += 1;
+        }
+      }
+    } finally {
+      webBatchSaveBusy = false;
+      if (pasteBtn) pasteBtn.textContent = prevLbl || 'Paste Edits';
+    }
+    renderRecentGrid();
+    renderPhotosGrid();
+    if (applied > 0) {
+      showToast('Applied edits to ' + applied + (applied === 1 ? ' photo' : ' photos') + (failed ? ' (' + failed + ' skipped)' : '') + ' — session only, save to keep');
+      setWebSelectMode(false);
+    } else {
+      updateWebSelectBar();
+      showToast('Could not apply edits to selected photos');
     }
   }
 
@@ -1020,22 +1110,88 @@
     list.forEach((p) => grid.appendChild(makeMediaTile(p)));
   }
 
+  const STYLE_FAV_KEY = 'celora_fav_styles_v1';
+  const STYLE_RECENT_KEY = 'celora_recent_styles_v1';
+  let webStyleFilter = 'all';
+
+  function getFavStyleSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(STYLE_FAV_KEY) || '[]')); } catch (_) { return new Set(); }
+  }
+  function toggleFavStyle(styleKey, label) {
+    const s = getFavStyleSet();
+    const added = !s.has(styleKey);
+    if (added) s.add(styleKey); else s.delete(styleKey);
+    try { localStorage.setItem(STYLE_FAV_KEY, JSON.stringify(Array.from(s))); } catch (_) {}
+    showToast(added ? ('Starred "' + label + '"') : ('Removed "' + label + '" from favorites'));
+    renderStylesView();
+  }
+  function recordRecentStyle(styleKey) {
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem(STYLE_RECENT_KEY) || '[]'); } catch (_) {}
+    arr = [styleKey].concat(arr.filter((k) => k !== styleKey)).slice(0, 10);
+    try { localStorage.setItem(STYLE_RECENT_KEY, JSON.stringify(arr)); } catch (_) {}
+  }
+
   function renderStylesView() {
     const grid = $('stStylesGrid');
     if (!grid) return;
     grid.innerHTML = '';
+    const favSet = getFavStyleSet();
+    let recentArr = [];
+    try { recentArr = JSON.parse(localStorage.getItem(STYLE_RECENT_KEY) || '[]'); } catch (_) {}
+    const recentOrder = new Map(recentArr.map((k, idx) => [k, idx]));
+
+    const cards = [];
     AI_STYLES.forEach((st) => {
-      const tile = document.createElement('div');
-      tile.className = 'media-tile';
-      tile.innerHTML = '<img src="' + st.thumb + '" alt="' + st.name + '" /><span class="tile-badge">' + st.name + '</span>';
-      tile.addEventListener('click', () => openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: st.id }));
-      grid.appendChild(tile);
+      cards.push({
+        key: 'ai:' + st.id,
+        kind: 'ai',
+        name: st.name,
+        badge: st.name,
+        thumb: st.thumb,
+        onOpen: () => { recordRecentStyle('ai:' + st.id); openSampleOrLatest({ tool: 'ai', aiTab: 'photo', aiStyle: st.id }); },
+      });
     });
-    E.BUILTIN_PRESETS.slice(0, 6).forEach((pr) => {
+    E.BUILTIN_PRESETS.slice(0, 8).forEach((pr) => {
+      cards.push({
+        key: 'preset:' + pr.id,
+        kind: 'presets',
+        name: pr.name,
+        badge: 'Preset · ' + pr.name,
+        thumb: '/static/celora_samples/sample_orig.jpg',
+        onOpen: () => {
+          if (!isProUser()) return openProGate('Pro Presets');
+          recordRecentStyle('preset:' + pr.id);
+          openSampleOrLatest({ tool: 'presets', presetId: pr.id });
+        },
+      });
+    });
+
+    let list = cards;
+    if (webStyleFilter === 'favorites') list = cards.filter((c) => favSet.has(c.key));
+    else if (webStyleFilter === 'recent') list = cards.filter((c) => recentOrder.has(c.key)).sort((a, b) => recentOrder.get(a.key) - recentOrder.get(b.key));
+    else if (webStyleFilter === 'ai') list = cards.filter((c) => c.kind === 'ai');
+    else if (webStyleFilter === 'presets') list = cards.filter((c) => c.kind === 'presets');
+
+    if (!list.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;padding:28px 12px;text-align:center;color:var(--muted);font-size:13px;">' +
+        (webStyleFilter === 'favorites' ? 'Tap ★ on any style or preset to save your favorites here.' : 'No recently used styles yet — pick any style to get started.') +
+        '</div>';
+      return;
+    }
+
+    list.forEach((c) => {
       const tile = document.createElement('div');
       tile.className = 'media-tile';
-      tile.innerHTML = '<img src="/static/celora_samples/sample_orig.jpg" alt="' + pr.name + '" /><span class="tile-badge">Preset · ' + pr.name + '</span>';
-      tile.addEventListener('click', () => isProUser() ? openSampleOrLatest({ tool: 'presets', presetId: pr.id }) : openProGate('Pro Presets'));
+      const isFav = favSet.has(c.key);
+      tile.innerHTML = '<img src="' + c.thumb + '" alt="' + c.name + '" />' +
+        '<button type="button" class="style-fav-btn" aria-label="Favorite ' + c.name + '" aria-pressed="' + isFav + '" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.68);color:' + (isFav ? '#F4C95D' : '#D1D1D6') + ';font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">' + (isFav ? '★' : '☆') + '</button>' +
+        '<span class="tile-badge">' + c.badge + '</span>';
+      tile.querySelector('.style-fav-btn').addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleFavStyle(c.key, c.name);
+      });
+      tile.addEventListener('click', c.onOpen);
       grid.appendChild(tile);
     });
   }
@@ -1150,6 +1306,13 @@
     img.onload = () => {
       app.sourceImg = img;
       // Draw original onto before canvas
+      // Batch J: Client-side Photo Quality Pre-Check for user photos
+      if (photo && photo.kind === 'local' && E && typeof E.analyzePhotoQuality === 'function') {
+        const qa = E.analyzePhotoQuality(img);
+        if (qa && !qa.ok && qa.warnings && qa.warnings.length) {
+          setTimeout(() => showToast('Photo check: ' + qa.warnings[0]), 450);
+        }
+      }
       const bc = $('stBeforeCanvas');
       if (app.blendOriginal) {
         E.renderToCanvas(img, bc, E.createDefaultState(), { maxDim: 1280, blendOriginal: app.blendOriginal, showOriginal: true });
@@ -1787,7 +1950,7 @@
     };
     recipeBar.appendChild(mkRBtn('Copy Edits', () => {
       app.copiedState = E.cloneState(app.state);
-      try { localStorage.setItem('celora_copied_recipe', JSON.stringify(app.copiedState)); } catch (_) {}
+      persistCopiedRecipe();
       showToast('Edit recipe copied');
     }));
     recipeBar.appendChild(mkRBtn('Paste Edits', () => {
@@ -1974,6 +2137,9 @@
         pushUndo();
         if (!item.r) {
           app.state.crop = { x: 0, y: 0, w: 1, h: 1 };
+          app.state.straighten = 0;
+          app.state.perspV = 0;
+          app.state.perspH = 0;
         } else {
           const imgR = app.sourceImg.naturalWidth / app.sourceImg.naturalHeight;
           let w = 1, h = 1;
@@ -1988,6 +2154,12 @@
 
     root.appendChild(makeSlider('Straighten', app.state.straighten, -45, 45, 0.5, 0, '', (v, f) => {
       app.state.straighten = v; scheduleRender(f);
+    }));
+    root.appendChild(makeSlider('Vertical Tilt', app.state.perspV || 0, -45, 45, 1, 0, '', (v, f) => {
+      app.state.perspV = v; scheduleRender(f);
+    }));
+    root.appendChild(makeSlider('Horizontal Tilt', app.state.perspH || 0, -45, 45, 1, 0, '', (v, f) => {
+      app.state.perspH = v; scheduleRender(f);
     }));
 
     const acts = document.createElement('div');
@@ -3260,6 +3432,19 @@
     if ($('stSaveSelectedBtn')) {
       $('stSaveSelectedBtn').addEventListener('click', () => { executeWebBatchSave(); });
     }
+    if ($('stPasteSelectedBtn')) {
+      $('stPasteSelectedBtn').addEventListener('click', () => { executeWebBatchPaste(); });
+    }
+    const sfBar = $('stStylesFilterBar');
+    if (sfBar) {
+      sfBar.addEventListener('click', (e) => {
+        const chip = e.target.closest('.celora-filter-chip');
+        if (!chip) return;
+        webStyleFilter = chip.dataset.sf || 'all';
+        sfBar.querySelectorAll('.celora-filter-chip').forEach((b) => b.classList.toggle('active', b === chip));
+        renderStylesView();
+      });
+    }
     if ($('stDeleteSelectedBtn')) {
       $('stDeleteSelectedBtn').addEventListener('click', () => {
         if (!webSelectedKeys.size) return;
@@ -3441,7 +3626,7 @@
     $('stCopySettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
       app.copiedState = E.cloneState(app.state);
-      try { localStorage.setItem('celora_copied_recipe', JSON.stringify(app.copiedState)); } catch (_) {}
+      persistCopiedRecipe();
       showToast('Edit recipe copied');
     });
     $('stPasteSettingsBtn').addEventListener('click', () => {

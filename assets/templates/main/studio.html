@@ -178,7 +178,16 @@
 
         <!-- VIEW 3: STYLES & PRESETS -->
         <section class="st-view" id="viewStyles">
-          <div class="home-head"><h1>AI Styles &amp; Pro Presets</h1></div>
+          <div class="home-head">
+            <h1>AI Styles &amp; Pro Presets</h1>
+            <div class="celora-filter-bar" id="stStylesFilterBar" role="tablist" aria-label="Filter styles">
+              <button type="button" class="celora-filter-chip active" data-sf="all">All</button>
+              <button type="button" class="celora-filter-chip" data-sf="favorites">★ Favorites</button>
+              <button type="button" class="celora-filter-chip" data-sf="recent">Recent</button>
+              <button type="button" class="celora-filter-chip" data-sf="ai">AI Styles</button>
+              <button type="button" class="celora-filter-chip" data-sf="presets">Presets</button>
+            </div>
+          </div>
           <div class="recent-grid" id="stStylesGrid" style="grid-template-columns:repeat(auto-fill, minmax(175px, 1fr));"></div>
         </section>
 
@@ -461,6 +470,7 @@
   <div class="cm-select-bar" id="stSelectBar">
     <span class="cm-select-count" id="stSelectCountLbl">0 selected</span>
     <button type="button" class="cm-sb-btn" id="stSelectAllBtn">Select All</button>
+    <button type="button" class="cm-sb-btn" id="stPasteSelectedBtn" disabled title="Apply copied editor settings to selected photos">Paste Edits</button>
     <button type="button" class="cm-sb-btn save" id="stSaveSelectedBtn" disabled>Save Selected</button>
     <button type="button" class="cm-sb-btn danger" id="stDeleteSelectedBtn" disabled>Delete Selected</button>
     <button type="button" class="cm-sb-btn" id="stSelectCancelBtn">Cancel</button>

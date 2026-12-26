@@ -178,6 +178,8 @@
       // Crop & Geometry
       crop: { x: 0, y: 0, w: 1, h: 1 },
       straighten: 0,    // -45 .. +45 deg
+      perspV: 0,        // Batch J: vertical perspective tilt (-45 .. +45)
+      perspH: 0,        // Batch J: horizontal perspective tilt (-45 .. +45)
       rotate90: 0,      // 0, 90, 180, 270
       flipH: false,
       flipV: false,
@@ -444,6 +446,59 @@
       }
     }
     ctx.restore();
+
+    // Batch J: Perspective Tilt (Vertical / Horizontal keystone correction with auto-zoom)
+    const pv = clamp(Number(st.perspV) || 0, -45, 45);
+    const ph = clamp(Number(st.perspH) || 0, -45, 45);
+    // Batch J fix: press-and-hold / Before pane must show the true original,
+    // so perspective tilt never applies when showOriginal is true.
+    if (!showOriginal && (Math.abs(pv) > 0.25 || Math.abs(ph) > 0.25)) {
+      const tmp = document.createElement('canvas');
+      tmp.width = outW;
+      tmp.height = outH;
+      tmp.getContext('2d').drawImage(canvas, 0, 0);
+
+      // Vertical keystone via horizontal strips
+      if (Math.abs(pv) > 0.25) {
+        const kV = (pv / 45) * 0.22;
+        const zoomV = 1 / Math.max(0.55, 1 - Math.abs(kV));
+        const strips = Math.max(24, Math.min(120, Math.round(outH / 6)));
+        const sh = outH / strips;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, outW, outH);
+        for (let i = 0; i < strips; i++) {
+          const t = (i + 0.5) / strips; // 0 top .. 1 bottom
+          const rowScale = (1 + kV * (1 - 2 * t)) * zoomV;
+          const dw = outW * rowScale;
+          const dx = (outW - dw) * 0.5;
+          const sy = i * sh;
+          ctx.drawImage(tmp, 0, sy, outW, sh + 0.75, dx, sy, dw, sh + 0.75);
+        }
+        if (Math.abs(ph) > 0.25) {
+          tmp.getContext('2d').clearRect(0, 0, outW, outH);
+          tmp.getContext('2d').drawImage(canvas, 0, 0);
+        }
+      }
+
+      // Horizontal keystone via vertical strips
+      if (Math.abs(ph) > 0.25) {
+        const kH = (ph / 45) * 0.22;
+        const zoomH = 1 / Math.max(0.55, 1 - Math.abs(kH));
+        const strips = Math.max(24, Math.min(120, Math.round(outW / 6)));
+        const sw = outW / strips;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, outW, outH);
+        for (let i = 0; i < strips; i++) {
+          const t = (i + 0.5) / strips; // 0 left .. 1 right
+          const colScale = (1 + kH * (1 - 2 * t)) * zoomH;
+          const dh = outH * colScale;
+          const dy = (outH - dh) * 0.5;
+          const sx = i * sw;
+          ctx.drawImage(tmp, sx, 0, sw + 0.75, outH, sx, dy, sw + 0.75, dh);
+        }
+      }
+    }
+
     return ctx;
   }
 
@@ -456,22 +511,32 @@
     const colorNoiseAmt = (eff.colorNoise || 0) / 100;
     const caFix = !!eff.opticCA;
 
-    const totalDetail = sharpAmt * 0.95 + texAmt * 0.55 + clarityAmt * 0.45;
+    // Batch J: wire sharpRadius, sharpDetail, noiseDetail, noiseContrast, colorNoiseDetail, colorNoiseSmooth
+    const sharpRadius = clamp(Math.round(eff.sharpRadius != null ? eff.sharpRadius : 1), 1, 3);
+    const sharpDetailK = 0.65 + (clamp(eff.sharpDetail != null ? eff.sharpDetail : 25, 0, 100) / 100) * 0.75;
+    const totalDetail = sharpAmt * 0.95 * sharpDetailK + texAmt * 0.55 + clarityAmt * 0.45;
     if (Math.abs(totalDetail) < 0.02 && noiseAmt < 0.02 && colorNoiseAmt < 0.02 && !caFix) return;
 
     const w = imgData.width, h = imgData.height;
     const src = new Uint8ClampedArray(imgData.data);
     const dst = imgData.data;
     const maskThresh = ((eff.sharpMasking || 0) / 100) * 36;
+    const noiseDetailNorm = clamp((eff.noiseDetail != null ? eff.noiseDetail : 50) / 100, 0, 1);
+    const noiseEdgeLimit = 24 + (1 - noiseDetailNorm) * 68;
+    const noiseContrastGain = clamp((eff.noiseContrast != null ? eff.noiseContrast : 0) / 100, 0, 1) * 0.35;
+    const cNoiseDetailNorm = clamp((eff.colorNoiseDetail != null ? eff.colorNoiseDetail : 50) / 100, 0, 1);
+    const cNoiseEdgeLimit = 35 + (1 - cNoiseDetailNorm) * 110;
+    const cNoiseSmoothScale = 0.45 + clamp((eff.colorNoiseSmooth != null ? eff.colorNoiseSmooth : 50) / 100, 0, 1) * 0.5;
+    const step = sharpAmt >= 0.02 ? sharpRadius : 1;
 
-    for (let y = 1; y < h - 1; y++) {
+    for (let y = step; y < h - step; y++) {
       const row = y * w;
-      for (let x = 1; x < w - 1; x++) {
+      for (let x = step; x < w - step; x++) {
         const i = (row + x) * 4;
-        const up = ((y - 1) * w + x) * 4;
-        const dn = ((y + 1) * w + x) * 4;
-        const lt = (row + x - 1) * 4;
-        const rt = (row + x + 1) * 4;
+        const up = ((y - step) * w + x) * 4;
+        const dn = ((y + step) * w + x) * 4;
+        const lt = (row + x - step) * 4;
+        const rt = (row + x + step) * 4;
 
         let r = src[i], g = src[i + 1], b = src[i + 2];
         const avgR = (src[up] + src[dn] + src[lt] + src[rt]) * 0.25;
@@ -489,16 +554,23 @@
 
         if (noiseAmt >= 0.02) {
           const diff = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
-          if (diff < 60) {
-            const k = noiseAmt * 0.65 * (1 - diff / 60);
+          if (diff < noiseEdgeLimit) {
+            const k = noiseAmt * 0.68 * (1 - diff / noiseEdgeLimit);
             r = r * (1 - k) + avgR * k;
             g = g * (1 - k) + avgG * k;
             b = b * (1 - k) + avgB * k;
           }
+          if (noiseContrastGain > 0.01) {
+            r = r + (r - avgR) * noiseContrastGain;
+            g = g + (g - avgG) * noiseContrastGain;
+            b = b + (b - avgB) * noiseContrastGain;
+          }
         }
 
         if (colorNoiseAmt >= 0.02 || caFix) {
-          const k = Math.max(colorNoiseAmt * 0.7, caFix ? 0.35 : 0);
+          const cDiff = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+          const edgeAtten = cDiff < cNoiseEdgeLimit ? (1 - 0.5 * (cDiff / cNoiseEdgeLimit)) : 0.25;
+          const k = Math.max(colorNoiseAmt * cNoiseSmoothScale * edgeAtten, caFix ? 0.35 : 0);
           const lum = 0.299 * r + 0.587 * g + 0.114 * b;
           const avgLum = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB;
           const nr = avgR + (lum - avgLum);
@@ -737,23 +809,26 @@
       glowCanvas.height = h;
       const gctx = glowCanvas.getContext('2d');
       const spreadPx = Math.max(2, ((eff.glowSpread != null ? eff.glowSpread : 50) / 100) * (Math.min(w, h) * 0.045));
+      const rangeNorm = clamp((eff.glowRange != null ? eff.glowRange : 50) / 100, 0, 1);
+      const rangeBright = (0.85 + rangeNorm * 0.45).toFixed(2);
+      const rangeContrast = (1.45 - rangeNorm * 0.55).toFixed(2);
       const style = eff.glowStyle || 'Bloom';
       gctx.save();
       if (style === 'Halation') {
-        gctx.filter = `blur(${spreadPx.toFixed(1)}px) saturate(1.8) sepia(0.55) hue-rotate(-28deg)`;
+        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast}) saturate(1.8) sepia(0.55) hue-rotate(-28deg)`;
       } else if (style === 'Diffusion') {
-        gctx.filter = `blur(${(spreadPx * 1.4).toFixed(1)}px) brightness(1.08)`;
+        gctx.filter = `blur(${(spreadPx * 1.4).toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})`;
       } else if (style === 'Streak') {
         gctx.scale(1.06, 0.99);
-        gctx.filter = `blur(${(spreadPx * 1.2).toFixed(1)}px) brightness(1.15)`;
+        gctx.filter = `blur(${(spreadPx * 1.2).toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})`;
       } else if (style === 'Motion') {
         gctx.translate(spreadPx * 0.35, 0);
-        gctx.filter = `blur(${(spreadPx * 0.9).toFixed(1)}px)`;
+        gctx.filter = `blur(${(spreadPx * 0.9).toFixed(1)}px) brightness(${rangeBright})`;
       } else {
         // Bloom
         const warm = (eff.glowWarmth || 0) / 100;
         const sepia = warm > 0 ? warm * 0.45 : 0;
-        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(1.15) sepia(${sepia.toFixed(2)})`;
+        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast}) sepia(${sepia.toFixed(2)})`;
       }
       gctx.drawImage(canvas, 0, 0);
       gctx.restore();
@@ -1133,6 +1208,8 @@
     if (state && state.crop) baseState.crop = Object.assign({}, state.crop);
     baseState.rotate = (state && state.rotate) || 0;
     baseState.straighten = (state && state.straighten) || 0;
+    baseState.perspV = (state && state.perspV) || 0;
+    baseState.perspH = (state && state.perspH) || 0;
     baseState.flipH = !!(state && state.flipH);
     baseState.flipV = !!(state && state.flipV);
 
@@ -1511,6 +1588,79 @@
     return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
   }
 
+  // Batch J: Client-Side Photo Quality Pre-Check (Resolution, Exposure, Laplacian Blur)
+  function analyzePhotoQuality(img) {
+    try {
+      if (!img) return { ok: true, level: 'good', warnings: [], stats: null };
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      if (!nw || !nh) return { ok: true, level: 'good', warnings: [], stats: null };
+
+      const maxS = 160;
+      const sc = Math.min(1, maxS / Math.max(nw, nh));
+      const sw = Math.max(24, Math.round(nw * sc));
+      const sh = Math.max(24, Math.round(nh * sc));
+      const c = document.createElement('canvas');
+      c.width = sw;
+      c.height = sh;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, sw, sh);
+      const data = g.getImageData(0, 0, sw, sh).data;
+
+      const gray = new Float32Array(sw * sh);
+      let lumSum = 0;
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        gray[p] = y;
+        lumSum += y;
+      }
+      const meanLum = lumSum / (sw * sh);
+
+      // Laplacian variance for focus/sharpness
+      let lapSum = 0;
+      let lapSqSum = 0;
+      let count = 0;
+      for (let y = 1; y < sh - 1; y++) {
+        const row = y * sw;
+        for (let x = 1; x < sw - 1; x++) {
+          const v = (
+            gray[row - sw + x] +
+            gray[row + sw + x] +
+            gray[row + x - 1] +
+            gray[row + x + 1] -
+            4 * gray[row + x]
+          );
+          lapSum += v;
+          lapSqSum += v * v;
+          count++;
+        }
+      }
+      const lapMean = count ? lapSum / count : 0;
+      const lapVar = count ? Math.max(0, lapSqSum / count - lapMean * lapMean) : 100;
+
+      const warnings = [];
+      if (Math.min(nw, nh) < 420) {
+        warnings.push('Low resolution (' + nw + '×' + nh + ') — try AI Upscale 2×');
+      }
+      if (lapVar < 52) {
+        warnings.push('Soft focus detected — try Sharpening or AI Upscale');
+      }
+      if (meanLum < 42) {
+        warnings.push('Very dark photo — try Auto Enhance first');
+      } else if (meanLum > 228) {
+        warnings.push('Overexposed highlights — lower Highlights first');
+      }
+      return {
+        ok: warnings.length === 0,
+        level: warnings.length ? 'warn' : 'good',
+        warnings,
+        stats: { w: nw, h: nh, brightness: Math.round(meanLum), sharpness: Math.round(lapVar) },
+      };
+    } catch (_) {
+      return { ok: true, level: 'good', warnings: [], stats: null };
+    }
+  }
+
   global.CeloraProEngine = {
     HSL_CHANNELS,
     PROFILES,
@@ -1531,5 +1681,6 @@
     matchLookFromReference,
     buildZipBlob,
     buildCurveLUT,
+    analyzePhotoQuality,
   };
 })(window);

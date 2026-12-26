@@ -445,10 +445,12 @@ input[type="range"]:active {
   transform: translate(-50%, 110px);
   z-index: 2100;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-radius: 999px;
+  border-radius: 24px;
   background: rgba(13, 16, 25, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: saturate(160%);

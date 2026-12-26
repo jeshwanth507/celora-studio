@@ -207,11 +207,7 @@
     if (el) el.classList.remove('open');
   }
 
-  function showComingSoon(title, desc) {
-    $('csTitle').textContent = title;
-    $('csDesc').textContent = desc;
-    openSheet('comingSoonSheet');
-  }
+  // Batch J: removed dead showComingSoon() helper (all tools live)
 
   function showProgress(title, sub, pct) {
     $('progTitle').textContent = title;
@@ -463,9 +459,15 @@
     const lbl = $('mobSelectCountLbl');
     const delBtn = $('mobDeleteSelectedBtn');
     const saveBtn = $('mobSaveSelectedBtn');
+    const pasteBtn = $('mobPasteSelectedBtn');
+    let hasCopied = Boolean(app.copiedSettings);
+    if (!hasCopied) {
+      try { hasCopied = Boolean(localStorage.getItem('celora_copied_recipe')); } catch (_) {}
+    }
     if (lbl) lbl.textContent = app.selectedIds.size + ' selected';
     if (delBtn) delBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
     if (saveBtn) saveBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
+    if (pasteBtn) pasteBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0 || !hasCopied;
     if (bar) bar.classList.toggle('open', Boolean(app.selectMode));
   }
 
@@ -615,6 +617,96 @@
       haptic('SUCCESS');
       showToast('Saved ' + saved + (saved === 1 ? ' creation' : ' creations') + ' to device');
       exitMobSelectMode();
+    }
+  }
+
+  // Batch J fix: never persist mask alphaData (large dataURLs) in
+  // celora_copied_recipe — it can blow the localStorage quota silently.
+  function persistCopiedRecipe() {
+    try {
+      const slim = Engine.cloneState(app.copiedSettings);
+      if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
+      if (slim.mask) slim.mask.alphaData = null;
+      localStorage.setItem('celora_copied_recipe', JSON.stringify(slim));
+    } catch (_) {}
+  }
+
+  async function executeMobBatchPaste() {
+    if (mobBatchSaveBusy || !app.selectedIds.size) return;
+    let recipe = app.copiedSettings;
+    if (!recipe) {
+      try { recipe = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {}
+    }
+    if (!recipe) {
+      showToast('Copy settings from a photo in the editor first');
+      return;
+    }
+    const seen = new Set();
+    const items = [];
+    app.cloudItems.concat(app.devicePhotos).forEach((it) => {
+      if (app.selectedIds.has(it.id) && !seen.has(it.id) && !isVideoItem(it) && !isGifItem(it)) {
+        seen.add(it.id);
+        items.push(it);
+      }
+    });
+    if (!items.length) { showToast('Select at least 1 photo to paste edits'); return; }
+    if (items.length > 20) { showToast('Batch paste is limited to 20 photos at a time'); return; }
+
+    const cleanRecipe = Engine.cloneState(recipe);
+    cleanRecipe.crop = { x: 0, y: 0, w: 1, h: 1 };
+    cleanRecipe.rotate90 = 0;
+    cleanRecipe.straighten = 0;
+    cleanRecipe.perspV = 0;
+    cleanRecipe.perspH = 0;
+    cleanRecipe.flipH = false;
+    cleanRecipe.flipV = false;
+    cleanRecipe.masks = []; // Batch J fix: source-photo masks must not paste onto other photos
+    cleanRecipe.mask = Engine.createDefaultState().mask; // guard: legacy single-mask fallback must not trigger
+    cleanRecipe.activeMaskIndex = 0;
+
+    mobBatchSaveBusy = true;
+    const pasteBtn = $('mobPasteSelectedBtn');
+    const prevLbl = pasteBtn ? pasteBtn.textContent : 'Paste';
+    updateMobSelectBar();
+    let applied = 0;
+    let failed = 0;
+    try {
+      for (let i = 0; i < items.length; i += 1) {
+        if (pasteBtn) pasteBtn.textContent = (i + 1) + '/' + items.length;
+        try {
+          const src = items[i].src || items[i].url || items[i].image_url;
+          const img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('load'));
+            im.src = src;
+          });
+          const dataUrl = Engine.exportImage(img, cleanRecipe, { format: 'image/jpeg', quality: 0.92, maxDim: 1600 });
+          app.devicePhotos.unshift({
+            id: 'batch_' + Date.now() + '_' + i,
+            src: dataUrl,
+            name: (items[i].name || 'Photo') + ' · Edited',
+            date: new Date().toLocaleDateString(),
+            isEdit: true,
+            kind: 'photo',
+          });
+          applied += 1;
+        } catch (_) {
+          failed += 1;
+        }
+      }
+    } finally {
+      mobBatchSaveBusy = false;
+      if (pasteBtn) pasteBtn.textContent = prevLbl || 'Paste';
+    }
+    if (applied > 0) {
+      haptic('MEDIUM');
+      showToast('Applied edits to ' + applied + (applied === 1 ? ' photo' : ' photos') + (failed ? ' (' + failed + ' skipped)' : '') + ' — session only, save to keep');
+      exitMobSelectMode();
+    } else {
+      updateMobSelectBar();
+      showToast('Could not apply edits to selected photos');
     }
   }
 
@@ -792,28 +884,81 @@
     renderPhotoGrid($('cloudPhotoGrid'), $('cloudEmptyState'), cloudList, $('cloudCountLabel'));
   }
 
+  const MOB_STYLE_FAV_KEY = 'celora_fav_styles_v1';
+  const MOB_STYLE_RECENT_KEY = 'celora_recent_styles_v1';
+
+  function getMobFavStyles() {
+    try { return new Set(JSON.parse(localStorage.getItem(MOB_STYLE_FAV_KEY) || '[]')); } catch (_) { return new Set(); }
+  }
+  function toggleMobFavStyle(styleKey, label) {
+    const s = getMobFavStyles();
+    const added = !s.has(styleKey);
+    if (added) s.add(styleKey); else s.delete(styleKey);
+    try { localStorage.setItem(MOB_STYLE_FAV_KEY, JSON.stringify(Array.from(s))); } catch (_) {}
+    haptic('LIGHT');
+    showToast(added ? `Starred "${label}"` : `Removed "${label}" from favorites`);
+    renderStylesShowcase();
+  }
+  function recordMobRecentStyle(styleKey) {
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem(MOB_STYLE_RECENT_KEY) || '[]'); } catch (_) {}
+    arr = [styleKey].concat(arr.filter((k) => k !== styleKey)).slice(0, 10);
+    try { localStorage.setItem(MOB_STYLE_RECENT_KEY, JSON.stringify(arr)); } catch (_) {}
+  }
+
   function renderStylesShowcase() {
     const grid = $('stylesMasonryGrid');
     grid.innerHTML = '';
+    const favSet = getMobFavStyles();
+    let recentArr = [];
+    try { recentArr = JSON.parse(localStorage.getItem(MOB_STYLE_RECENT_KEY) || '[]'); } catch (_) {}
+    const recentOrder = new Map(recentArr.map((k, idx) => [k, idx]));
+
     const cards = [];
     app.aiStyles.forEach((s) => {
-      cards.push({ name: s.name, tag: s.tier === 'Signature' ? 'AI HD' : 'Instant', cat: s.tier, img: s.img, type: 'ai', id: s.id });
+      cards.push({ key: 'ai:' + s.id, name: s.name, tag: s.tier === 'Signature' ? 'AI HD' : 'Instant', cat: s.tier, img: s.img, type: 'ai', id: s.id });
     });
     Engine.BUILTIN_PRESETS.forEach((p, idx) => {
       const sampleImgs = ['samples/sample_shinkai.jpg', 'samples/home-hero.jpg', 'samples/sample_painted_anime.jpg', 'samples/sample_orig.jpg'];
-      cards.push({ name: p.name, tag: p.group, cat: p.group, img: sampleImgs[idx % sampleImgs.length], type: 'preset', id: p.id, adj: p.adj });
+      cards.push({ key: 'preset:' + p.id, name: p.name, tag: p.group, cat: p.group, img: sampleImgs[idx % sampleImgs.length], type: 'preset', id: p.id, adj: p.adj });
     });
-    const filtered = app.stylesFilter === 'All' ? cards : cards.filter((c) => c.cat === app.stylesFilter);
+
+    let filtered = cards;
+    if (app.stylesFilter === 'Favorites') {
+      filtered = cards.filter((c) => favSet.has(c.key));
+    } else if (app.stylesFilter === 'Recent') {
+      filtered = cards.filter((c) => recentOrder.has(c.key)).sort((a, b) => recentOrder.get(a.key) - recentOrder.get(b.key));
+    } else if (app.stylesFilter !== 'All') {
+      filtered = cards.filter((c) => c.cat === app.stylesFilter);
+    }
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1;padding:28px 14px;text-align:center;color:var(--muted);font-size:13px;">${
+        app.stylesFilter === 'Favorites'
+          ? 'Tap ★ on any style or preset to save favorites here.'
+          : 'No recently used styles yet — pick any style to get started.'
+      }</div>`;
+      return;
+    }
+
     filtered.forEach((c) => {
       const el = document.createElement('div');
       el.className = 'style-card';
+      el.style.position = 'relative';
+      const isFav = favSet.has(c.key);
       el.innerHTML = `
         <img src="${c.img}" alt="${c.name}" loading="lazy" />
+        <button type="button" class="style-fav-btn" aria-label="Favorite ${c.name}" aria-pressed="${isFav}" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.7);color:${isFav ? '#F4C95D' : '#D1D1D6'};font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2;">${isFav ? '★' : '☆'}</button>
         <div class="style-card-meta">
           <span class="style-card-name">${c.name}</span>
           <span class="style-card-tag">${c.tag}</span>
         </div>`;
+      el.querySelector('.style-fav-btn').addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleMobFavStyle(c.key, c.name);
+      });
       el.addEventListener('click', () => {
+        recordMobRecentStyle(c.key);
         pickOrOpenUserPhoto(() => {
           if (c.type === 'ai') {
             ed.aiMode = 'image';
@@ -891,6 +1036,12 @@
       setEditorTier1('edit');
       setEditorTier2('light');
       scheduleRender();
+      if (file && Engine && typeof Engine.analyzePhotoQuality === 'function') {
+        const qa = Engine.analyzePhotoQuality(img);
+        if (qa && !qa.ok && qa.warnings && qa.warnings.length) {
+          setTimeout(() => showToast('Photo check: ' + qa.warnings[0]), 450);
+        }
+      }
       if (typeof onReady === 'function') onReady();
     };
     img.onerror = () => showToast('Could not load photo.');
@@ -2333,7 +2484,7 @@
     body.appendChild(rBar);
     rBar.querySelector('#mobCopyRecBtn').addEventListener('click', () => {
       app.copiedSettings = Engine.cloneState(ed.state);
-      try { localStorage.setItem('celora_copied_recipe', JSON.stringify(app.copiedSettings)); } catch (_) {}
+      persistCopiedRecipe();
       haptic('LIGHT');
       showToast('Edit recipe copied');
     });
@@ -2539,6 +2690,18 @@
       set: (v) => { ed.state.straighten = v; dial.querySelector('.dial-val').textContent = `${Number(v).toFixed(1)}°`; }
     }));
     body.appendChild(dial);
+    body.appendChild(buildSlider({
+      label: 'Vertical Tilt', min: -45, max: 45, step: 1, def: 0,
+      fmt: (v) => `${Math.round(v)}`,
+      get: () => ed.state.perspV || 0,
+      set: (v) => { ed.state.perspV = v; }
+    }));
+    body.appendChild(buildSlider({
+      label: 'Horizontal Tilt', min: -45, max: 45, step: 1, def: 0,
+      fmt: (v) => `${Math.round(v)}`,
+      get: () => ed.state.perspH || 0,
+      set: (v) => { ed.state.perspH = v; }
+    }));
 
     const row = document.createElement('div');
     row.className = 'ed-aux-row';
@@ -2561,6 +2724,8 @@
     row.querySelector('#cropOrigBtn').addEventListener('click', () => {
       ed.state.crop = { x: 0, y: 0, w: 1, h: 1 };
       ed.state.straighten = 0;
+      ed.state.perspV = 0;
+      ed.state.perspH = 0;
       scheduleRender();
       renderEditorDrawer();
     });
@@ -3672,11 +3837,15 @@
 
     $('popCopySettingsBtn').addEventListener('click', () => {
       app.copiedSettings = Engine.cloneState(ed.state);
+      persistCopiedRecipe();
       closeAllPopovers();
       showToast('Edit settings copied');
     });
     $('popPasteSettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
+      if (!app.copiedSettings) {
+        try { app.copiedSettings = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {}
+      }
       if (!app.copiedSettings) { showToast('No copied settings yet'); return; }
       pushUndo();
       ed.state = Engine.cloneState(app.copiedSettings);
@@ -3931,6 +4100,9 @@
     }
     if ($('mobSaveSelectedBtn')) {
       $('mobSaveSelectedBtn').addEventListener('click', () => { executeMobBatchSave(); });
+    }
+    if ($('mobPasteSelectedBtn')) {
+      $('mobPasteSelectedBtn').addEventListener('click', () => { executeMobBatchPaste(); });
     }
     if ($('mobDeleteSelectedBtn')) {
       $('mobDeleteSelectedBtn').addEventListener('click', () => {

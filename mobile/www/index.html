@@ -180,6 +180,8 @@
         <div class="page-intro"><h1>Styles</h1><p>A focused collection for photos, video and GIFs.</p></div>
         <div class="chip-row" id="stylesFilterChips">
           <button class="chip-btn active" data-cat="All">All</button>
+          <button class="chip-btn" data-cat="Favorites">★ Favorites</button>
+          <button class="chip-btn" data-cat="Recent">Recent</button>
           <button class="chip-btn" data-cat="Signature">Signature HD</button>
           <button class="chip-btn" data-cat="Instant">Instant</button>
           <button class="chip-btn" data-cat="Color">Color</button>
@@ -593,21 +595,6 @@
     </div>
   </div>
 
-  <!-- Coming Soon Sheet (Retouch, Masking, Remove, Expand) -->
-  <div class="sheet-backdrop" id="comingSoonSheet">
-    <div class="sheet-panel">
-      <div class="sheet-header">
-        <span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--blue-soft);color:var(--blue-bright);">COMING SOON</span>
-        <h3 class="sheet-title" id="csTitle">AI Retouch</h3>
-        <button class="sheet-close" data-close="comingSoonSheet">✕</button>
-      </div>
-      <div class="sheet-body" style="text-align:center;padding-top:20px;">
-        <p id="csDesc" style="color:#D1D1D6;font-size:14px;line-height:1.55;margin:0 0 22px;">This AI-powered tool is currently in development for an upcoming CeloraPRO release.</p>
-        <button class="btn-blue" data-close="comingSoonSheet">Got it</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Auto-Update Sheet -->
   <div class="sheet-backdrop" id="updateSheet">
     <div class="sheet-panel">
@@ -731,6 +718,7 @@
   <div class="cm-select-bar" id="mobSelectBar" style="bottom:86px;">
     <span class="cm-select-count" id="mobSelectCountLbl">0 selected</span>
     <button type="button" class="cm-sb-btn" id="mobSelectAllBtn">All</button>
+    <button type="button" class="cm-sb-btn" id="mobPasteSelectedBtn" disabled>Paste</button>
     <button type="button" class="cm-sb-btn save" id="mobSaveSelectedBtn" disabled>Save</button>
     <button type="button" class="cm-sb-btn danger" id="mobDeleteSelectedBtn" disabled>Delete</button>
     <button type="button" class="cm-sb-btn" id="mobSelectCancelBtn">Cancel</button>
