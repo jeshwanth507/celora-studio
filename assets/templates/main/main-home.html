@@ -127,6 +127,7 @@
   <!-- Hero -->
   <section id="main-content" class="hero">
     <div class="celora-hero-lamp" aria-hidden="true"></div>
+    <div class="vu1-hero-glow" id="vu1HeroGlow" aria-hidden="true"></div>
     <div class="wrap hero-grid">
       <div>
         <div class="hero-kicker" data-enter="1"><span class="dot"></span><span>Celora · Web Studio + Mobile App</span></div>
@@ -142,8 +143,58 @@
           <span>✓ Zero watermarks</span>
         </div>
       </div>
-      <div class="hero-visual" data-enter="5">
-        <picture><source type="image/webp" srcset="/static/celora-pro-hero.webp" /><img src="/static/celora-pro-hero.jpg" alt="CeloraPRO Studio showcase" width="1344" height="756" decoding="async" fetchpriority="high" /></picture>
+      <div class="hero-visual vu1-hero-visual" data-enter="5">
+        <div class="vu1-vslider" id="vu1HeroSlider" role="region" aria-roledescription="carousel" aria-label="Celora AI photo transformations: Original to Pastoral Watercolor, Celestial Anime, 3D Cinema, and Graphic Novel" aria-live="off" tabindex="0">
+          <div class="vu1-vslider-viewport">
+            <div class="vu1-vslider-track" id="vu1VSliderTrack">
+              <div class="vu1-vslide is-active" data-title="Pastoral Watercolor" data-tag="AI HD · Watercolor" data-sub="Original → Soft hand-painted wash">
+                <img class="vu1-vslide-after" src="/static/celora_samples/sample_painted_anime.jpg" alt="Pastoral Watercolor AI style transformation" width="840" height="630" decoding="async" fetchpriority="high" />
+                <div class="vu1-vslide-before-wrap" aria-hidden="true">
+                  <img src="/static/celora_samples/sample_orig.jpg" alt="" width="840" height="630" decoding="async" fetchpriority="high" />
+                  <span class="vu1-chip-orig">Original</span>
+                </div>
+              </div>
+              <div class="vu1-vslide" data-title="Celestial Anime" data-tag="AI HD · Anime" data-sub="Original → Luminous sky &amp; cel shading">
+                <img class="vu1-vslide-after" src="/static/celora_samples/sample_shinkai.jpg" alt="Celestial Anime AI style transformation" width="840" height="630" decoding="async" loading="lazy" />
+                <div class="vu1-vslide-before-wrap" aria-hidden="true">
+                  <img src="/static/celora_samples/sample_orig.jpg" alt="" width="840" height="630" decoding="async" loading="lazy" />
+                  <span class="vu1-chip-orig">Original</span>
+                </div>
+              </div>
+              <div class="vu1-vslide" data-title="3D Cinema" data-tag="AI HD · 3D Render" data-sub="Original → Sculpted studio lighting">
+                <img class="vu1-vslide-after" src="/static/celora_samples/sample_stylized_3d.jpg" alt="3D Cinema AI style transformation" width="840" height="630" decoding="async" loading="lazy" />
+                <div class="vu1-vslide-before-wrap" aria-hidden="true">
+                  <img src="/static/celora_samples/sample_orig.jpg" alt="" width="840" height="630" decoding="async" loading="lazy" />
+                  <span class="vu1-chip-orig">Original</span>
+                </div>
+              </div>
+              <div class="vu1-vslide" data-title="Graphic Novel" data-tag="AI HD · Ink" data-sub="Original → Crisp ink &amp; halftone">
+                <img class="vu1-vslide-after" src="/static/celora_samples/sample_comic.jpg" alt="Graphic Novel AI style transformation" width="840" height="630" decoding="async" loading="lazy" />
+                <div class="vu1-vslide-before-wrap" aria-hidden="true">
+                  <img src="/static/celora_samples/sample_orig.jpg" alt="" width="840" height="630" decoding="async" loading="lazy" />
+                  <span class="vu1-chip-orig">Original</span>
+                </div>
+              </div>
+            </div>
+            <div class="vu1-vslider-hud">
+              <div class="vu1-vslider-copy" id="vu1VSliderCopy">
+                <span class="vu1-vslider-tag" id="vu1VSliderTag">AI HD · Watercolor</span>
+                <strong class="vu1-vslider-title" id="vu1VSliderTitle">Pastoral Watercolor</strong>
+                <span class="vu1-vslider-sub" id="vu1VSliderSub">Original → Soft hand-painted wash</span>
+              </div>
+              <div class="vu1-vslider-controls">
+                <button type="button" class="vu1-vbtn" id="vu1VPrev" aria-label="Previous style">↑</button>
+                <div class="vu1-vdots" id="vu1VDots" role="tablist" aria-label="Choose hero style">
+                  <button type="button" class="vu1-vdot is-active" role="tab" aria-selected="true" aria-label="Pastoral Watercolor" data-idx="0"></button>
+                  <button type="button" class="vu1-vdot" role="tab" aria-selected="false" aria-label="Celestial Anime" data-idx="1"></button>
+                  <button type="button" class="vu1-vdot" role="tab" aria-selected="false" aria-label="3D Cinema" data-idx="2"></button>
+                  <button type="button" class="vu1-vdot" role="tab" aria-selected="false" aria-label="Graphic Novel" data-idx="3"></button>
+                </div>
+                <button type="button" class="vu1-vbtn" id="vu1VNext" aria-label="Next style">↓</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -210,6 +261,45 @@
         <button type="button" class="compare-style-btn" data-src="/static/celora_samples/sample_stylized_3d.jpg" data-label="3D CINEMA">3D Cinema</button>
         <button type="button" class="compare-style-btn" data-src="/static/celora_samples/sample_shinkai.jpg" data-label="CELESTIAL ANIME">Celestial Anime</button>
         <button type="button" class="compare-style-btn" data-src="/static/celora_samples/sample_comic.jpg" data-label="GRAPHIC NOVEL">Graphic Novel</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VU-1: Horizontal Parallax Style Strip (GSAP ScrollTrigger on desktop, native swipe on mobile) -->
+  <section class="vu1-strip-sec" id="vu1StyleStrip" aria-label="Celora AI Style Showcase">
+    <div class="wrap vu1-strip-head">
+      <div>
+        <div class="vu1-strip-kicker">SIGNATURE AI STYLES</div>
+        <h2>Six distinct looks, one click each.</h2>
+      </div>
+      <a class="vu1-strip-cta" href="/studio/">Try all styles in Studio →</a>
+    </div>
+    <div class="vu1-strip-viewport" id="vu1StripViewport">
+      <div class="vu1-strip-track" id="vu1StripTrack">
+        <a class="vu1-scard" href="/studio/">
+          <div class="vu1-scard-media"><img src="/static/celora_samples/sample_painted_anime.jpg" alt="Pastoral Watercolor style" width="840" height="630" loading="lazy" decoding="async" /></div>
+          <div class="vu1-scard-meta"><strong>Pastoral Watercolor</strong><span>AI HD</span></div>
+        </a>
+        <a class="vu1-scard" href="/studio/">
+          <div class="vu1-scard-media"><img src="/static/celora_samples/sample_shinkai.jpg" alt="Celestial Anime style" width="840" height="630" loading="lazy" decoding="async" /></div>
+          <div class="vu1-scard-meta"><strong>Celestial Anime</strong><span>AI HD</span></div>
+        </a>
+        <a class="vu1-scard" href="/studio/">
+          <div class="vu1-scard-media"><img src="/static/celora_samples/sample_stylized_3d.jpg" alt="3D Cinema style" width="840" height="630" loading="lazy" decoding="async" /></div>
+          <div class="vu1-scard-meta"><strong>3D Cinema</strong><span>AI HD</span></div>
+        </a>
+        <a class="vu1-scard" href="/studio/">
+          <div class="vu1-scard-media"><img src="/static/celora_samples/sample_comic.jpg" alt="Graphic Novel style" width="840" height="630" loading="lazy" decoding="async" /></div>
+          <div class="vu1-scard-meta"><strong>Graphic Novel</strong><span>Ink</span></div>
+        </a>
+        <a class="vu1-scard" href="/studio/">
+          <div class="vu1-scard-media"><img src="/static/celora_samples/sample_anime_cinema.jpg" alt="Anime Cinema style" width="840" height="630" loading="lazy" decoding="async" /></div>
+          <div class="vu1-scard-meta"><strong>Anime Cinema</strong><span>Film</span></div>
+        </a>
+        <a class="vu1-scard" href="/studio/">
+          <div class="vu1-scard-media"><img src="/static/celora_samples/sample_cel.jpg" alt="Cel Illustration style" width="840" height="630" loading="lazy" decoding="async" /></div>
+          <div class="vu1-scard-meta"><strong>Cel Illustration</strong><span>Studio</span></div>
+        </a>
       </div>
     </div>
   </section>
