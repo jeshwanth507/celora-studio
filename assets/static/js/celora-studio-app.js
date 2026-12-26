@@ -503,6 +503,7 @@
           url,
           kind: (item.kind === 'edit' || item.style === 'CeloraPRO Edit') ? 'edited' : 'ai',
           mediaType: isVid ? 'video' : (isGif ? 'gif' : 'image'),
+          expiresInDays: typeof item.expires_in_days === 'number' ? item.expires_in_days : null,
           cloud: true,
         };
       }).filter((x) => x.url);
@@ -611,10 +612,12 @@
   let webSelectMode = false;
   const webSelectedKeys = new Set();
 
+  let webBatchSaveBusy = false;
   function updateWebSelectBar() {
     const bar = $('stSelectBar');
     const lbl = $('stSelectCountLbl');
     const delBtn = $('stDeleteSelectedBtn');
+    const saveBtn = $('stSaveSelectedBtn');
     const togBtn = $('stSelectToggleBtn');
     const grid = $('stPhotosGrid');
     const recGrid = $('stRecentGrid');
@@ -622,7 +625,8 @@
     if (recGrid) recGrid.classList.toggle('st-select-mode', webSelectMode);
     if (togBtn) togBtn.textContent = webSelectMode ? 'Done' : 'Select';
     if (lbl) lbl.textContent = webSelectedKeys.size + ' selected';
-    if (delBtn) delBtn.disabled = webSelectedKeys.size === 0;
+    if (delBtn) delBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0;
+    if (saveBtn) saveBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0;
     if (bar) bar.classList.toggle('open', webSelectMode);
   }
 
@@ -632,6 +636,101 @@
     updateWebSelectBar();
     renderRecentGrid();
     renderPhotosGrid();
+  }
+
+
+  // Batch H: multi-select batch save. Sequential downloads (one blob in
+  // memory at a time); failures stay selected for retry. Browsers may ask
+  // once to allow multiple downloads from this site.
+  const WEB_SAVE_EXT = {
+    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+    'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4',
+    'video/webm': 'webm', 'video/quicktime': 'mov',
+  };
+  function webSaveFilename(photo, blob, index, stamp) {
+    let ext = WEB_SAVE_EXT[String((blob && blob.type) || '').split(';')[0].trim().toLowerCase()] || '';
+    if (!ext) {
+      const m = String(photo.url || '').split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i);
+      ext = m ? m[1].toLowerCase() : (photo.mediaType === 'video' ? 'mp4' : (photo.mediaType === 'gif' ? 'gif' : 'jpg'));
+      if (ext === 'jpeg') ext = 'jpg';
+    }
+    const base = String(photo.title || 'CeloraPRO_creation')
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[^a-z0-9]+/gi, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48) || 'CeloraPRO_creation';
+    return base + '_' + stamp + '_' + (index + 1) + '.' + ext;
+  }
+  async function webSaveOneCreation(photo, index, stamp) {
+    const src = String(photo.url || '');
+    if (!src) throw new Error('missing source');
+    // Auth headers only same-origin: adding them to signed cross-origin
+    // URLs triggers a CORS preflight those hosts usually reject.
+    const sameOrigin = !/^https?:\/\//i.test(src) || src.indexOf(window.location.origin) === 0;
+    let res;
+    try {
+      res = sameOrigin
+        ? await fetch(src, { credentials: 'include', headers: authHeaders() })
+        : await fetch(src);
+    } catch (_) {
+      res = await fetch(src);
+    }
+    if (!res.ok) throw new Error('download failed (' + res.status + ')');
+    const blob = await res.blob();
+    const type = String(blob.type || '').split(';')[0].trim().toLowerCase();
+    if (!blob.size || type === 'text/html' || type === 'application/json') {
+      throw new Error('unexpected response');
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = webSaveFilename(photo, blob, index, stamp);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await new Promise((r) => setTimeout(r, 400));
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+  }
+  async function executeWebBatchSave() {
+    if (webBatchSaveBusy || !webSelectedKeys.size) return;
+    const items = app.photos.filter((ph) => webSelectedKeys.has(getPhotoFavKey(ph)));
+    if (!items.length) { showToast('Nothing to save'); return; }
+    webBatchSaveBusy = true;
+    const saveBtn = $('stSaveSelectedBtn');
+    const saveLabel = saveBtn ? saveBtn.textContent : '';
+    updateWebSelectBar();
+    const stamp = Date.now();
+    const failedKeys = [];
+    let saved = 0;
+    try {
+      for (let i = 0; i < items.length; i += 1) {
+        if (saveBtn) saveBtn.textContent = 'Saving ' + (i + 1) + '/' + items.length + '…';
+        showToast('Saving ' + (i + 1) + ' of ' + items.length + '…');
+        try {
+          await webSaveOneCreation(items[i], i, stamp);
+          saved += 1;
+        } catch (_) {
+          failedKeys.push(getPhotoFavKey(items[i]));
+        }
+      }
+    } finally {
+      webBatchSaveBusy = false;
+      if (saveBtn) saveBtn.textContent = saveLabel || 'Save Selected';
+    }
+    if (failedKeys.length) {
+      webSelectedKeys.clear();
+      failedKeys.forEach((k) => webSelectedKeys.add(k));
+      updateWebSelectBar();
+      renderRecentGrid();
+      renderPhotosGrid();
+      showToast('Saved ' + saved + ' of ' + items.length + ' — ' + failedKeys.length + ' failed, still selected');
+    } else {
+      showToast('Saved ' + saved + (saved === 1 ? ' creation' : ' creations'));
+      setWebSelectMode(false);
+    }
   }
 
   async function executeWebBatchDelete() {
@@ -777,6 +876,12 @@
         tile.appendChild(aiB);
       }
     }
+    if (photo.cloud && typeof photo.expiresInDays === 'number' && photo.expiresInDays <= 2) {
+      const expB = document.createElement('span');
+      expB.className = 'celora-exp-badge';
+      expB.textContent = photo.expiresInDays <= 1 ? 'Expires today' : (photo.expiresInDays + 'd left');
+      tile.appendChild(expB);
+    }
     const chk = document.createElement('span');
     chk.className = 'cm-select-check';
     chk.textContent = webSelectedKeys.has(fKey) ? '✓' : '';
@@ -817,8 +922,14 @@
       '<div class="celora-empty-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>' +
       '<div class="celora-empty-title">Drag and drop your files</div>' +
       '<div class="celora-empty-sub">or, select files from your computer.</div>' +
-      '<button type="button" class="celora-select-btn">+ Select photos</button>';
+      '<div class="celora-empty-actions">' +
+        '<button type="button" class="celora-select-btn">+ Select photos</button>' +
+        '<button type="button" class="celora-sample-btn">Try sample photo</button>' +
+      '</div>';
     wrap.querySelector('.celora-select-btn').addEventListener('click', () => $('stFileInput').click());
+    wrap.querySelector('.celora-sample-btn').addEventListener('click', () => {
+      openEditor({ id: 'smp_1', title: 'Sample Portrait', url: '/static/celora_samples/sample_orig.jpg', kind: 'sample', mediaType: 'image' });
+    });
     wrap.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.style.borderColor = '#60A5FA'; });
     wrap.addEventListener('dragleave', () => { wrap.style.borderColor = ''; });
     wrap.addEventListener('drop', (ev) => {
@@ -877,6 +988,25 @@
 
     $('stPhotosHeading').textContent = app.album;
     $('stPhotosCount').textContent = list.length + (list.length === 1 ? ' item' : ' items');
+    const rBar = $('stRetentionBar');
+    const rTxt = $('stRetentionText');
+    const rPill = $('stRetentionPill');
+    if (rBar && rTxt && rPill) {
+      const cloudOnly = all.filter((p) => p.cloud);
+      if (!cloudOnly.length) {
+        rBar.style.display = 'none';
+      } else {
+        const days = cloudOnly.map((p) => p.expiresInDays).filter((d) => typeof d === 'number' && d >= 0);
+        const minDays = days.length ? Math.min.apply(null, days) : null;
+        const urgentCount = days.filter((d) => d <= 2).length;
+        const countLabel = cloudOnly.length + (cloudOnly.length === 1 ? ' cloud creation shown' : ' cloud creations shown');
+        const expLabel = minDays === null ? 'stored up to 7 days' : (minDays <= 1 ? 'oldest expires today' : ('oldest expires in ' + minDays + ' days'));
+        rTxt.textContent = countLabel + ' · ' + expLabel;
+        rBar.classList.toggle('is-urgent', urgentCount > 0);
+        rPill.textContent = urgentCount > 0 ? (urgentCount + ' expiring soon — save favorites') : '7-day cloud window';
+        rBar.style.display = 'flex';
+      }
+    }
     const grid = $('stPhotosGrid');
     grid.innerHTML = '';
     if (!list.length) {
@@ -3127,6 +3257,9 @@
         renderPhotosGrid();
       });
     }
+    if ($('stSaveSelectedBtn')) {
+      $('stSaveSelectedBtn').addEventListener('click', () => { executeWebBatchSave(); });
+    }
     if ($('stDeleteSelectedBtn')) {
       $('stDeleteSelectedBtn').addEventListener('click', () => {
         if (!webSelectedKeys.size) return;
@@ -3211,6 +3344,24 @@
 
     // Home view controls
     $('stSelectPhotosBtn').addEventListener('click', () => $('stPhotoInput').click());
+    if ($('stTrySampleBtn')) {
+      $('stTrySampleBtn').addEventListener('click', () => {
+        openEditor({ id: 'smp_1', title: 'Sample Portrait', url: '/static/celora_samples/sample_orig.jpg', kind: 'sample', mediaType: 'image' });
+      });
+    }
+    if ($('stPrivacyCard')) {
+      try {
+        if (localStorage.getItem('celora_privacy_card_dismissed_v1') === '1') {
+          $('stPrivacyCard').style.display = 'none';
+        }
+      } catch (_) {}
+      if ($('stPrivacyDismiss')) {
+        $('stPrivacyDismiss').addEventListener('click', () => {
+          $('stPrivacyCard').style.display = 'none';
+          try { localStorage.setItem('celora_privacy_card_dismissed_v1', '1'); } catch (_) {}
+        });
+      }
+    }
     $('stSideAddBtn').addEventListener('click', () => $('stPhotoInput').click());
     $('stPhotoInput').addEventListener('change', (ev) => {
       ingestFiles(ev.target.files);

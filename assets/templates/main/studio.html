@@ -96,7 +96,10 @@
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:0.75;"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
               <div style="font-weight:600;">Drag and drop your files</div>
               <div style="font-size:12px;color:var(--muted);">Or press Ctrl+V to paste a photo</div>
-              <button class="pill-btn" id="stSelectPhotosBtn" style="margin-top:4px;">+ Select photos</button>
+              <div class="celora-empty-actions">
+                <button class="pill-btn" id="stSelectPhotosBtn" style="margin-top:4px;">+ Select photos</button>
+                <button type="button" class="celora-sample-btn" id="stTrySampleBtn" style="margin-top:4px;">Try sample photo</button>
+              </div>
             </div>
             <div class="check-card">
               <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -116,6 +119,19 @@
                 <a class="pill-btn ghost" href="/#mobile" style="margin-top:10px;align-self:flex-start;">Get Mobile App</a>
               </div>
             </div>
+          </div>
+
+          <div class="celora-privacy-card" id="stPrivacyCard" role="region" aria-label="Photo privacy notice">
+            <div class="celora-privacy-body">
+              <span class="celora-privacy-ico" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <div>
+                <div class="celora-privacy-title">Private by default</div>
+                <div class="celora-privacy-desc">Your photo is processed for your edit, stored up to 7 days in your Cloud Library, and deletable anytime.</div>
+              </div>
+            </div>
+            <button type="button" class="celora-privacy-dismiss" id="stPrivacyDismiss" aria-label="Dismiss privacy notice">×</button>
           </div>
 
           <div class="sec-row-head">
@@ -143,6 +159,10 @@
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
                 <h2 style="margin:0;" id="stPhotosHeading">All Photos</h2>
                 <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:12.5px;color:var(--muted);" id="stPhotosCount">0 photos</span><button class="pill-btn ghost" id="stSelectToggleBtn" style="padding:5px 12px;font-size:12px;">Select</button></div>
+              </div>
+              <div class="celora-retention-bar is-web" id="stRetentionBar" style="display:none;" role="status" aria-live="polite">
+                <span id="stRetentionText"></span>
+                <span class="celora-retention-pill" id="stRetentionPill">7-day cloud window</span>
               </div>
               <div class="celora-filter-bar" id="stMediaFilterBar">
                 <button class="celora-filter-chip active" data-mf="all">All</button>
@@ -441,6 +461,7 @@
   <div class="cm-select-bar" id="stSelectBar">
     <span class="cm-select-count" id="stSelectCountLbl">0 selected</span>
     <button type="button" class="cm-sb-btn" id="stSelectAllBtn">Select All</button>
+    <button type="button" class="cm-sb-btn save" id="stSaveSelectedBtn" disabled>Save Selected</button>
     <button type="button" class="cm-sb-btn danger" id="stDeleteSelectedBtn" disabled>Delete Selected</button>
     <button type="button" class="cm-sb-btn" id="stSelectCancelBtn">Cancel</button>
   </div>

@@ -837,3 +837,145 @@ html.reduce-transparency .mode-switch {
     transition: none;
   }
 }
+
+/* Batch H: Retention & Storage Meter, Sample Photo CTA & Privacy Clarity Card */
+.celora-privacy-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(244, 201, 93, 0.24);
+  background: #15161B;
+  color: rgba(247, 245, 239, 0.88);
+}
+.celora-privacy-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.celora-privacy-ico {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(244, 201, 93, 0.14);
+  color: #F4C95D;
+}
+.celora-privacy-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #F7F5EF;
+  margin-bottom: 2px;
+}
+.celora-privacy-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(247, 245, 239, 0.72);
+}
+.celora-privacy-dismiss {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(247, 245, 239, 0.72);
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.celora-retention-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #15161B;
+  font-size: 12px;
+  color: rgba(247, 245, 239, 0.84);
+}
+.celora-retention-bar.is-web {
+  margin: 0 0 12px;
+}
+.celora-retention-bar.is-urgent {
+  border-color: rgba(244, 201, 93, 0.52);
+  background: rgba(244, 201, 93, 0.08);
+}
+.celora-retention-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(244, 201, 93, 0.14);
+  color: #F4C95D;
+  white-space: nowrap;
+}
+.celora-exp-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 4;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 93, 0.65);
+  background: rgba(11, 12, 16, 0.86);
+  color: #F4C95D;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  pointer-events: none;
+}
+/* Fav star owns top-left, check owns top-right: in select mode shift the
+   expiry badge left of the check instead of overlapping it. */
+.select-mode .celora-exp-badge,
+.st-select-mode .celora-exp-badge {
+  right: 40px;
+}
+.cm-sb-btn {
+  min-height: 44px;
+}
+.cm-sb-btn.save {
+  background: rgba(244, 201, 93, 0.16);
+  border-color: rgba(244, 201, 93, 0.55);
+  color: #F4C95D;
+}
+.cm-sb-btn.save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.celora-sample-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 201, 93, 0.45);
+  background: rgba(244, 201, 93, 0.12);
+  color: #F4C95D;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.celora-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}

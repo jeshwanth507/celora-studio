@@ -457,12 +457,15 @@
     }, { remixKey: String(item.jobId || item.id || item.src || '') });
   }
 
+  let mobBatchSaveBusy = false;
   function updateMobSelectBar() {
     const bar = $('mobSelectBar');
     const lbl = $('mobSelectCountLbl');
     const delBtn = $('mobDeleteSelectedBtn');
+    const saveBtn = $('mobSaveSelectedBtn');
     if (lbl) lbl.textContent = app.selectedIds.size + ' selected';
-    if (delBtn) delBtn.disabled = app.selectedIds.size === 0;
+    if (delBtn) delBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
+    if (saveBtn) saveBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
     if (bar) bar.classList.toggle('open', Boolean(app.selectMode));
   }
 
@@ -489,6 +492,129 @@
       return res.clone();
     } finally {
       _mobInFlightGets.delete(key);
+    }
+  }
+
+
+  // Batch H: multi-select batch save. Sequential (one blob in memory at a
+  // time) so large selections cannot OOM the WebView; failures stay
+  // selected so the user can retry just those.
+  const MOB_SAVE_EXT = {
+    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+    'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4',
+    'video/webm': 'webm', 'video/quicktime': 'mov',
+  };
+  function mobSaveFilename(item, blob, index, stamp) {
+    let ext = MOB_SAVE_EXT[String((blob && blob.type) || '').split(';')[0].trim().toLowerCase()] || '';
+    if (!ext) {
+      const m = String(item.src || '').split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i);
+      ext = m ? m[1].toLowerCase() : (isVideoItem(item) ? 'mp4' : (isGifItem(item) ? 'gif' : 'jpg'));
+      if (ext === 'jpeg') ext = 'jpg';
+    }
+    const base = String(item.name || 'CeloraPRO_creation')
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[^a-z0-9]+/gi, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48) || 'CeloraPRO_creation';
+    return base + '_' + stamp + '_' + (index + 1) + '.' + ext;
+  }
+  async function mobFetchCreationBlob(item) {
+    const src = String(item.src || '');
+    if (!src) throw new Error('missing source');
+    let res = await fetch(src);
+    if (!res.ok && app.token && app.serverUrl && src.indexOf(app.serverUrl) === 0) {
+      res = await fetch(src, { headers: { Authorization: 'Bearer ' + app.token } });
+    }
+    if (!res.ok) throw new Error('download failed (' + res.status + ')');
+    const blob = await res.blob();
+    const type = String(blob.type || '').split(';')[0].trim().toLowerCase();
+    if (!blob.size || type === 'text/html' || type === 'application/json') {
+      throw new Error('unexpected response');
+    }
+    return blob;
+  }
+  function mobBlobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function mobSaveOneCreation(item, index, stamp) {
+    const blob = await mobFetchCreationBlob(item);
+    const fname = mobSaveFilename(item, blob, index, stamp);
+    const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+    if (capFs && capFs.writeFile) {
+      const b64 = await mobBlobToBase64(blob);
+      if (!b64) throw new Error('encode failed');
+      await capFs.writeFile({
+        path: 'Pictures/CeloraPRO/' + fname,
+        data: b64,
+        directory: 'EXTERNAL_STORAGE',
+        recursive: true,
+      }).catch(async () => {
+        await capFs.writeFile({ path: fname, data: b64, directory: 'DOCUMENTS' });
+      });
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await new Promise((r) => setTimeout(r, 350));
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+  }
+  async function executeMobBatchSave() {
+    if (mobBatchSaveBusy || !app.selectedIds.size) return;
+    const seen = new Set();
+    const items = [];
+    app.cloudItems.concat(app.devicePhotos).forEach((it) => {
+      if (app.selectedIds.has(it.id) && !seen.has(it.id)) { seen.add(it.id); items.push(it); }
+    });
+    if (!items.length) { showToast('Nothing to save'); return; }
+    mobBatchSaveBusy = true;
+    const saveBtn = $('mobSaveSelectedBtn');
+    const saveLabel = saveBtn ? saveBtn.textContent : '';
+    if (saveBtn) saveBtn.textContent = 'Saving…';
+    updateMobSelectBar();
+    const stamp = Date.now();
+    const failedIds = [];
+    let saved = 0;
+    try {
+      for (let i = 0; i < items.length; i += 1) {
+        showProgress('Saving creations', 'Saving ' + (i + 1) + ' of ' + items.length + '…',
+          Math.round((i / items.length) * 100));
+        try {
+          await mobSaveOneCreation(items[i], i, stamp);
+          saved += 1;
+        } catch (_) {
+          failedIds.push(items[i].id);
+        }
+      }
+      showProgress('Saving creations', 'Saved ' + saved + ' of ' + items.length, 100);
+      await new Promise((r) => setTimeout(r, 350));
+    } finally {
+      hideProgress();
+      mobBatchSaveBusy = false;
+      if (saveBtn) saveBtn.textContent = saveLabel || 'Save';
+    }
+    if (failedIds.length) {
+      app.selectedIds = new Set(failedIds);
+      updateMobSelectBar();
+      renderAllLibraries();
+      haptic('WARNING');
+      showToast('Saved ' + saved + ' of ' + items.length + ' — ' + failedIds.length + ' failed, still selected');
+    } else {
+      haptic('SUCCESS');
+      showToast('Saved ' + saved + (saved === 1 ? ' creation' : ' creations') + ' to device');
+      exitMobSelectMode();
     }
   }
 
@@ -553,6 +679,7 @@
         ${isVid ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${item.src}" alt="${item.name || ''}" loading="lazy" />`}
         ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${item.badge}</span>` : '')}
         ${(!isVid && item.kind === 'ai') ? '<span class="celora-ai-badge">AI Styled</span>' : ''}
+        ${(typeof item.expiresInDays === 'number' && item.expiresInDays <= 2) ? `<span class="celora-exp-badge">${item.expiresInDays <= 1 ? 'Expires today' : item.expiresInDays + 'd left'}</span>` : ''}
         <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
       let lpTimer = null;
       let lpFired = false;
@@ -629,11 +756,38 @@
     return list;
   }
 
+  function updateMobRetentionBar() {
+    const bar = $('mobRetentionBar');
+    const txt = $('mobRetentionText');
+    const pill = $('mobRetentionPill');
+    if (!bar || !txt || !pill) return;
+    const items = app.cloudItems || [];
+    if (!items.length) {
+      bar.style.display = 'none';
+      return;
+    }
+    const days = items.map((it) => it.expiresInDays).filter((d) => typeof d === 'number' && d >= 0);
+    const minDays = days.length ? Math.min.apply(null, days) : null;
+    const urgentCount = days.filter((d) => d <= 2).length;
+    const label = items.length + (items.length === 1 ? ' cloud creation shown' : ' cloud creations shown');
+    let expiryText = 'stored up to 7 days';
+    if (minDays !== null) {
+      expiryText = minDays <= 1 ? 'oldest expires today' : ('oldest expires in ' + minDays + ' days');
+    }
+    txt.textContent = label + ' · ' + expiryText;
+    bar.classList.toggle('is-urgent', urgentCount > 0);
+    pill.textContent = urgentCount > 0
+      ? (urgentCount + ' expiring soon — save favorites')
+      : '7-day cloud window';
+    bar.style.display = 'flex';
+  }
+
   function renderAllLibraries() {
     renderHome();
     const devItems = app.devicePhotos;
     renderPhotoGrid($('devicePhotoGrid'), $('deviceEmptyState'), devItems, $('deviceCountLabel'));
     $('cloudAlbumLabel').textContent = app.cloudAlbum;
+    updateMobRetentionBar();
     const cloudList = getFilteredCloudItems();
     renderPhotoGrid($('cloudPhotoGrid'), $('cloudEmptyState'), cloudList, $('cloudCountLabel'));
   }
@@ -3003,6 +3157,7 @@
             name: it.style || 'CeloraPRO Cloud',
             styleId: it.style || '',
             date: it.created_at || '',
+            expiresInDays: typeof it.expires_in_days === 'number' ? it.expires_in_days : null,
             isEdit: true,
             kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
             badge: 'CLOUD',
@@ -3323,6 +3478,25 @@
       });
     });
     if ($('homeCreateBtn')) $('homeCreateBtn').addEventListener('click', () => $('filePhotoInput').click());
+    const openSamplePortrait = () => {
+      haptic('LIGHT');
+      openEditorWithSrc('samples/sample_orig.jpg', 'Sample Portrait', null, () => setEditorTier1('ai'));
+    };
+    if ($('homeTrySampleBtn')) $('homeTrySampleBtn').addEventListener('click', openSamplePortrait);
+    if ($('cloudTrySampleBtn')) $('cloudTrySampleBtn').addEventListener('click', openSamplePortrait);
+    if ($('mobPrivacyCard')) {
+      try {
+        if (localStorage.getItem('celora_privacy_card_dismissed_v1') === '1') {
+          $('mobPrivacyCard').style.display = 'none';
+        }
+      } catch (_) {}
+      if ($('mobPrivacyDismiss')) {
+        $('mobPrivacyDismiss').addEventListener('click', () => {
+          $('mobPrivacyCard').style.display = 'none';
+          try { localStorage.setItem('celora_privacy_card_dismissed_v1', '1'); } catch (_) {}
+        });
+      }
+    }
     if ($('homeStylesBtn')) $('homeStylesBtn').addEventListener('click', () => switchTab('styles'));
 
     // Global click to dismiss popovers
@@ -3754,6 +3928,9 @@
         updateMobSelectBar();
         renderAllLibraries();
       });
+    }
+    if ($('mobSaveSelectedBtn')) {
+      $('mobSaveSelectedBtn').addEventListener('click', () => { executeMobBatchSave(); });
     }
     if ($('mobDeleteSelectedBtn')) {
       $('mobDeleteSelectedBtn').addEventListener('click', () => {
