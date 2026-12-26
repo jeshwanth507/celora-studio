@@ -1441,9 +1441,31 @@
     showToast('Redid change');
   }
 
+  function fitMobileCanvasWrap() {
+    const stage = $('edStage');
+    const wrap = $('edCanvasWrap');
+    const cv = $('editorCanvas');
+    if (!stage || !wrap || !cv || !cv.width || !cv.height) return;
+    const cs = window.getComputedStyle(stage);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const availW = Math.max(1, stage.clientWidth - padX);
+    const availH = Math.max(1, stage.clientHeight - padY);
+    const ratio = cv.width / cv.height;
+    let fitW = availW;
+    let fitH = fitW / ratio;
+    if (fitH > availH) {
+      fitH = availH;
+      fitW = fitH * ratio;
+    }
+    wrap.style.width = Math.round(fitW) + 'px';
+    wrap.style.height = Math.round(fitH) + 'px';
+  }
+
   function applyCanvasTransform() {
     const wrap = $('edCanvasWrap');
     if (wrap) wrap.style.transform = `translate(${ed.panX}px, ${ed.panY}px) scale(${ed.zoom})`;
+    if (ed.tier1 === 'crop') positionCropFrame();
   }
 
   function updateSplitWipeUI() {
@@ -1454,9 +1476,12 @@
     ov.classList.toggle('show', ed.splitWipe);
     bef.classList.toggle('show', ed.splitWipe);
     if (ed.splitWipe && ed.img) {
-      const pct = Math.max(5, Math.min(95, ed.splitRatio * 100));
+      fitMobileCanvasWrap();
+      const pct = Math.max(2, Math.min(98, ed.splitRatio * 100));
       line.style.left = pct + '%';
       bef.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+    } else {
+      bef.style.clipPath = '';
     }
   }
 
@@ -1532,6 +1557,7 @@
         renderState.crop = { x: 0, y: 0, w: 1, h: 1 };
       }
       Engine.renderToCanvas(ed.img, $('editorCanvas'), renderState, { maxDim, showOriginal: !!showOriginal, blendOriginal: ed.blendOriginal });
+      fitMobileCanvasWrap();
       if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
         const cv = $('editorCanvas');
         const rc = document.createElement('canvas');
@@ -5138,20 +5164,35 @@
       closeAllPopovers();
     });
 
-    // Draggable Split Wipe Handle
+    // Draggable Split Wipe Handle (measured strictly against the fitted photo box, works when zoomed/panned)
     const wipeLine = $('splitWipeLine');
     if (wipeLine) {
       let wiping = false;
-      wipeLine.addEventListener('pointerdown', (e) => { wiping = true; wipeLine.setPointerCapture(e.pointerId); });
+      wipeLine.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        wiping = true;
+        try { wipeLine.setPointerCapture(e.pointerId); } catch (_) {}
+      });
       wipeLine.addEventListener('pointermove', (e) => {
         if (!wiping) return;
-        const r = $('edStage').getBoundingClientRect();
-        ed.splitRatio = Math.max(0.05, Math.min(0.95, (e.clientX - r.left) / Math.max(1, r.width)));
+        e.preventDefault();
+        const wrap = $('edCanvasWrap') || $('editorCanvas');
+        if (!wrap) return;
+        const r = wrap.getBoundingClientRect();
+        if (!r.width) return;
+        ed.splitRatio = Math.max(0.02, Math.min(0.98, (e.clientX - r.left) / r.width));
         updateSplitWipeUI();
       });
       wipeLine.addEventListener('pointerup', () => { wiping = false; });
       wipeLine.addEventListener('pointercancel', () => { wiping = false; });
     }
+    window.addEventListener('resize', () => {
+      if (ed.open) {
+        fitMobileCanvasWrap();
+        if (ed.tier1 === 'crop') positionCropFrame();
+      }
+    });
 
     // Editor Tier 1 & Tier 2
     bindCropFrameDrag();

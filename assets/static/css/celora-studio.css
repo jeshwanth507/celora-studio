@@ -273,27 +273,43 @@ a { color: inherit; text-decoration: none; }
   overflow: hidden; background: #000;
 }
 .ed-canvas-wrap {
-  position: relative; display: flex; align-items: center; justify-content: center;
+  position: relative; display: block; flex: 0 0 auto;
   max-width: 94%; max-height: 94%; transform-origin: center center;
+  will-change: transform;
 }
-#stEditorCanvas { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+#stEditorCanvas { width: 100%; height: 100%; object-fit: fill; display: block; }
 #stBeforeCanvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: contain; display: none; pointer-events: none;
+  object-fit: fill; display: none; pointer-events: none;
 }
 #stBeforeCanvas.show { display: block; }
 
 .split-overlay { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 10; }
 .split-overlay.show { display: block; }
+.split-tag {
+  position: absolute; top: 10px; z-index: 2; pointer-events: none;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(8, 9, 11, 0.72); border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FAF8F3; font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+}
+.split-tag.left { left: 10px; }
+.split-tag.right { right: 10px; }
 .split-line {
   position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
-  background: rgba(255,255,255,0.9); pointer-events: auto; cursor: ew-resize;
+  transform: translateX(-1px);
+  background: rgba(255,255,255,0.92); box-shadow: 0 0 10px rgba(0,0,0,0.65);
+  pointer-events: auto; cursor: ew-resize; touch-action: none;
+}
+.split-line::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -14px; right: -14px;
 }
 .split-knob {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
-  width: 34px; height: 34px; border-radius: 50%;
-  background: rgba(18,18,22,0.88); border: 1.5px solid #fff;
-  display: flex; align-items: center; justify-content: center; font-size: 13px;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(8,9,11,0.9); border: 1.5px solid #CDF22B; color: #FAF8F3;
+  display: flex; align-items: center; justify-content: center; font-size: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.45);
 }
 
 .before-badge {
@@ -1345,16 +1361,16 @@ body { font-size: 14px; letter-spacing: -.01em; }
 .st-search input, .field { height: 40px; border-radius: 999px; background: #0B0C0F; }
 .pill-btn { padding: 10px 18px; font-weight: 800; }
 .pill-btn:not(.ghost), .icon-btn.active, .rail-plus, .btn-blue, .btn-primary { color: #171207 !important; }
-.rail-btn.active { background: rgba(244,201,93,.14); color: #F4C95D; }
+.rail-btn.active { background: rgba(205,242,43,.16); color: #CDF22B; }
 .media-tile, .wf-btn, .drop-card { border-radius: 20px; border-color: var(--border); }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #F4C95D; outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #CDF22B; outline-offset: 2px; }
 
 .pill-btn.ghost { color: var(--text) !important; background: var(--panel); border: 1px solid var(--border-hi); }
-.pill-btn.ghost:hover { background: var(--panel-2); border-color: rgba(244,201,93,.45); }
+.pill-btn.ghost:hover { background: var(--panel-2); border-color: rgba(205,242,43,.45); }
 
-/* Fix-4 polish/a11y: 44px hit areas, focus, toast wrap (visuals unchanged where possible) */
-.lib-tools button,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:44px!important;min-height:44px!important;}
-.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:44px;}
+/* Fix-4 polish/a11y: crisp hit areas, focus, toast wrap */
+.lib-tools button,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:36px!important;min-height:36px!important;}
+.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:32px;}
 .toast-pill{white-space:normal!important;text-align:center;max-width:min(92vw,520px);}
-:focus-visible{outline:2px solid #F4C95D!important;outline-offset:2px;}
+:focus-visible{outline:2px solid #CDF22B!important;outline-offset:2px;}
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;}}

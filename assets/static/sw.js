@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v20"; // Web tile compact buttons
+const CACHE_NAME = "celora-studio-v21"; // Editor split & zero-flicker fix
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",

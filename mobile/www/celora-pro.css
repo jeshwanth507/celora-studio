@@ -639,9 +639,9 @@ button {
   padding: calc(var(--safe-top) + 4px) 0 0;
 }
 #editorCanvas {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
   display: block;
   touch-action: none;
 }
@@ -1643,15 +1643,16 @@ button {
   font-size: 10.5px;
   font-weight: 600;
 }
-.split-tag.left { left: 12px; }
-.split-tag.right { right: 12px; }
+.split-tag.left { left: 8px; }
+.split-tag.right { right: 8px; }
+.split-wipe-line { transform: translateX(-1px); touch-action: none; }
+.split-wipe-line::before { content: ''; position: absolute; top: 0; bottom: 0; left: -16px; right: -16px; }
 
 /* Editor Canvas Zoom Transform Container */
 .ed-canvas-wrap {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  flex: 0 0 auto;
   max-width: 100%;
   max-height: 100%;
   transform-origin: center center;
@@ -1662,7 +1663,7 @@ button {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
   pointer-events: none;
   display: none;
 }
@@ -2734,11 +2735,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 /* Fix-4 polish/a11y: 44px hit areas, focus, toast wrap (visuals unchanged where possible) */
-.lib-tools button,.celora-fav-btn,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:44px!important;min-height:44px!important;}
-.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:44px;}
-.celora-remix-btn{min-height:44px;padding-top:10px;padding-bottom:10px;}
+.lib-tools button,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:36px!important;min-height:36px!important;}
+.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:32px;}
 .toast-pill{white-space:normal!important;text-align:center;max-width:min(92vw,520px);}
-:focus-visible{outline:2px solid #F4C95D!important;outline-offset:2px;}
+:focus-visible{outline:2px solid #CDF22B!important;outline-offset:2px;}
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;}}
 
 /* C-3 Mobile Phone Polish: prevent topbar wordmark clipping & Cloud Library Remix crowding */

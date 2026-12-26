@@ -1587,6 +1587,36 @@
     scheduleRender(true);
   }
 
+  function fitWebCanvasWrap() {
+    const stage = $('stEdStage');
+    const wrap = $('stCanvasWrap');
+    const cv = $('stEditorCanvas');
+    if (!stage || !wrap || !cv || !cv.width || !cv.height) return;
+    const availW = Math.max(1, stage.clientWidth * 0.94);
+    const availH = Math.max(1, stage.clientHeight * 0.94);
+    const ratio = cv.width / cv.height;
+    let fitW = availW;
+    let fitH = fitW / ratio;
+    if (fitH > availH) {
+      fitH = availH;
+      fitW = fitH * ratio;
+    }
+    wrap.style.width = Math.round(fitW) + 'px';
+    wrap.style.height = Math.round(fitH) + 'px';
+  }
+
+  function renderWebBeforeCanvas(highRes) {
+    if (!app.sourceImg) return;
+    const bc = $('stBeforeCanvas');
+    if (!bc) return;
+    const maxDim = highRes ? 1280 : 760;
+    E.renderToCanvas(app.sourceImg, bc, app.state, {
+      maxDim,
+      showOriginal: true,
+      blendOriginal: app.blendOriginal,
+    });
+  }
+
   function scheduleRender(highRes) {
     if (app.rafId) cancelAnimationFrame(app.rafId);
     app.rafId = requestAnimationFrame(() => {
@@ -1595,6 +1625,10 @@
       const canvas = $('stEditorCanvas');
       const maxDim = highRes ? 1280 : 760;
       E.renderToCanvas(app.sourceImg, canvas, app.state, { maxDim, blendOriginal: app.blendOriginal });
+      fitWebCanvasWrap();
+      if (app.splitActive || app.beforeHeld) {
+        renderWebBeforeCanvas(highRes);
+      }
       if (app.tool === 'remove' && app.removeStrokes.length) {
         const rc = document.createElement('canvas');
         rc.width = canvas.width; rc.height = canvas.height;
@@ -1693,17 +1727,22 @@
     const bc = $('stBeforeCanvas');
     const ov = $('stSplitOverlay');
     const line = $('stSplitLine');
+    if (!bc || !ov || !line) return;
     if (app.beforeHeld) {
+      renderWebBeforeCanvas(true);
+      fitWebCanvasWrap();
       bc.classList.add('show');
+      ov.classList.remove('show');
       bc.style.clipPath = 'inset(0 0 0 0)';
       return;
     }
     if (app.splitActive) {
+      fitWebCanvasWrap();
       bc.classList.add('show');
       ov.classList.add('show');
-      const rightPct = 100 - app.splitPos;
-      bc.style.clipPath = 'inset(0 ' + rightPct + '% 0 0)';
-      line.style.left = app.splitPos + '%';
+      const pos = Math.max(2, Math.min(98, app.splitPos));
+      bc.style.clipPath = 'inset(0 ' + (100 - pos) + '% 0 0)';
+      line.style.left = pos + '%';
     } else {
       bc.classList.remove('show');
       ov.classList.remove('show');
@@ -1714,6 +1753,7 @@
   function toggleSplit() {
     app.splitActive = !app.splitActive;
     $('stSplitBtn').classList.toggle('active', app.splitActive);
+    if (app.splitActive) renderWebBeforeCanvas(true);
     updateSplitClip();
   }
 
@@ -2031,7 +2071,7 @@
         ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
           const sw = document.createElement('button');
           sw.type = 'button';
-          sw.setAttribute('aria-label','Text colour '+hex); sw.setAttribute('aria-pressed',active.color===hex?'true':'false'); sw.style.cssText = 'width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:2px solid ' + (active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.25)') + ';background:' + hex + ';cursor:pointer;';
+          sw.setAttribute('aria-label','Text colour '+hex); sw.setAttribute('aria-pressed',active.color===hex?'true':'false'); sw.style.cssText = 'width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border-radius:999px;border:2px solid ' + (active.color === hex ? '#CDF22B' : 'rgba(255,255,255,0.25)') + ';background:' + hex + ';cursor:pointer;';
           sw.addEventListener('click', () => { pushUndo(); active.color = hex; renderInspector(); scheduleRender(true); });
           cRow.appendChild(sw);
         });
@@ -4984,19 +5024,34 @@
     window.addEventListener('pointerup', onStagePtrEnd);
     window.addEventListener('pointercancel', onStagePtrEnd);
 
-    // Split Wipe Drag
+    // Split Wipe Drag (measured strictly against the fitted photo box, works when zoomed/panned)
     let draggingSplit = false;
-    $('stSplitLine').addEventListener('pointerdown', (ev) => {
+    const splitLineEl = $('stSplitLine');
+    splitLineEl.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
       ev.stopPropagation();
       draggingSplit = true;
+      if (splitLineEl.setPointerCapture) {
+        try { splitLineEl.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
     });
+    const updateSplitFromClientX = (clientX) => {
+      const wrap = $('stCanvasWrap') || $('stEditorCanvas');
+      if (!wrap) return;
+      const r = wrap.getBoundingClientRect();
+      if (!r.width) return;
+      app.splitPos = Math.max(2, Math.min(98, ((clientX - r.left) / r.width) * 100));
+      updateSplitClip();
+    };
     window.addEventListener('pointermove', (ev) => {
       if (!draggingSplit) return;
-      const r = $('stEdStage').getBoundingClientRect();
-      app.splitPos = Math.max(4, Math.min(96, ((ev.clientX - r.left) / r.width) * 100));
-      updateSplitClip();
+      ev.preventDefault();
+      updateSplitFromClientX(ev.clientX);
     });
-    window.addEventListener('pointerup', () => { draggingSplit = false; });
+    const endSplitDrag = () => { draggingSplit = false; };
+    window.addEventListener('pointerup', endSplitDrag);
+    window.addEventListener('pointercancel', endSplitDrag);
+    window.addEventListener('resize', () => { if (app.editorOpen) fitWebCanvasWrap(); });
 
     // Modals
     $('stAuthCloseBtn').addEventListener('click', () => { if (app.user) $('stAuthModal').classList.remove('open'); });
