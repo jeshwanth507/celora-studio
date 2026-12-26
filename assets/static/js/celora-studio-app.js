@@ -1980,8 +1980,25 @@
       body.appendChild(makeSlider('Dehaze', app.state.dehaze, -100, 100, 1, 0, '', (v, f) => { app.state.dehaze = v; scheduleRender(f); }));
       body.appendChild(makeSlider('Vignette', app.state.vignette, -100, 100, 1, 0, '', (v, f) => { app.state.vignette = v; scheduleRender(f); }));
       body.appendChild(makeSlider('Grain', app.state.grain, 0, 100, 1, 0, '', (v, f) => { app.state.grain = v; scheduleRender(f); }));
-      body.appendChild(makeSlider('Glow', app.state.glow, 0, 100, 1, 0, '', (v, f) => { app.state.glow = v; scheduleRender(f); }));
       if (app.state.glow > 0) {
+        const gsRow = document.createElement('div');
+        gsRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px;';
+        gsRow.innerHTML = '<span style="font-size:12px;color:var(--muted);">Glow Style</span>' +
+          '<select id="stGlowStyleSel" style="background:rgba(255,255,255,0.08);border:1px solid var(--border);border-radius:8px;padding:4px 8px;font-size:12px;color:var(--text);">' +
+          '<option value="Bloom">Bloom</option><option value="Diffusion">Diffusion</option><option value="Halation">Halation</option><option value="Motion">Motion</option><option value="Streak">Streak</option></select>';
+        const gSel = gsRow.querySelector('#stGlowStyleSel');
+        gSel.value = app.state.glowStyle || 'Bloom';
+        gSel.addEventListener('change', () => { pushUndo(); app.state.glowStyle = gSel.value; scheduleRender(true); });
+        body.appendChild(gsRow);
+      }
+      body.appendChild(makeSlider('Glow', app.state.glow, 0, 100, 1, 0, '', (v, f) => {
+        const wasZero = (app.state.glow || 0) === 0;
+        app.state.glow = v;
+        scheduleRender(f);
+        if (f && ((wasZero && v > 0) || (!wasZero && v === 0))) renderInspector();
+      }));
+      if (app.state.glow > 0) {
+        body.appendChild(makeSlider('Glow Range', app.state.glowRange != null ? app.state.glowRange : 50, 0, 100, 1, 50, '', (v, f) => { app.state.glowRange = v; scheduleRender(f); }));
         body.appendChild(makeSlider('Glow Spread', app.state.glowSpread, 0, 100, 1, 50, '', (v, f) => { app.state.glowSpread = v; scheduleRender(f); }));
         body.appendChild(makeSlider('Glow Warmth', app.state.glowWarmth, -100, 100, 1, 0, '', (v, f) => { app.state.glowWarmth = v; scheduleRender(f); }));
       }
@@ -2310,7 +2327,216 @@
   function _loadBrand() {
     try { return E.sanitizeBrandKit(JSON.parse(localStorage.getItem('celora_brand_v1') || 'null')); } catch (_) { return E.sanitizeBrandKit(null); }
   }
+  // C-4: Auto & Named Versions + Category-Selective Copy Settings (Web Studio)
+  function _webVersionsKey() {
+    const k = (app.activePhoto && (app.activePhoto.id || app.activePhoto.name)) || 'studio_photo';
+    return 'celora_versions_v1:' + String(k).slice(0, 80);
+  }
+  function _loadWebVersions() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(_webVersionsKey()) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) { return []; }
+  }
+  function _saveWebVersions(list) {
+    try { localStorage.setItem(_webVersionsKey(), JSON.stringify((list || []).slice(-12))); } catch (_) {}
+  }
+  function _recordWebVersion(label, isAuto) {
+    const list = _loadWebVersions();
+    const clean = String(label || 'Version').trim().slice(0, 40) || 'Version';
+    const entry = { id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), label: clean, auto: !!isAuto, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), state: E.cloneState(app.state) };
+    const filtered = isAuto ? list.filter((v) => !(v.auto && v.label === clean)) : list;
+    filtered.push(entry);
+    _saveWebVersions(filtered);
+    return filtered;
+  }
+
+  function openWebCopySettingsDialog() {
+    let modal = document.getElementById('stCopySettingsModal');
+    if (modal) modal.remove();
+    const modified = new Set(E.detectModifiedCategories(app.state));
+    const selected = new Set(modified.size ? Array.from(modified) : E.COPY_CATEGORIES.map((c) => c.id));
+
+    modal = document.createElement('div');
+    modal.id = 'stCopySettingsModal';
+    modal.className = 'modal-bg open';
+    modal.innerHTML =
+      '<div class="modal-card" style="max-width:380px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+          '<h3 style="margin:0;font-size:16px;">Copy Settings</h3>' +
+          '<button type="button" id="stCopySetClose" class="icon-btn" aria-label="Close">✕</button>' +
+        '</div>' +
+        '<p style="margin:0 0 10px;font-size:12px;color:var(--muted);">Choose which edit categories to copy so pasting never overwrites unrelated adjustments.</p>' +
+        '<div style="display:flex;gap:6px;margin-bottom:12px;">' +
+          '<button type="button" class="tab-chip" id="stCopyModChip">Modified</button>' +
+          '<button type="button" class="tab-chip" id="stCopyAllChip">All</button>' +
+          '<button type="button" class="tab-chip" id="stCopyNoneChip">None</button>' +
+        '</div>' +
+        '<div id="stCopyCatList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;"></div>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+          '<button type="button" class="pill-btn ghost" id="stCopySetCancel">Cancel</button>' +
+          '<button type="button" class="pill-btn primary" id="stCopySetConfirm">Copy Selected</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+
+    const listEl = modal.querySelector('#stCopyCatList');
+    function renderChecks() {
+      listEl.innerHTML = '';
+      E.COPY_CATEGORIES.forEach((cat) => {
+        const lbl = document.createElement('label');
+        lbl.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px;';
+        const left = document.createElement('span');
+        left.style.cssText = 'display:flex;align-items:center;gap:8px;';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = selected.has(cat.id);
+        cb.dataset.catId = cat.id;
+        cb.addEventListener('change', () => {
+          if (cb.checked) selected.add(cat.id); else selected.delete(cat.id);
+        });
+        left.appendChild(cb);
+        const nm = document.createElement('span');
+        nm.textContent = cat.label;
+        left.appendChild(nm);
+        lbl.appendChild(left);
+        if (modified.has(cat.id)) {
+          const dot = document.createElement('span');
+          dot.textContent = 'Edited';
+          dot.style.cssText = 'font-size:10.5px;color:#F4C95D;font-weight:600;';
+          lbl.appendChild(dot);
+        }
+        listEl.appendChild(lbl);
+      });
+    }
+    renderChecks();
+
+    const close = () => modal.remove();
+    modal.querySelector('#stCopySetClose').addEventListener('click', close);
+    modal.querySelector('#stCopySetCancel').addEventListener('click', close);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) close(); });
+    modal.querySelector('#stCopyModChip').addEventListener('click', () => {
+      selected.clear();
+      (modified.size ? modified : new Set(E.COPY_CATEGORIES.map((c) => c.id))).forEach((id) => selected.add(id));
+      renderChecks();
+    });
+    modal.querySelector('#stCopyAllChip').addEventListener('click', () => {
+      E.COPY_CATEGORIES.forEach((c) => selected.add(c.id));
+      renderChecks();
+    });
+    modal.querySelector('#stCopyNoneChip').addEventListener('click', () => {
+      selected.clear();
+      renderChecks();
+    });
+    modal.querySelector('#stCopySetConfirm').addEventListener('click', () => {
+      const ids = Array.from(selected);
+      if (!ids.length) return showToast('Select at least one category');
+      app.copiedState = E.extractCategoryPatch(app.state, ids);
+      persistCopiedRecipe();
+      close();
+      showToast('Copied ' + ids.length + (ids.length === 1 ? ' category' : ' categories'));
+    });
+  }
+
+  function renderWebVersionsCard(body) {
+    const card = document.createElement('div');
+    card.id = 'stVersionsCard';
+    card.style.cssText = 'margin:0 0 10px;padding:10px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02);';
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;';
+    const title = document.createElement('strong');
+    title.style.fontSize = '12.5px';
+    title.textContent = 'Versions';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.id = 'stSaveNamedVersionBtn';
+    saveBtn.className = 'pill-btn ghost';
+    saveBtn.style.cssText = 'font-size:11px;padding:4px 9px;';
+    saveBtn.textContent = '+ Save Version';
+    saveBtn.addEventListener('click', () => {
+      const cur = _loadWebVersions();
+      const name = window.prompt('Version name:', 'Version ' + (cur.length + 1));
+      if (!name || !name.trim()) return;
+      _recordWebVersion(name.trim(), false);
+      renderInspector();
+      showToast('Saved version "' + name.trim() + '"');
+    });
+    head.appendChild(title);
+    head.appendChild(saveBtn);
+    card.appendChild(head);
+
+    const list = _loadWebVersions();
+    const rowOrig = document.createElement('div');
+    rowOrig.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 0;border-top:1px solid var(--border);font-size:12px;';
+    const origLbl = document.createElement('span');
+    origLbl.textContent = 'Original (Unedited)';
+    origLbl.style.color = 'var(--muted)';
+    const origBtn = document.createElement('button');
+    origBtn.type = 'button';
+    origBtn.className = 'pill-btn ghost';
+    origBtn.style.cssText = 'font-size:11px;padding:3px 8px;';
+    origBtn.textContent = 'Restore';
+    origBtn.addEventListener('click', () => {
+      pushUndo();
+      app.state = E.createDefaultState();
+      app._activePreset = null;
+      renderInspector();
+      scheduleRender(true);
+      showToast('Restored Original');
+    });
+    rowOrig.appendChild(origLbl);
+    rowOrig.appendChild(origBtn);
+    card.appendChild(rowOrig);
+
+    list.slice().reverse().slice(0, 6).forEach((ver) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 0;border-top:1px solid var(--border);font-size:12px;';
+      const left = document.createElement('div');
+      left.style.cssText = 'min-width:0;overflow:hidden;';
+      const lbl = document.createElement('div');
+      lbl.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;';
+      lbl.textContent = (ver.auto ? 'Auto · ' : '') + ver.label;
+      const tm = document.createElement('div');
+      tm.style.cssText = 'font-size:10.5px;color:var(--muted);';
+      tm.textContent = ver.time || '';
+      left.appendChild(lbl);
+      left.appendChild(tm);
+      const acts = document.createElement('div');
+      acts.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
+      const rBtn = document.createElement('button');
+      rBtn.type = 'button';
+      rBtn.className = 'pill-btn ghost';
+      rBtn.style.cssText = 'font-size:11px;padding:3px 8px;';
+      rBtn.textContent = 'Restore';
+      rBtn.addEventListener('click', () => {
+        pushUndo();
+        app.state = E.cloneState(ver.state);
+        renderInspector();
+        scheduleRender(true);
+        showToast('Restored "' + ver.label + '"');
+      });
+      acts.appendChild(rBtn);
+      const dBtn = document.createElement('button');
+      dBtn.type = 'button';
+      dBtn.className = 'pill-btn ghost';
+      dBtn.style.cssText = 'font-size:11px;padding:3px 6px;color:#F87171;';
+      dBtn.textContent = '×';
+      dBtn.setAttribute('aria-label', 'Delete version');
+      dBtn.addEventListener('click', () => {
+        const next = _loadWebVersions().filter((x) => x.id !== ver.id);
+        _saveWebVersions(next);
+        renderInspector();
+      });
+      acts.appendChild(dBtn);
+      row.appendChild(left);
+      row.appendChild(acts);
+      card.appendChild(row);
+    });
+    body.appendChild(card);
+  }
+
   function renderBatchOPanel(body) {
+    renderWebVersionsCard(body);
     const wrap = document.createElement('div');
     wrap.style.cssText = 'margin:4px 0 14px;padding:12px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:14px;';
     const head = document.createElement('div');
@@ -2429,11 +2655,7 @@
       b.addEventListener('click', fn);
       return b;
     };
-    recipeBar.appendChild(mkRBtn('Copy Edits', () => {
-      app.copiedState = E.cloneState(app.state);
-      persistCopiedRecipe();
-      showToast('Edit recipe copied');
-    }));
+    recipeBar.appendChild(mkRBtn('Copy Edits…', () => openWebCopySettingsDialog()));
     recipeBar.appendChild(mkRBtn('Paste Edits', () => {
       let rec = app.copiedState;
       if (!rec) {
@@ -2441,10 +2663,10 @@
       }
       if (!rec) return showToast('Copy edits from a photo first');
       pushUndo();
-      app.state = E.cloneState(rec);
+      app.state = E.applyCategoryPatch(app.state, rec);
       renderInspector();
       scheduleRender(true);
-      showToast('Edit recipe pasted');
+      showToast(rec.__celoraCopyPatch ? ('Pasted ' + rec.categories.length + ' category group(s)') : 'Edit recipe pasted');
     }));
     recipeBar.appendChild(mkRBtn('Export Presets', () => {
       const payload = JSON.stringify({ celora_presets_v1: app.userPresets || [] }, null, 2);
@@ -2650,15 +2872,49 @@
       return;
     }
 
+    if (app._activePreset) {
+      const ap = app._activePreset;
+      const amtBox = document.createElement('div');
+      amtBox.id = 'stPresetAmountBox';
+      amtBox.style.cssText = 'margin:0 0 10px;padding:10px;border:1px solid rgba(244,201,93,0.35);border-radius:12px;background:rgba(244,201,93,0.06);';
+      const amtHead = document.createElement('div');
+      amtHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;';
+      const amtName = document.createElement('strong');
+      amtName.textContent = 'Preset: ' + ap.name;
+      const amtReset = document.createElement('button');
+      amtReset.type = 'button';
+      amtReset.style.cssText = 'font-size:11px;color:#F4C95D;cursor:pointer;';
+      amtReset.textContent = '100%';
+      amtReset.addEventListener('click', () => {
+        ap.amount = 100;
+        app.state = E.applyPresetPreserving(app.state, E.scalePresetAdj(ap.adj, 100));
+        renderInspector();
+        scheduleRender(true);
+      });
+      amtHead.appendChild(amtName);
+      amtHead.appendChild(amtReset);
+      amtBox.appendChild(amtHead);
+      amtBox.appendChild(makeSlider('Amount', ap.amount, 0, 200, 1, 100, '', (v, f) => {
+        ap.amount = v;
+        app.state = E.applyPresetPreserving(app.state, E.scalePresetAdj(ap.adj, v));
+        scheduleRender(f);
+      }));
+      root.appendChild(amtBox);
+    }
+
     list.forEach((pr) => {
       const btn = document.createElement('button');
       btn.className = 'st-pop-item';
-      btn.style.cssText = 'border:1px solid var(--border);margin-bottom:6px;background:rgba(255,255,255,0.03);';
+      const isAct = app._activePreset && app._activePreset.name === pr.name;
+      btn.style.cssText = 'border:1px solid ' + (isAct ? 'rgba(244,201,93,0.65)' : 'var(--border)') + ';margin-bottom:6px;background:rgba(255,255,255,0.03);';
       btn.innerHTML = '<span>' + escapeHtml(pr.name) + '</span><span style="font-size:11px;color:var(--muted);">' + escapeHtml(pr.cat || 'Custom') + '</span>';
       btn.addEventListener('click', () => {
         pushUndo();
-        app.state = E.applyPresetPreserving(app.state, pr.adj);
+        app._activePreset = { name: pr.name, adj: pr.adj, amount: 100 };
+        app.state = E.applyPresetPreserving(app.state, E.scalePresetAdj(pr.adj, 100));
+        _recordWebVersion(pr.name, true);
         completeCheck('edit');
+        renderInspector();
         scheduleRender(true);
         showToast('Applied ' + pr.name); if (window.CeloraMotion) window.CeloraMotion.triggerPresetPulse($('stMainCanvas'));
       });
@@ -4454,9 +4710,7 @@
 
     $('stCopySettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
-      app.copiedState = E.cloneState(app.state);
-      persistCopiedRecipe();
-      showToast('Edit recipe copied');
+      openWebCopySettingsDialog();
     });
     $('stPasteSettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
@@ -4465,10 +4719,10 @@
       }
       if (!app.copiedState) return showToast('No copied settings yet');
       pushUndo();
-      app.state = E.cloneState(app.copiedState);
+      app.state = E.applyCategoryPatch(app.state, app.copiedState);
       renderInspector();
       scheduleRender(true);
-      showToast('Settings pasted');
+      showToast(app.copiedState.__celoraCopyPatch ? ('Pasted ' + app.copiedState.categories.length + ' category group(s)') : 'Settings pasted');
     });
     $('stSavePresetBtn').addEventListener('click', () => {
       closeAllPopovers();

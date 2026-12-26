@@ -2926,6 +2926,137 @@ void main() {
       .replace(/'/g, '&#39;');
   }
 
+
+  // =========================================================================
+  // C-4: Preset Amount (0-200%), Category-Selective Copy Settings & Patch Merge
+  // =========================================================================
+  const COPY_CATEGORIES = [
+    { id: 'light',    label: 'Light',           fields: ['hdr', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
+    { id: 'color',    label: 'Color & HSL',     fields: ['bw', 'wbMode', 'temp', 'tint', 'vibrance', 'saturation', 'profile', 'hsl', 'curves'] },
+    { id: 'grading',  label: 'Color Grading',   fields: ['grading'] },
+    { id: 'effects',  label: 'Effects & Glow',  fields: ['blur', 'blurFeather', 'texture', 'clarity', 'dehaze', 'vignette', 'vigMidpoint', 'vigFeather', 'grain', 'grainSize', 'grainRoughness', 'glow', 'glowStyle', 'glowRange', 'glowSpread', 'glowWarmth'] },
+    { id: 'detail',   label: 'Detail & Optics', fields: ['sharpening', 'sharpRadius', 'sharpDetail', 'sharpMasking', 'noiseLum', 'noiseDetail', 'noiseContrast', 'colorNoise', 'colorNoiseDetail', 'colorNoiseSmooth', 'opticCA', 'opticLens'] },
+    { id: 'geometry', label: 'Crop & Geometry', fields: ['crop', 'straighten', 'perspV', 'perspH', 'rotate90', 'flipH', 'flipV'] },
+  ];
+
+  const SCALAR_LIMITS = {
+    exposure: [-5, 5],
+    contrast: [-100, 100], highlights: [-100, 100], shadows: [-100, 100],
+    whites: [-100, 100], blacks: [-100, 100],
+    temp: [-150, 100], tint: [-150, 150], vibrance: [-100, 100], saturation: [-100, 100],
+    texture: [-100, 100], clarity: [-100, 100], dehaze: [-100, 100],
+    vignette: [-100, 100], vigMidpoint: [0, 100], vigFeather: [0, 100],
+    grain: [0, 100], grainSize: [0, 100], grainRoughness: [0, 100],
+    glow: [0, 100], glowRange: [0, 100], glowSpread: [0, 100], glowWarmth: [-100, 100],
+    sharpening: [0, 150], sharpRadius: [0.5, 3.0], sharpDetail: [0, 100], sharpMasking: [0, 100],
+    noiseLum: [0, 100], noiseDetail: [0, 100], noiseContrast: [0, 100],
+    colorNoise: [0, 100], colorNoiseDetail: [0, 100], colorNoiseSmooth: [0, 100],
+    blur: [0, 100], blurFeather: [0, 100], lutIntensity: [0, 100],
+  };
+
+  function _clampNum(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function scalePresetAdj(adj, amountPct) {
+    const pct = _clampNum(Number(amountPct == null ? 100 : amountPct), 0, 200);
+    const scale = pct / 100;
+    const def = createDefaultState();
+    const out = {};
+    if (!adj || typeof adj !== 'object') return out;
+    if (pct === 0) return out;
+
+    Object.keys(adj).forEach((k) => {
+      const v = adj[k];
+      if (v === undefined) return;
+      if (k === 'hsl' && v && typeof v === 'object') {
+        const scaledHsl = {};
+        Object.keys(v).forEach((ch) => {
+          const c = v[ch] || {};
+          scaledHsl[ch] = {
+            h: Math.round(_clampNum((Number(c.h) || 0) * scale, -100, 100)),
+            s: Math.round(_clampNum((Number(c.s) || 0) * scale, -100, 100)),
+            l: Math.round(_clampNum((Number(c.l) || 0) * scale, -100, 100)),
+          };
+        });
+        out.hsl = scaledHsl;
+      } else if (k === 'grading' && v && typeof v === 'object') {
+        const sg = {};
+        ['shadows', 'midtones', 'highlights'].forEach((w) => {
+          if (v[w]) {
+            sg[w] = {
+              h: Number(v[w].h) || 0,
+              s: Math.round(_clampNum((Number(v[w].s) || 0) * scale, 0, 100)),
+              l: Math.round(_clampNum((Number(v[w].l) || 0) * scale, -100, 100)),
+            };
+          }
+        });
+        out.grading = sg;
+      } else if (k === 'curves' && v && typeof v === 'object') {
+        const sc = {};
+        Object.keys(v).forEach((ck) => {
+          const pts = v[ck];
+          if (Array.isArray(pts)) {
+            sc[ck] = pts.map((pt) => {
+              const x = Number(pt[0]) || 0;
+              const y = Number(pt[1]) || 0;
+              const ny = Math.round(_clampNum(x + (y - x) * scale, 0, 255));
+              return [x, ny];
+            });
+          }
+        });
+        out.curves = sc;
+      } else if (typeof v === 'number' && SCALAR_LIMITS[k]) {
+        const base = typeof def[k] === 'number' ? def[k] : 0;
+        const [lo, hi] = SCALAR_LIMITS[k];
+        const raw = base + (v - base) * scale;
+        out[k] = k === 'exposure' || k === 'sharpRadius'
+          ? Math.round(_clampNum(raw, lo, hi) * 100) / 100
+          : Math.round(_clampNum(raw, lo, hi));
+      } else {
+        out[k] = JSON.parse(JSON.stringify(v));
+      }
+    });
+    return out;
+  }
+
+  function detectModifiedCategories(state) {
+    const def = createDefaultState();
+    const st = state || def;
+    return COPY_CATEGORIES.filter((cat) =>
+      cat.fields.some((f) => JSON.stringify(st[f]) !== JSON.stringify(def[f]))
+    ).map((cat) => cat.id);
+  }
+
+  function extractCategoryPatch(state, categoryIds) {
+    const ids = Array.isArray(categoryIds) && categoryIds.length
+      ? categoryIds
+      : COPY_CATEGORIES.map((c) => c.id);
+    const idSet = new Set(ids);
+    const fields = {};
+    COPY_CATEGORIES.forEach((cat) => {
+      if (!idSet.has(cat.id)) return;
+      cat.fields.forEach((f) => {
+        if (state && state[f] !== undefined) {
+          fields[f] = JSON.parse(JSON.stringify(state[f]));
+        }
+      });
+    });
+    return { __celoraCopyPatch: true, categories: Array.from(idSet), fields };
+  }
+
+  function applyCategoryPatch(targetState, patch) {
+    const base = cloneState(targetState || createDefaultState());
+    if (!patch || typeof patch !== 'object') return base;
+    if (patch.__celoraCopyPatch && patch.fields && typeof patch.fields === 'object') {
+      Object.keys(patch.fields).forEach((f) => {
+        base[f] = JSON.parse(JSON.stringify(patch.fields[f]));
+      });
+      return base;
+    }
+    return cloneState(patch);
+  }
+
   global.CeloraProEngine = {
     escapeHtml,
     HSL_CHANNELS,
@@ -2974,5 +3105,6 @@ void main() {
     STACK_GROUPS, deriveEditStack, toggleStackGroup,
     FONT_STACKS, STICKERS, TEMPLATES, applyTemplate, applySticker,
     sanitizeBrandKit, applyBrandKit, makeRecipe, sanitizeRecipeList, applyRecipe,
+    COPY_CATEGORIES, scalePresetAdj, detectModifiedCategories, extractCategoryPatch, applyCategoryPatch,
   };
 })(window);

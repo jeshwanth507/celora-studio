@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v11"; // C-3 mobile UI, Lightroom HSL, hide Pro referral
+const CACHE_NAME = "celora-studio-v12"; // C-4 preset amount, category copy, versions, glow parity
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",

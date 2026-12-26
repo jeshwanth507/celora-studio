@@ -3175,6 +3175,101 @@
   function _loadBrand() {
     try { return Engine.sanitizeBrandKit(JSON.parse(localStorage.getItem('celora_brand_v1') || 'null')); } catch (_) { return Engine.sanitizeBrandKit(null); }
   }
+  // C-4: Category-Selective Copy Settings & Persistent Auto/Named Versions (Mobile)
+  function _mobVersionsKey() {
+    return 'celora_mob_versions_v1:' + String(ed.photoName || 'photo').slice(0, 64);
+  }
+  function _persistMobVersions() {
+    try { localStorage.setItem(_mobVersionsKey(), JSON.stringify((ed.versions || []).slice(-12))); } catch (_) {}
+  }
+  function _recordMobVersion(label, isAuto) {
+    if (!Array.isArray(ed.versions) || !ed.versions.length) {
+      ed.versions = [{ label: 'Original', time: 'Start', auto: false, state: Engine.createDefaultState() }];
+    }
+    const clean = String(label || 'Version').trim().slice(0, 36) || 'Version';
+    const entry = { label: clean, auto: !!isAuto, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), state: Engine.cloneState(ed.state) };
+    if (isAuto) ed.versions = ed.versions.filter((v) => !(v.auto && v.label === clean));
+    ed.versions.push(entry);
+    if (ed.versions.length > 12) ed.versions = [ed.versions[0]].concat(ed.versions.slice(-11));
+    _persistMobVersions();
+  }
+
+  function openMobCopySettingsModal() {
+    let modal = document.getElementById('mobCopySettingsModal');
+    if (modal) modal.remove();
+    const modified = new Set(Engine.detectModifiedCategories(ed.state));
+    const selected = new Set(modified.size ? Array.from(modified) : Engine.COPY_CATEGORIES.map((c) => c.id));
+
+    modal = document.createElement('div');
+    modal.id = 'mobCopySettingsModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.68);backdrop-filter:blur(10px);display:flex;align-items:flex-end;justify-content:center;padding:16px;';
+    modal.innerHTML =
+      '<div style="width:100%;max-width:420px;background:#16171C;border:1px solid rgba(255,255,255,0.14);border-radius:22px;padding:18px;color:#F7F5EF;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+          '<strong style="font-size:16px;">Copy Settings</strong>' +
+          '<button type="button" id="mobCopyCloseBtn" style="min-width:44px;min-height:44px;border-radius:999px;background:rgba(255,255,255,0.08);color:#fff;">✕</button>' +
+        '</div>' +
+        '<p style="margin:0 0 10px;font-size:12px;color:var(--muted);">Pick which edit groups to copy so pasting keeps your target photo\'s crop or other settings intact.</p>' +
+        '<div style="display:flex;gap:8px;margin-bottom:12px;">' +
+          '<button type="button" class="ed-chip-btn" id="mobCopyModChip">Modified</button>' +
+          '<button type="button" class="ed-chip-btn" id="mobCopyAllChip">All</button>' +
+          '<button type="button" class="ed-chip-btn" id="mobCopyNoneChip">None</button>' +
+        '</div>' +
+        '<div id="mobCopyCatList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;max-height:44vh;overflow-y:auto;"></div>' +
+        '<button type="button" id="mobCopyConfirmBtn" style="width:100%;min-height:46px;border-radius:999px;background:#F4C95D;color:#111318;font-weight:700;font-size:14px;">Copy Selected</button>' +
+      '</div>';
+    document.body.appendChild(modal);
+
+    const listEl = modal.querySelector('#mobCopyCatList');
+    function renderChecks() {
+      listEl.innerHTML = '';
+      Engine.COPY_CATEGORIES.forEach((cat) => {
+        const lbl = document.createElement('label');
+        lbl.style.cssText = 'display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 12px;border:1px solid rgba(255,255,255,0.12);border-radius:12px;font-size:13.5px;';
+        const left = document.createElement('span');
+        left.style.cssText = 'display:flex;align-items:center;gap:10px;';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = selected.has(cat.id);
+        cb.style.cssText = 'width:18px;height:18px;accent-color:#F4C95D;';
+        cb.addEventListener('change', () => { if (cb.checked) selected.add(cat.id); else selected.delete(cat.id); });
+        left.appendChild(cb);
+        const nm = document.createElement('span');
+        nm.textContent = cat.label;
+        left.appendChild(nm);
+        lbl.appendChild(left);
+        if (modified.has(cat.id)) {
+          const dot = document.createElement('span');
+          dot.textContent = 'Edited';
+          dot.style.cssText = 'font-size:11px;color:#F4C95D;font-weight:600;';
+          lbl.appendChild(dot);
+        }
+        listEl.appendChild(lbl);
+      });
+    }
+    renderChecks();
+
+    const close = () => modal.remove();
+    modal.querySelector('#mobCopyCloseBtn').addEventListener('click', close);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) close(); });
+    modal.querySelector('#mobCopyModChip').addEventListener('click', () => {
+      selected.clear();
+      (modified.size ? modified : new Set(Engine.COPY_CATEGORIES.map((c) => c.id))).forEach((id) => selected.add(id));
+      renderChecks();
+    });
+    modal.querySelector('#mobCopyAllChip').addEventListener('click', () => { Engine.COPY_CATEGORIES.forEach((c) => selected.add(c.id)); renderChecks(); });
+    modal.querySelector('#mobCopyNoneChip').addEventListener('click', () => { selected.clear(); renderChecks(); });
+    modal.querySelector('#mobCopyConfirmBtn').addEventListener('click', () => {
+      const ids = Array.from(selected);
+      if (!ids.length) return showToast('Select at least one category');
+      app.copiedSettings = Engine.extractCategoryPatch(ed.state, ids);
+      persistCopiedRecipe();
+      close();
+      haptic('LIGHT');
+      showToast('Copied ' + ids.length + (ids.length === 1 ? ' category' : ' categories'));
+    });
+  }
+
   function renderBatchOPanel(body) {
     const wrap = document.createElement('div');
     wrap.style.cssText = 'margin:4px 0 14px;padding:12px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:14px;';
@@ -3289,22 +3384,17 @@
       <button class="ed-chip-btn" id="mobCopyRecBtn">Copy Edits</button>
       <button class="ed-chip-btn" id="mobPasteRecBtn">Paste Edits</button>`;
     body.appendChild(rBar);
-    rBar.querySelector('#mobCopyRecBtn').addEventListener('click', () => {
-      app.copiedSettings = Engine.cloneState(ed.state);
-      persistCopiedRecipe();
-      haptic('LIGHT');
-      showToast('Edit recipe copied');
-    });
+    rBar.querySelector('#mobCopyRecBtn').addEventListener('click', () => openMobCopySettingsModal());
     rBar.querySelector('#mobPasteRecBtn').addEventListener('click', () => {
       let rec = app.copiedSettings;
       if (!rec) { try { rec = JSON.parse(localStorage.getItem('celora_copied_recipe') || 'null'); } catch (_) {} }
       if (!rec) return showToast('Copy edits from a photo first');
       pushUndo();
-      ed.state = Engine.cloneState(rec);
+      ed.state = Engine.applyCategoryPatch(ed.state, rec);
       scheduleRender(true);
       renderEditorDrawer();
       haptic('LIGHT');
-      showToast('Edit recipe pasted');
+      showToast(rec.__celoraCopyPatch ? ('Pasted ' + rec.categories.length + ' category group(s)') : 'Edit recipe pasted');
     });
 
     const kBar = document.createElement('div');
@@ -3469,17 +3559,37 @@
       });
       body.appendChild(chips);
 
+      if (ed._activePreset) {
+        const ap = ed._activePreset;
+        const amtWrap = document.createElement('div');
+        amtWrap.id = 'mobPresetAmountWrap';
+        amtWrap.style.cssText = 'margin:0 0 8px;padding:8px 10px;border:1px solid rgba(244,201,93,0.32);border-radius:12px;background:rgba(244,201,93,0.06);';
+        amtWrap.appendChild(buildSlider({
+          label: 'Amount · ' + ap.name, min: 0, max: 200, step: 1, def: 100,
+          fmt: (v) => Math.round(v) + '%',
+          get: () => ap.amount,
+          set: (v) => {
+            ap.amount = v;
+            ed.state = Engine.applyPresetPreserving(ed.state, Engine.scalePresetAdj(ap.adj, v));
+          }
+        }));
+        body.appendChild(amtWrap);
+      }
       const strip = document.createElement('div');
       strip.className = 'thumb-strip';
       const list = ed.presetChip === 'All' ? Engine.BUILTIN_PRESETS : Engine.BUILTIN_PRESETS.filter((p) => p.cat === ed.presetChip || p.group === ed.presetChip);
       list.forEach((p) => {
         const item = document.createElement('button');
-        item.className = 'thumb-item';
+        item.className = 'thumb-item' + (ed._activePreset && ed._activePreset.name === p.name ? ' active' : '');
         item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${escapeHtml(p.name)}</span>`;
         Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.applyPresetPreserving(ed.state, p.adj), { maxDim: 96 });
         item.addEventListener('click', () => {
-          ed.state = Engine.applyPresetPreserving(ed.state, p.adj);
+          pushUndo();
+          ed._activePreset = { name: p.name, adj: p.adj, amount: 100 };
+          ed.state = Engine.applyPresetPreserving(ed.state, Engine.scalePresetAdj(p.adj, 100));
+          _recordMobVersion(p.name, true);
           scheduleRender();
+          renderEditorDrawer();
           showToast(p.name);
         });
         strip.appendChild(item);
@@ -4979,9 +5089,18 @@
     });
     $('popSaveVersionBtn').addEventListener('click', () => {
       closeAllPopovers();
-      const label = 'Version ' + ed.versions.length;
-      ed.versions.push({ label, time: new Date().toLocaleTimeString(), state: Engine.cloneState(ed.state) });
-      showToast(`Saved ${label}`);
+      const defLabel = 'Version ' + (ed.versions ? ed.versions.length : 1);
+      openPromptSheet({
+        title: 'Save Named Version',
+        sub: 'Snapshot your current edit so you can return to it anytime.',
+        fields: [{ id: 'name', label: 'Version name', value: defLabel, placeholder: 'e.g. Warm Film' }],
+        confirmLabel: 'Save Version',
+        onConfirm: (vals) => {
+          const label = (vals.name || defLabel).trim() || defLabel;
+          _recordMobVersion(label, false);
+          showToast('Saved "' + label + '"');
+        }
+      });
     });
 
     $('edShareBtn').addEventListener('click', openShareSheet);
@@ -4989,10 +5108,8 @@
     $('edMoreBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePopover('edMorePop'); });
 
     $('popCopySettingsBtn').addEventListener('click', () => {
-      app.copiedSettings = Engine.cloneState(ed.state);
-      persistCopiedRecipe();
       closeAllPopovers();
-      showToast('Edit settings copied');
+      openMobCopySettingsModal();
     });
     $('popPasteSettingsBtn').addEventListener('click', () => {
       closeAllPopovers();
@@ -5001,10 +5118,10 @@
       }
       if (!app.copiedSettings) { showToast('No copied settings yet'); return; }
       pushUndo();
-      ed.state = Engine.cloneState(app.copiedSettings);
+      ed.state = Engine.applyCategoryPatch(ed.state, app.copiedSettings);
       scheduleRender();
       renderEditorDrawer();
-      showToast('Pasted settings');
+      showToast(app.copiedSettings.__celoraCopyPatch ? ('Pasted ' + app.copiedSettings.categories.length + ' category group(s)') : 'Pasted settings');
     });
     $('popCreatePresetBtn').addEventListener('click', () => {
       closeAllPopovers();
