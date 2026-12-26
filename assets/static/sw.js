@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v16"; // Ivory Lime unified
+const CACHE_NAME = "celora-studio-v17"; // Ivory Lime unified
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var KEY = 'celora_theme';
-  var META = { dark: '#0E1015', light: '#F7F4EE' };
+  var META = { dark: '#08090B', light: '#FAF8F3' };
   var root = document.documentElement;
 
   function current() {
