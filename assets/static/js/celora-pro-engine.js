@@ -421,6 +421,7 @@
       textOverlays: [],
       layers: [], // Batch M true element layers
       activeLayerIndex: -1,
+      bgStudio: { enabled: false, color: '#15161B', shadow: 50, relight: 0, pad: 8 }, // Batch O
     };
   }
 
@@ -1641,6 +1642,35 @@ void main() {
       }
     }
 
+    // 15a. Batch O: Background studio presentation frame (honest: framed
+    // product presentation with shadow/relight, not subject cutout).
+    if (state && state.bgStudio && state.bgStudio.enabled) {
+      try {
+        const bs = state.bgStudio;
+        const snap = document.createElement('canvas'); snap.width = w; snap.height = h;
+        snap.getContext('2d').drawImage(canvas, 0, 0);
+        const padF = clamp(Number(bs.pad != null ? bs.pad : 8), 0, 25) / 100;
+        const px = Math.round(w * padF), py = Math.round(h * padF);
+        ctx.save();
+        ctx.fillStyle = /^#[0-9a-fA-F]{6}$/.test(String(bs.color || '')) ? bs.color : '#15161B';
+        ctx.fillRect(0, 0, w, h);
+        ctx.shadowColor = 'rgba(0,0,0,' + (clamp(Number(bs.shadow != null ? bs.shadow : 50), 0, 100) / 100 * 0.75).toFixed(3) + ')';
+        ctx.shadowBlur = Math.round(Math.min(w, h) * 0.045);
+        ctx.shadowOffsetY = Math.round(Math.min(w, h) * 0.02);
+        ctx.drawImage(snap, px, py, Math.max(1, w - px * 2), Math.max(1, h - py * 2));
+        ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        const rel = clamp(Number(bs.relight || 0), -100, 100);
+        if (rel) {
+          const gr = ctx.createLinearGradient(0, 0, w, h);
+          const a = Math.abs(rel) / 100 * 0.28;
+          gr.addColorStop(0, rel > 0 ? 'rgba(255,214,140,' + a + ')' : 'rgba(20,30,60,' + a + ')');
+          gr.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+        }
+        ctx.restore();
+      } catch (_) {}
+    }
+
     // 15b. Batch M: true element layers (never on showOriginal: early return above)
     drawLayers(ctx, state, w, h);
 
@@ -1651,6 +1681,9 @@ void main() {
         sans: '800 {px}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
         mono: '700 {px}px ui-monospace, SFMono-Regular, Menlo, monospace',
         script: 'italic 600 {px}px Georgia, "Palatino Linotype", serif',
+        clash: '700 {px}px "Clash Display", Georgia, serif',
+        general: '600 {px}px "General Sans", -apple-system, sans-serif',
+        jetbrains: '700 {px}px "JetBrains Mono", ui-monospace, monospace',
       };
       const items = state.textOverlays.slice(0, 8);
       for (let ti = 0; ti < items.length; ti++) {
@@ -2613,6 +2646,7 @@ void main() {
       if (state.lutId) return true;
       if (state.styleBlend != null && state.styleBlend !== 100) return true;
       if (state.doubleExp && state.doubleExp.enabled) return true;
+      if (state.bgStudio && state.bgStudio.enabled) return true;
       if (state.mask && state.mask.enabled) return true;
       if (state.wbMode && state.wbMode !== 'As shot') return true;
       if (state.glowStyle && state.glowStyle !== 'Bloom' && state.glow) return true;
@@ -2710,6 +2744,178 @@ void main() {
     return { sanitizeDraftState, isStateModified, saveDraft, loadDraft, deleteDraft, draftKey, clearAllDrafts };
   })();
 
+
+  // =========================================================================
+  // Batch O: non-destructive edit stack, Recipes, templates/stickers/fonts,
+  // brand kit. All content below is original Celora copy/glyphs (licence-safe;
+  // fonts are the already-bundled Clash/General/JetBrains + system stacks).
+  // =========================================================================
+  const STACK_GROUPS = [
+    { id: 'geometry', label: 'Crop & geometry', fields: ['crop', 'straighten', 'perspV', 'perspH', 'rotate90', 'flipH', 'flipV'] },
+    { id: 'light', label: 'Light', fields: ['hdr', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
+    { id: 'color', label: 'Colour', fields: ['bw', 'wbMode', 'temp', 'tint', 'vibrance', 'saturation', 'profile'] },
+    { id: 'curves', label: 'Curves', fields: ['curves'] },
+    { id: 'hsl', label: 'Colour mix (HSL)', fields: ['hsl'] },
+    { id: 'grading', label: 'Colour grading', fields: ['grading'] },
+    { id: 'effects', label: 'Effects', fields: ['blur', 'blurFeather', 'texture', 'clarity', 'dehaze', 'vignette', 'vigMidpoint', 'vigFeather', 'grain', 'grainSize', 'grainRoughness', 'glow', 'glowStyle', 'glowRange', 'glowSpread', 'glowWarmth'] },
+    { id: 'detail', label: 'Detail', fields: ['sharpening', 'sharpRadius', 'sharpDetail', 'sharpMasking', 'noiseLum', 'noiseDetail', 'noiseContrast', 'colorNoise', 'colorNoiseDetail', 'colorNoiseSmooth'] },
+    { id: 'optics', label: 'Optics', fields: ['opticCA', 'opticLens'] },
+    { id: 'masks', label: 'Masks', fields: ['mask', 'masks', 'activeMaskIndex'] },
+    { id: 'lut', label: '3D LUT', fields: ['lutId', 'lutTitle', 'lutIntensity'] },
+    { id: 'doubleExp', label: 'Double exposure', fields: ['doubleExp'] },
+    { id: 'text', label: 'Text', fields: ['textOverlays'] },
+    { id: 'layers', label: 'Layers', fields: ['layers', 'activeLayerIndex'] },
+    { id: 'blend', label: 'Style blend', fields: ['styleBlend'] },
+    { id: 'bgStudio', label: 'Background studio', fields: ['bgStudio'] },
+  ];
+  function _stackGroupActive(state, group, def) {
+    return group.fields.some((f) => JSON.stringify(state ? state[f] : undefined) !== JSON.stringify(def[f]));
+  }
+  function deriveEditStack(state, disabled) {
+    const def = createDefaultState();
+    const off = disabled || {};
+    return STACK_GROUPS
+      .filter((g) => _stackGroupActive(state, g, def) || off[g.id])
+      .map((g) => ({ id: g.id, label: g.label, enabled: !off[g.id], fields: g.fields.slice() }));
+  }
+  // Toggle one stack group off/on without destroying it: disabling returns a
+  // snapshot to keep in memory; enabling restores from that snapshot.
+  function toggleStackGroup(state, groupId, snapshot) {
+    const group = STACK_GROUPS.find((g) => g.id === groupId);
+    if (!group) return { state, snapshot: null };
+    const def = createDefaultState();
+    const out = cloneState(state || def);
+    if (snapshot) {
+      group.fields.forEach((f) => { if (snapshot[f] !== undefined) out[f] = JSON.parse(JSON.stringify(snapshot[f])); });
+      return { state: out, snapshot: null };
+    }
+    const snap = {};
+    group.fields.forEach((f) => { snap[f] = JSON.parse(JSON.stringify(out[f])); out[f] = JSON.parse(JSON.stringify(def[f])); });
+    return { state: out, snapshot: snap };
+  }
+
+  const FONT_STACKS = [
+    { id: 'clash', label: 'Clash Display' }, { id: 'general', label: 'General Sans' },
+    { id: 'jetbrains', label: 'JetBrains Mono' }, { id: 'display', label: 'Serif Display' },
+    { id: 'sans', label: 'Sans Bold' }, { id: 'mono', label: 'Mono' }, { id: 'script', label: 'Script' },
+  ];
+  const STICKERS = ['★', '✦', '♥', '☀', '☾', '⚡', '●', '▲', '◆', '✿', '♡', '➜']
+    .map((glyph, i) => ({ id: 'stk' + i, glyph, label: 'Sticker ' + glyph }));
+  const TEMPLATES = [
+    { id: 'tpl_sale', name: 'Story Sale', adj: { contrast: 12, vibrance: 18 }, texts: [
+      { text: 'SALE', x: 0.5, y: 0.14, size: 92, color: '#F5C518', font: 'clash', bgPill: true },
+      { text: 'Up to 50% off', x: 0.5, y: 0.88, size: 44, color: '#FFFFFF', font: 'general', bgPill: true }] },
+    { id: 'tpl_quote', name: 'Quote', adj: { exposure: -0.12, saturation: -12 }, texts: [
+      { text: '“Your words here”', x: 0.5, y: 0.5, size: 54, color: '#FFFFFF', font: 'script' },
+      { text: '— Celora', x: 0.5, y: 0.64, size: 34, color: '#F5C518', font: 'general' }] },
+    { id: 'tpl_product', name: 'Product', adj: { clarity: 14, sharpening: 18 }, bgStudio: { enabled: true, color: '#15161B', shadow: 60, relight: 25, pad: 8 }, texts: [
+      { text: 'New arrival', x: 0.5, y: 0.9, size: 46, color: '#FFFFFF', font: 'clash', bgPill: true }] },
+    { id: 'tpl_birthday', name: 'Birthday', adj: { vibrance: 24, glow: 18 }, texts: [
+      { text: 'Happy Birthday ★', x: 0.5, y: 0.16, size: 62, color: '#F5C518', font: 'clash', bgPill: true }] },
+    { id: 'tpl_minimal', name: 'Minimal', adj: { saturation: -18, contrast: 8 }, texts: [
+      { text: 'less, but better', x: 0.5, y: 0.92, size: 36, color: '#FFFFFF', font: 'jetbrains' }] },
+    { id: 'tpl_beforeafter', name: 'Before / After', adj: { contrast: 10, clarity: 10 }, texts: [
+      { text: 'AFTER ✦', x: 0.5, y: 0.1, size: 48, color: '#F5C518', font: 'clash', bgPill: true }] },
+  ];
+  function _cleanTextOverlay(t) {
+    return {
+      text: String((t && t.text) || '').slice(0, 120),
+      x: clamp(Number(t && t.x != null ? t.x : 0.5), 0.05, 0.95),
+      y: clamp(Number(t && t.y != null ? t.y : 0.84), 0.06, 0.95),
+      size: clamp(Number(t && t.size) || 44, 16, 140),
+      color: /^#[0-9a-fA-F]{6}$/.test(String((t && t.color) || '')) ? t.color : '#FFFFFF',
+      font: FONT_STACKS.some((f) => f.id === (t && t.font)) ? t.font : 'display',
+      bgPill: !!(t && t.bgPill), opacity: clamp(Number(t && t.opacity != null ? t.opacity : 100), 10, 100),
+    };
+  }
+  function applyTemplate(state, templateId, brand) {
+    const tpl = TEMPLATES.find((x) => x.id === templateId);
+    if (!tpl) return state;
+    let out = applyPresetPreserving(state, tpl.adj || {});
+    out = cloneState(out);
+    const accent = brand && /^#[0-9a-fA-F]{6}$/.test(String(brand.accent || '')) ? brand.accent : null;
+    out.textOverlays = (tpl.texts || []).map((t) => _cleanTextOverlay(
+      accent && t.color === '#F5C518' ? Object.assign({}, t, { color: accent, font: brand.font || t.font }) : t));
+    if (tpl.bgStudio) out.bgStudio = Object.assign({}, tpl.bgStudio);
+    return out;
+  }
+  function applySticker(state, stickerId, brand) {
+    const stk = STICKERS.find((x) => x.id === stickerId);
+    if (!stk) return state;
+    const out = cloneState(state || createDefaultState());
+    out.textOverlays = (out.textOverlays || []).slice(0, 7);
+    out.textOverlays.push(_cleanTextOverlay({
+      text: stk.glyph, x: 0.82, y: 0.16, size: 84,
+      color: brand && /^#[0-9a-fA-F]{6}$/.test(String(brand.accent || '')) ? brand.accent : '#F5C518',
+      font: 'sans',
+    }));
+    return out;
+  }
+  function sanitizeBrandKit(raw) {
+    const b = raw && typeof raw === 'object' ? raw : {};
+    const hex = (v, d) => (/^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? v : d);
+    return {
+      name: String(b.name || '').slice(0, 40),
+      accent: hex(b.accent, '#F5C518'), ink: hex(b.ink, '#FFFFFF'), bg: hex(b.bg, '#15161B'),
+      font: FONT_STACKS.some((f) => f.id === b.font) ? b.font : 'clash',
+    };
+  }
+  function applyBrandKit(state, brandRaw) {
+    const brand = sanitizeBrandKit(brandRaw);
+    const out = cloneState(state || createDefaultState());
+    out.textOverlays = (out.textOverlays || []).map((t) => _cleanTextOverlay(
+      Object.assign({}, t, { font: brand.font, color: t.bgPill ? brand.accent : brand.ink })));
+    if (brand.name) {
+      out.textOverlays = out.textOverlays.slice(0, 7);
+      out.textOverlays.push(_cleanTextOverlay({
+        text: brand.name, x: 0.5, y: 0.94, size: 34, color: brand.accent, font: brand.font, bgPill: true,
+      }));
+    }
+    if (out.bgStudio && out.bgStudio.enabled) out.bgStudio.color = brand.bg;
+    return out;
+  }
+
+  // Recipes: named, reusable edit stacks. Stored locally by the apps
+  // (celora_recipes_v1, max 24); code carries colour, state carries the rest
+  // minus session-only pixels (mask paint, LUT registry, image layers).
+  function makeRecipe(name, state, now) {
+    const slim = cloneState(state || createDefaultState());
+    if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
+    if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
+    slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+    slim.layers = (slim.layers || []).filter((l) => l && l.kind === 'text');
+    slim.activeLayerIndex = slim.layers.length ? 0 : -1;
+    slim.lutId = '';
+    return {
+      id: 'rec_' + (Number(now) || Date.now()).toString(36),
+      name: String(name || 'My recipe').trim().slice(0, 48) || 'My recipe',
+      createdAt: Number(now) || Date.now(),
+      code: encodeLookRecipe(state),
+      state: slim,
+    };
+  }
+  function sanitizeRecipeList(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((r) => r && typeof r === 'object' && r.state && typeof r.state === 'object')
+      .slice(0, 24)
+      .map((r) => ({
+        id: String(r.id || '').slice(0, 40), name: String(r.name || 'Recipe').slice(0, 48),
+        createdAt: Number(r.createdAt) || 0,
+        code: typeof r.code === 'string' && r.code.length <= 20000 ? r.code : '',
+        state: r.state,
+      }));
+  }
+  function applyRecipe(state, recipe) {
+    if (!recipe || !recipe.state) return state;
+    const keep = cloneState(state || createDefaultState());
+    const out = cloneState(recipe.state);
+    // Geometry/masks of the current photo are never overwritten by a recipe.
+    ['crop', 'straighten', 'perspV', 'perspH', 'rotate90', 'flipH', 'flipV', 'mask', 'masks', 'activeMaskIndex']
+      .forEach((f) => { out[f] = keep[f]; });
+    out.lutId = keep.lutId; out.lutTitle = keep.lutTitle;
+    return out;
+  }
+
   // Fix-1: shared HTML escaping (Masking/Remove/Expand/Export drawers).
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -2765,5 +2971,8 @@ void main() {
     renderCollageDataUrl,
     isWebGL2Ready,
     offlineStore,
+    STACK_GROUPS, deriveEditStack, toggleStackGroup,
+    FONT_STACKS, STICKERS, TEMPLATES, applyTemplate, applySticker,
+    sanitizeBrandKit, applyBrandKit, makeRecipe, sanitizeRecipeList, applyRecipe,
   };
 })(window);

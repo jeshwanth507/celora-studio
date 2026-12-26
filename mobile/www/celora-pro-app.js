@@ -622,6 +622,7 @@
     const saveBtn = $('mobSaveSelectedBtn');
     const pasteBtn = $('mobPasteSelectedBtn');
     const colBtn = $('mobCollageSelectedBtn');
+    const zipBtn = $('mobZipSelectedBtn');
     let hasCopied = Boolean(app.copiedSettings);
     if (!hasCopied) {
       try { hasCopied = Boolean(localStorage.getItem('celora_copied_recipe')); } catch (_) {}
@@ -631,6 +632,7 @@
     if (saveBtn) saveBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
     if (pasteBtn) pasteBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0 || !hasCopied;
     if (colBtn) colBtn.disabled = mobBatchSaveBusy || app.selectedIds.size < 2 || app.selectedIds.size > 4;
+    if (zipBtn) zipBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
     if (bar) bar.classList.toggle('open', Boolean(app.selectMode));
   }
 
@@ -959,6 +961,34 @@
       mobBatchSaveBusy = false;
       updateMobSelectBar();
     }
+  }
+
+
+  // Batch O: true batch ZIP export of selected library items (max 50).
+  async function executeMobBatchZip() {
+    if (mobBatchSaveBusy || !app.selectedIds.size) return;
+    const seen = new Set(); const items = [];
+    app.cloudItems.concat(app.devicePhotos).forEach((it) => {
+      if (app.selectedIds.has(it.id) && !seen.has(it.id)) { seen.add(it.id); items.push(it); }
+    });
+    if (!items.length) { showToast('Nothing to export'); return; }
+    if (items.length > 50) { showToast('ZIP export is limited to 50 items'); return; }
+    mobBatchSaveBusy = true; updateMobSelectBar();
+    const entries = []; const stamp = Date.now(); let failed = 0;
+    try {
+      for (let i = 0; i < items.length; i += 1) {
+        showProgress('ZIP export', 'Packing ' + (i + 1) + ' of ' + items.length + '…', Math.round((i / items.length) * 100));
+        try {
+          const blob = await mobFetchCreationBlob(items[i]);
+          entries.push({ name: mobSaveFilename(items[i], blob, i, stamp), data: new Uint8Array(await blob.arrayBuffer()) });
+        } catch (_) { failed += 1; }
+      }
+    } finally { hideProgress(); mobBatchSaveBusy = false; updateMobSelectBar(); }
+    if (!entries.length) { showToast('ZIP export failed — nothing packed'); return; }
+    const where = await mobSaveBlobToDevice(Engine.buildZipBlob(entries), 'celora_export_' + stamp + '.zip', { documents: true });
+    haptic('SUCCESS');
+    showToast('ZIP exported: ' + entries.length + ' files' + (failed ? ' (' + failed + ' failed)' : '') + (where === 'share' ? ' — ready to share' : ''));
+    exitMobSelectMode();
   }
 
   async function executeMobBatchDelete() {
@@ -3103,6 +3133,125 @@
   // =========================================================
   // PRESETS PANEL
   // =========================================================
+
+  // Batch O: edit stack, Recipes, templates/stickers/fonts, brand kit, bg studio
+  let _stackDisabled = {};
+  function _loadRecipes() {
+    try { return Engine.sanitizeRecipeList(JSON.parse(localStorage.getItem('celora_recipes_v1') || '[]')); } catch (_) { return []; }
+  }
+  function _saveRecipes(list) {
+    try { localStorage.setItem('celora_recipes_v1', JSON.stringify(Engine.sanitizeRecipeList(list))); return true; } catch (_) { return false; }
+  }
+  function _loadBrand() {
+    try { return Engine.sanitizeBrandKit(JSON.parse(localStorage.getItem('celora_brand_v1') || 'null')); } catch (_) { return Engine.sanitizeBrandKit(null); }
+  }
+  function renderBatchOPanel(body) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'margin:4px 0 14px;padding:12px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:14px;';
+    const head = document.createElement('div');
+    head.style.cssText = 'font-weight:700;margin-bottom:8px;';
+    head.textContent = '✦ Stack · Recipes · Templates';
+    wrap.appendChild(head);
+    const mkBtn = (label, fn) => {
+      const b = document.createElement('button');
+      b.className = 'ed-chip-btn'; b.type = 'button';
+      b.style.cssText = 'min-height:44px;justify-content:center;';
+      b.textContent = label; b.addEventListener('click', fn); return b;
+    };
+    const row = (cols) => { const d = document.createElement('div'); d.style.cssText = 'display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:6px;margin-bottom:8px;'; return d; };
+    const note = (txt) => { const d = document.createElement('div'); d.style.cssText = 'font-size:11.5px;color:var(--muted);margin:8px 0 6px;'; d.textContent = txt; return d; };
+
+    // Non-destructive edit stack
+    wrap.appendChild(note('Edit stack — toggle a step off/on, nothing is destroyed'));
+    const stack = Engine.deriveEditStack(ed.state, _stackDisabled);
+    if (!stack.length) wrap.appendChild(note('No edits yet — make an edit and it appears here.'));
+    stack.forEach((step) => {
+      const b = mkBtn((step.enabled ? '● ' : '○ ') + step.label, () => {
+        pushUndo();
+        const res = Engine.toggleStackGroup(ed.state, step.id, _stackDisabled[step.id] || null);
+        ed.state = res.state;
+        if (res.snapshot) _stackDisabled[step.id] = res.snapshot; else delete _stackDisabled[step.id];
+        scheduleRender(true); renderEditorDrawer();
+      });
+      b.setAttribute('aria-pressed', step.enabled ? 'true' : 'false');
+      b.style.cssText += 'width:100%;text-align:left;margin-bottom:6px;opacity:' + (step.enabled ? '1' : '.55') + ';';
+      wrap.appendChild(b);
+    });
+
+    // Recipes
+    wrap.appendChild(note('Recipes — named edit stacks, saved on this device (max 24)'));
+    const recRow = row(2);
+    recRow.appendChild(mkBtn('Save Recipe', () => {
+      const save = (name) => {
+        const list = _loadRecipes();
+        list.unshift(Engine.makeRecipe(name || 'My recipe', ed.state));
+        showToast(_saveRecipes(list) ? 'Recipe saved' : 'Could not save recipe (storage full)');
+        renderEditorDrawer();
+      };
+      openPromptSheet({ title: 'Save Recipe', fields: [{ id: 'name', label: 'Recipe name', placeholder: 'Golden portrait' }], confirmLabel: 'Save', onConfirm: (values) => save(values.name) });
+    }));
+    recRow.appendChild(mkBtn('Apply Brand Kit', () => {
+      pushUndo(); ed.state = Engine.applyBrandKit(ed.state, _loadBrand());
+      scheduleRender(true); renderEditorDrawer(); showToast('Brand kit applied');
+    }));
+    wrap.appendChild(recRow);
+    _loadRecipes().forEach((rec) => {
+      const r = row(2);
+      r.appendChild(mkBtn('▶ ' + rec.name, () => {
+        pushUndo(); ed.state = Engine.applyRecipe(ed.state, rec);
+        _stackDisabled = {}; scheduleRender(true); renderEditorDrawer(); showToast('Recipe applied: ' + rec.name);
+      }));
+      r.appendChild(mkBtn('Delete', () => {
+        _saveRecipes(_loadRecipes().filter((x) => x.id !== rec.id)); renderEditorDrawer(); showToast('Recipe deleted');
+      }));
+      wrap.appendChild(r);
+    });
+
+    // Templates + stickers (original Celora designs/glyphs)
+    wrap.appendChild(note('Templates'));
+    const tplRow = row(3);
+    Engine.TEMPLATES.forEach((tpl) => tplRow.appendChild(mkBtn(tpl.name, () => {
+      pushUndo(); ed.state = Engine.applyTemplate(ed.state, tpl.id, _loadBrand());
+      scheduleRender(true); renderEditorDrawer(); showToast(tpl.name + ' template applied');
+    })));
+    wrap.appendChild(tplRow);
+    wrap.appendChild(note('Stickers'));
+    const stkRow = row(6);
+    Engine.STICKERS.forEach((stk) => {
+      const b = mkBtn(stk.glyph, () => {
+        pushUndo(); ed.state = Engine.applySticker(ed.state, stk.id, _loadBrand());
+        scheduleRender(true); renderEditorDrawer();
+      });
+      b.setAttribute('aria-label', stk.label); stkRow.appendChild(b);
+    });
+    wrap.appendChild(stkRow);
+    wrap.appendChild(note('Fonts: ' + Engine.FONT_STACKS.map((f) => f.label).join(' · ') + ' (bundled + system)'));
+
+    // Brand kit + background studio
+    const brand = _loadBrand();
+    wrap.appendChild(note('Brand kit' + (brand.name ? ': ' + brand.name : '') + ' · accent ' + brand.accent));
+    const brandRow = row(2);
+    brandRow.appendChild(mkBtn('Edit Brand Kit', () => {
+      const saveBrand = (name, accent) => {
+        const kit = Engine.sanitizeBrandKit(Object.assign({}, _loadBrand(), { name, accent }));
+        try { localStorage.setItem('celora_brand_v1', JSON.stringify(kit)); } catch (_) {}
+        showToast('Brand kit saved'); renderEditorDrawer();
+      };
+      openPromptSheet({ title: 'Edit Brand Kit', fields: [{ id: 'name', label: 'Brand name', placeholder: 'Celora Studio' }, { id: 'accent', label: 'Accent hex', placeholder: '#F5C518' }], confirmLabel: 'Save', onConfirm: (values) => saveBrand(values.name, values.accent) });
+    }));
+    const bs = (ed.state.bgStudio) || { enabled: false };
+    brandRow.appendChild(mkBtn(bs.enabled ? 'BG Studio: On' : 'BG Studio: Off', () => {
+      pushUndo();
+      const cur = Object.assign({ enabled: false, color: '#15161B', shadow: 50, relight: 0, pad: 8 }, ed.state.bgStudio || {});
+      cur.enabled = !cur.enabled; ed.state.bgStudio = cur;
+      scheduleRender(true); renderEditorDrawer();
+      showToast(cur.enabled ? 'Background studio frame on' : 'Background studio off');
+    }));
+    wrap.appendChild(brandRow);
+    if (bs.enabled) wrap.appendChild(note('BG studio: framed presentation + shadow/relight (not subject cutout). Adjust in state via templates/brand colour.'));
+    body.appendChild(wrap);
+  }
+
   function renderPresetsPanel(body) {
     const rBar = document.createElement('div');
     rBar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
@@ -5114,6 +5263,7 @@
     }
     if ($('mobSaveSelectedBtn')) {
       $('mobSaveSelectedBtn').addEventListener('click', () => { executeMobBatchSave(); });
+    if ($('mobZipSelectedBtn')) $('mobZipSelectedBtn').addEventListener('click', () => { executeMobBatchZip(); });
     }
     if ($('mobPasteSelectedBtn')) {
       $('mobPasteSelectedBtn').addEventListener('click', () => { executeMobBatchPaste(); });
