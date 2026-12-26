@@ -735,6 +735,245 @@
     }
   }
 
+  // =========================================================================
+  // Batch L: WebGL2 GPU Tone/Color Shader Fast-Path (auto-fallback to 2D CPU)
+  // =========================================================================
+  let _glState = null;
+  let _glDisabled = false;
+
+  const _GL_VS = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  v_uv.y = 1.0 - v_uv.y;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+
+  const _GL_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform float u_expMul;
+uniform float u_contrastF;
+uniform float u_dehaze;
+uniform float u_hi;
+uniform float u_sh;
+uniform float u_wh;
+uniform float u_bl;
+uniform vec3 u_wbShift;
+uniform float u_satMul;
+uniform float u_vibAmt;
+uniform float u_isBW;
+uniform float u_vig;
+uniform float u_vigMid;
+uniform float u_vigFeather;
+in vec2 v_uv;
+out vec4 fragColor;
+
+void main() {
+  vec4 smp = texture(u_tex, v_uv);
+  vec3 c = smp.rgb * 255.0;
+  // CPU-parity order/formulas (renderToCanvas): WB, exposure, dehaze,
+  // tone 68/58, contrast, vibrance, saturation, vignette.
+  c += u_wbShift;
+  c *= u_expMul;
+  if (u_dehaze != 0.0) {
+    float dFactor = 1.0 + u_dehaze * 0.35;
+    c = (c - 128.0) * dFactor + 128.0 - vec3(u_dehaze * 18.0);
+  }
+  float clum = clamp((0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0, 0.0, 1.0);
+  float shW = (1.0 - clum) * (1.0 - clum);
+  float hiW = clum * clum;
+  float blW = pow(1.0 - clum, 4.0);
+  float whW = pow(clum, 4.0);
+  c += vec3((u_sh * shW * 68.0) + (u_hi * hiW * 68.0) + (u_bl * blW * 58.0) + (u_wh * whW * 58.0));
+  c = (c - 128.0) * u_contrastF + 128.0;
+  if (u_isBW > 0.5) {
+    c = vec3(0.299 * c.r + 0.587 * c.g + 0.114 * c.b);
+  } else {
+    if (u_vibAmt != 0.0) {
+      float mx = max(c.r, max(c.g, c.b));
+      float av = (c.r + c.g + c.b) / 3.0;
+      float amt = ((abs(mx - av) * 2.0) / 255.0) * (-u_vibAmt);
+      float k = u_vibAmt + amt * 0.5;
+      c += (c - vec3(av)) * k * 0.7;
+    }
+    float lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    c = vec3(lum) + (c - vec3(lum)) * u_satMul;
+  }
+  if (abs(u_vig) > 0.01) {
+    vec2 d = (v_uv - 0.5) * 2.0;
+    float dist = length(d) / 1.4142;
+    float edge = clamp((dist - u_vigMid * 0.7) / u_vigFeather, 0.0, 1.0);
+    float vMask = edge * edge * u_vig;
+    if (vMask < 0.0) {
+      c *= (1.0 + vMask * 0.92);
+    } else {
+      c += (vec3(255.0) - c) * vMask * 0.8;
+    }
+  }
+  fragColor = vec4(clamp(c / 255.0, 0.0, 1.0), smp.a);
+}
+`;
+
+  function _initWebGL2() {
+    if (_glDisabled || typeof document === 'undefined') return null;
+    if (_glState) return _glState;
+    try {
+      const cv = document.createElement('canvas');
+      const gl = cv.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
+      if (!gl) { _glDisabled = true; return null; }
+      cv.addEventListener('webglcontextlost', (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        _glState = null;
+        _glDisabled = true;
+      }, false);
+
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          gl.deleteShader(sh);
+          return null;
+        }
+        return sh;
+      };
+      const vs = compile(gl.VERTEX_SHADER, _GL_VS);
+      const fs = compile(gl.FRAGMENT_SHADER, _GL_FS);
+      if (!vs || !fs) { _glDisabled = true; return null; }
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { _glDisabled = true; return null; }
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const locPos = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(locPos);
+      gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      const u = {};
+      ['u_tex', 'u_expMul', 'u_contrastF', 'u_dehaze', 'u_hi', 'u_sh', 'u_wh', 'u_bl', 'u_wbShift', 'u_satMul', 'u_vibAmt', 'u_isBW', 'u_vig', 'u_vigMid', 'u_vigFeather'].forEach((k) => {
+        u[k] = gl.getUniformLocation(prog, k);
+      });
+      _glState = { cv, gl, prog, tex, u };
+      return _glState;
+    } catch (_) {
+      _glDisabled = true;
+      return null;
+    }
+  }
+
+  function _isCurveIdentity(pts) {
+    if (!Array.isArray(pts) || pts.length < 2) return true;
+    for (let i = 0; i < pts.length; i++) {
+      if (Math.abs((pts[i][0] || 0) - (pts[i][1] || 0)) > 0.005) return false;
+    }
+    return true;
+  }
+
+  function _hasActiveCurves(curves) {
+    if (!curves) return false;
+    return !_isCurveIdentity(curves.rgb) || !_isCurveIdentity(curves.r) || !_isCurveIdentity(curves.g) || !_isCurveIdentity(curves.b);
+  }
+
+  function _canUseWebGL2FastPath(eff, state) {
+    if (_glDisabled || typeof document === 'undefined') return false;
+    if (state && state.lutId) return false;
+    if (_hasActiveCurves(eff.curves)) return false;
+    if (hasActiveGrading(eff.grading)) return false;
+    if (hasActiveHsl(eff.hsl)) return false;
+    if ((eff.grain || 0) !== 0) return false;
+    if (eff.opticLens || eff.opticCA) return false;
+    if ((eff.sharpening || 0) !== 0 || (eff.texture || 0) !== 0 || (eff.clarity || 0) !== 0) return false;
+    if ((eff.noiseLum || 0) !== 0 || (eff.colorNoise || 0) !== 0) return false;
+    return true;
+  }
+
+  function _tryWebGL2ColorPass(canvas, eff) {
+    const gs = _initWebGL2();
+    if (!gs) return false;
+    try {
+      const { cv, gl, prog, tex, u } = gs;
+      const w = canvas.width, h = canvas.height;
+      if (!w || !h) return false;
+      if (w * h < 16384) return false; // tiny canvas: CPU cheaper than upload/readback
+      if (gl.isContextLost && gl.isContextLost()) { _glDisabled = true; return false; }
+      const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0;
+      if (maxTex && (w > maxTex || h > maxTex)) return false; // CPU fallback, GPU stays enabled
+      if (cv.width !== w || cv.height !== h) {
+        cv.width = w;
+        cv.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.uniform1i(u.u_tex, 0);
+
+      const expMul = Math.pow(2, (eff.exposure || 0) * 0.85);
+      const contrastF = 1 + (eff.contrast || 0) / 100;
+      const dehaze = (eff.dehaze || 0) / 100;
+      const hdrBoost = eff.hdr ? 0.22 : 0;
+      const hi = (eff.highlights || 0) / 100 - hdrBoost * 0.5;
+      const sh = (eff.shadows || 0) / 100 + hdrBoost * 0.8;
+      const wh = (eff.whites || 0) / 100;
+      const bl = (eff.blacks || 0) / 100;
+      const tempR = (eff.temp || 0) * 0.42;
+      const tempB = -(eff.temp || 0) * 0.42;
+      const tintG = -(eff.tint || 0) * 0.34;
+      const tintRB = (eff.tint || 0) * 0.17;
+      const satMul = 1 + (eff.saturation || 0) / 100;
+      const vibAmt = (eff.vibrance || 0) / 100;
+      const vig = (eff.vignette || 0) / 100;
+      const vigMid = 0.25 + ((eff.vigMidpoint != null ? eff.vigMidpoint : 50) / 100) * 0.55;
+      const vigFeather = Math.max(0.12, ((eff.vigFeather != null ? eff.vigFeather : 50) / 100) * 0.85);
+
+      gl.uniform1f(u.u_expMul, expMul);
+      gl.uniform1f(u.u_contrastF, contrastF);
+      gl.uniform1f(u.u_dehaze, dehaze);
+      gl.uniform1f(u.u_hi, hi);
+      gl.uniform1f(u.u_sh, sh);
+      gl.uniform1f(u.u_wh, wh);
+      gl.uniform1f(u.u_bl, bl);
+      gl.uniform3f(u.u_wbShift, tempR + tintRB, tintG, tempB + tintRB);
+      gl.uniform1f(u.u_satMul, satMul);
+      gl.uniform1f(u.u_vibAmt, vibAmt);
+      gl.uniform1f(u.u_isBW, eff.bw ? 1.0 : 0.0);
+      gl.uniform1f(u.u_vig, vig);
+      gl.uniform1f(u.u_vigMid, vigMid);
+      gl.uniform1f(u.u_vigFeather, vigFeather);
+
+      if (gl.getError() !== gl.NO_ERROR) return false; // canvas untouched -> CPU fallback
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if ((gl.isContextLost && gl.isContextLost()) || gl.getError() !== gl.NO_ERROR) {
+        if (gl.isContextLost && gl.isContextLost()) _glDisabled = true;
+        return false; // same-frame CPU fallback; canvas not yet cleared
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(cv, 0, 0, w, h);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isWebGL2Ready() {
+    return Boolean(_initWebGL2());
+  }
+
   // Main render function
   function renderToCanvas(img, canvas, state, opts) {
     if (!img || !canvas) return;
@@ -747,6 +986,8 @@
 
     const eff = resolveEffectiveState(state);
     const w = canvas.width, h = canvas.height;
+    const usedGpu = _canUseWebGL2FastPath(eff, state) && _tryWebGL2ColorPass(canvas, eff);
+    if (!usedGpu) {
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;
 
@@ -952,6 +1193,7 @@
       if (activeLut) applyCubeLutToImageData(imgData, activeLut, state.lutIntensity);
     }
     ctx.putImageData(imgData, 0, 0);
+    }
 
     // 12. Glow (Bloom / Diffusion / Halation / Motion / Streak)
     if ((eff.glow || 0) > 0.5) {
@@ -2021,6 +2263,142 @@
     return canvas.toDataURL('image/jpeg', 0.93);
   }
 
+  // Batch L descoped: no OffscreenCanvas worker / async export (main-thread exportImage only).
+
+  // Batch L: Bounded IndexedDB Offline Draft Store (descoped: no offline AI queue / job recovery)
+  const offlineStore = (function () {
+    const DB_NAME = 'celora_offline_v1';
+    const DB_VER = 1;
+    const MAX_DRAFTS = 12;
+    const DRAFT_TTL_MS = 7 * 24 * 3600 * 1000;
+    let _dbPromise = null;
+
+    function _open() {
+      if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+      if (_dbPromise) return _dbPromise;
+      _dbPromise = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VER);
+          req.onupgradeneeded = (ev) => {
+            const db = ev.target.result;
+            if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'key' });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+          req.onblocked = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+      return _dbPromise;
+    }
+
+    function draftKey(prefix, identity) {
+      const s = String(identity || 'photo');
+      let h1 = 0x811c9dc5;
+      for (let i = 0; i < s.length; i++) { h1 ^= s.charCodeAt(i); h1 = Math.imul(h1, 0x01000193) >>> 0; }
+      return String(prefix || 'draft') + ':' + h1.toString(36) + ':' + s.length;
+    }
+
+    function sanitizeDraftState(state) {
+      const slim = cloneState(state || createDefaultState());
+      if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
+      if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
+      slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+      slim.lutId = '';
+      slim.lutTitle = '';
+      return slim;
+    }
+
+    function isStateModified(state) {
+      if (!state) return false;
+      const def = createDefaultState();
+      const keys = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'vibrance', 'saturation', 'bw', 'hdr', 'clarity', 'dehaze', 'texture', 'vignette', 'grain', 'glow', 'blur', 'sharpening', 'noiseLum', 'colorNoise', 'straighten', 'perspV', 'perspH', 'rotate90'];
+      for (let i = 0; i < keys.length; i++) {
+        if (state[keys[i]] !== def[keys[i]]) return true;
+      }
+      if (state.profile && state.profile !== 'color') return true;
+      if (state.flipH || state.flipV) return true;
+      if (Array.isArray(state.textOverlays) && state.textOverlays.length > 0) return true;
+      if (_hasActiveCurves(state.curves)) return true;
+      if (hasActiveGrading(state.grading)) return true;
+      if (hasActiveHsl(state.hsl)) return true;
+      if (state.lutId) return true;
+      if (state.crop && (state.crop.x || state.crop.y || (state.crop.w != null && state.crop.w !== 1) || (state.crop.h != null && state.crop.h !== 1))) return true;
+      if (Array.isArray(state.masks) && state.masks.some((m) => m && m.enabled)) return true;
+      return false;
+    }
+
+    async function saveDraft(key, name, state) {
+      const k = String(key || '').trim().slice(0, 120);
+      if (!k) return false;
+      if (!isStateModified(state)) { await deleteDraft(k); return false; }
+      const db = await _open();
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('drafts', 'readwrite');
+          const store = tx.objectStore('drafts');
+          store.put({ key: k, name: String(name || 'Photo').slice(0, 80), state: sanitizeDraftState(state), updatedAt: Date.now() });
+          const getAll = store.getAll();
+          getAll.onsuccess = () => {
+            const all = (getAll.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            const cutoff = Date.now() - DRAFT_TTL_MS;
+            all.forEach((row, idx) => {
+              if (idx >= MAX_DRAFTS || (row.updatedAt || 0) < cutoff) {
+                try { store.delete(row.key); } catch (_) {}
+              }
+            });
+          };
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (_) {
+          resolve(false);
+        }
+      });
+    }
+
+    async function loadDraft(key) {
+      const k = String(key || '').trim().slice(0, 120);
+      if (!k) return null;
+      const db = await _open();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('drafts', 'readonly');
+          const req = tx.objectStore('drafts').get(k);
+          req.onsuccess = () => {
+            const row = req.result;
+            if (!row || !row.state || (Date.now() - (row.updatedAt || 0)) > DRAFT_TTL_MS) return resolve(null);
+            resolve(row);
+          };
+          req.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    async function deleteDraft(key) {
+      const k = String(key || '').trim().slice(0, 120);
+      if (!k) return false;
+      const db = await _open();
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('drafts', 'readwrite');
+          tx.objectStore('drafts').delete(k);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (_) {
+          resolve(false);
+        }
+      });
+    }
+
+    return { sanitizeDraftState, isStateModified, saveDraft, loadDraft, deleteDraft, draftKey };
+  })();
+
   global.CeloraProEngine = {
     HSL_CHANNELS,
     PROFILES,
@@ -2050,5 +2428,7 @@
     encodeLookRecipe,
     decodeLookRecipe,
     renderCollageDataUrl,
+    isWebGL2Ready,
+    offlineStore,
   };
 })(window);

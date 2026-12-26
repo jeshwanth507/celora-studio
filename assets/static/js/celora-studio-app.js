@@ -1323,6 +1323,7 @@
   }
 
   function openEditor(photo, opts) {
+    clearTimeout(app._draftTimer);
     const o = opts || {};
     app.activePhoto = photo;
     app.editorOpen = true;
@@ -1367,6 +1368,18 @@
           setTimeout(() => showToast('Photo check: ' + qa.warnings[0]), 450);
         }
       }
+      // Batch L: Restore unsaved offline draft from IndexedDB if user reopens photo
+      if (photo && !o.auto && !o.presetId && E && E.offlineStore) {
+        const draftKey = E.offlineStore.draftKey('web', photo.jobId || photo.id || photo.url || photo.title || 'photo');
+        E.offlineStore.loadDraft(draftKey).then((saved) => {
+          if (saved && saved.state && app.activePhoto === photo && app.editorOpen && !E.offlineStore.isStateModified(app.state)) {
+            app.state = E.mergePreset(E.createDefaultState(), saved.state);
+            renderInspector();
+            scheduleRender(true);
+            showToast('Restored unsaved edits — Reset to revert');
+          }
+        }).catch(() => {});
+      }
       const bc = $('stBeforeCanvas');
       if (app.blendOriginal) {
         E.renderToCanvas(img, bc, E.createDefaultState(), { maxDim: 1280, blendOriginal: app.blendOriginal, showOriginal: true });
@@ -1391,6 +1404,7 @@
   }
 
   function closeEditor() {
+    clearTimeout(app._draftTimer);
     app.editorOpen = false;
     app.eydropperActive = false;
     $('stEditorView').classList.remove('open');
@@ -1450,6 +1464,20 @@
       }
       updateSplitClip();
       drawHistogram(canvas);
+      // Batch L: debounced offline draft auto-save (snapshot now; unmodified deletes draft)
+      if (app.activePhoto && E && E.offlineStore) {
+        clearTimeout(app._draftTimer);
+        const draftKey = E.offlineStore.draftKey('web', app.activePhoto.jobId || app.activePhoto.id || app.activePhoto.url || app.activePhoto.title || 'photo');
+        const draftName = app.activePhoto.title || 'Photo';
+        const snapshot = E.cloneState(app.state);
+        app._draftTimer = setTimeout(() => {
+          if (E.offlineStore.isStateModified(snapshot)) {
+            E.offlineStore.saveDraft(draftKey, draftName, snapshot).catch(() => {});
+          } else {
+            E.offlineStore.deleteDraft(draftKey).catch(() => {});
+          }
+        }, 2500);
+      }
     });
   }
 
@@ -3848,6 +3876,10 @@
     $('stResetAllBtn').addEventListener('click', () => {
       pushUndo();
       app.state = E.createDefaultState();
+      clearTimeout(app._draftTimer);
+      if (app.activePhoto && E && E.offlineStore) {
+        E.offlineStore.deleteDraft(E.offlineStore.draftKey('web', app.activePhoto.jobId || app.activePhoto.id || app.activePhoto.url || app.activePhoto.title || 'photo')).catch(() => {});
+      }
       renderInspector();
       scheduleRender(true);
       showToast('All adjustments reset');
@@ -4681,6 +4713,20 @@
   })();
 
 
+
+// Batch L: Offline-aware status notifications (local darkroom stays 100% usable offline)
+window.addEventListener('offline', () => {
+  try {
+    const t = document.getElementById('stToast');
+    if (t) { t.textContent = 'Offline — local editing still works; AI tools resume online'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3600); }
+  } catch (_) {}
+});
+window.addEventListener('online', () => {
+  try {
+    const t = document.getElementById('stToast');
+    if (t) { t.textContent = 'Back online — Cloud & AI ready'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); }
+  } catch (_) {}
+});
 
 /* P2 #53: Register Celora Studio PWA Service Worker for offline darkroom shell */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

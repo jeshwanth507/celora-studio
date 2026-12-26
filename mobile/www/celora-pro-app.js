@@ -1064,7 +1064,15 @@
   // =========================================================
   // FULL-BLEED CELORAPRO EDITOR
   // =========================================================
+  function mobDraftKey() {
+    const f = ed.sourceFile;
+    const identity = f ? ('file:' + (f.name || ed.name || '') + ':' + (f.size || 0) + ':' + (f.lastModified || 0))
+      : (ed.srcUrl || ed.name || 'photo');
+    return Engine.offlineStore.draftKey('mob', identity);
+  }
+
   function openEditorWithSrc(src, name, file, onReady, opts) {
+    clearTimeout(ed._draftTimer);
     const openOpts = opts || {};
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -1103,6 +1111,18 @@
           setTimeout(() => showToast('Photo check: ' + qa.warnings[0]), 450);
         }
       }
+      if (!onReady && Engine && Engine.offlineStore) {
+        const draftKey = mobDraftKey();
+        const openedSrc = src;
+        Engine.offlineStore.loadDraft(draftKey).then((saved) => {
+          if (saved && saved.state && ed.open && ed.srcUrl === openedSrc && !Engine.offlineStore.isStateModified(ed.state)) {
+            ed.state = Engine.mergePreset(Engine.createDefaultState(), saved.state);
+            scheduleRender();
+            renderEditorDrawer();
+            showToast('Restored unsaved edits — Undo/Reset to revert');
+          }
+        }).catch(() => {});
+      }
       if (typeof onReady === 'function') onReady();
     };
     img.onerror = () => showToast('Could not load photo.');
@@ -1110,6 +1130,7 @@
   }
 
   function closeEditor() {
+    clearTimeout(ed._draftTimer);
     ed.open = false;
     ed.wbEyedropper = false;
     $('editorScreen').classList.remove('open');
@@ -1252,6 +1273,19 @@
       if (ed.showHistogram) drawHistogram();
       updateModifiedDots();
       if (ed.tier1 === 'crop') positionCropFrame();
+      if (!showOriginal && ed.open && Engine && Engine.offlineStore) {
+        clearTimeout(ed._draftTimer);
+        const draftKey = mobDraftKey();
+        const draftName = ed.name || 'Photo';
+        const snapshot = Engine.cloneState(ed.state);
+        ed._draftTimer = setTimeout(() => {
+          if (Engine.offlineStore.isStateModified(snapshot)) {
+            Engine.offlineStore.saveDraft(draftKey, draftName, snapshot).catch(() => {});
+          } else {
+            Engine.offlineStore.deleteDraft(draftKey).catch(() => {});
+          }
+        }, 2500);
+      }
     });
   }
 
@@ -4033,6 +4067,8 @@
       closeAllPopovers();
       pushUndo();
       ed.state = Engine.createDefaultState();
+      clearTimeout(ed._draftTimer);
+      if (Engine && Engine.offlineStore) Engine.offlineStore.deleteDraft(mobDraftKey()).catch(() => {});
       scheduleRender();
       renderEditorDrawer();
       showToast('Reset all adjustments');
@@ -4807,5 +4843,11 @@
   } else {
     Promise.allSettled([loadServerStyles(), refreshUserProfile(), loadCloudHistory()]);
   }
+  window.addEventListener('offline', () => showToast('Offline — local editing still works; AI resumes online'));
+  window.addEventListener('online', () => {
+    showToast('Back online — syncing Cloud');
+    if (app.token) loadCloudHistory();
+  });
+  // Batch L descoped: no offline AI queue / pending-job recovery.
   setTimeout(() => checkForUpdates(false), 3200);
 })();
