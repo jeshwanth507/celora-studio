@@ -372,3 +372,62 @@ html[data-theme="light"] [style*="color:#C7C7D1"],
 html[data-theme="light"] [style*="color:#CBD5E1"] { color: var(--muted) !important; }
 html[data-theme="light"] [style*="color:#F87171"] { color: #B91C1C !important; }
 html[data-theme="light"] [style*="color:#FDE68A"] { color: #6E4B04 !important; }
+
+
+/* C-4.1 Light-Mode Hotfix: Bento cards, Pipeline Beam box/nodes & FAQ photo overlay */
+html[data-theme="light"] .celora-bento-card {
+  background: linear-gradient(160deg, #FFFFFF, #F5F1E8);
+  border-color: rgba(24, 24, 28, 0.12);
+  box-shadow: 0 12px 32px rgba(20, 18, 14, 0.06);
+}
+html[data-theme="light"] .celora-bento-card:hover {
+  border-color: rgba(154, 111, 20, 0.42);
+  box-shadow: 0 18px 40px rgba(20, 18, 14, 0.10);
+}
+html[data-theme="light"] .celora-bento-card h3 { color: #17181C; }
+html[data-theme="light"] .celora-bento-card p { color: #4A4D56; }
+html[data-theme="light"] .bento-tag {
+  background: rgba(24, 24, 28, 0.06);
+  border-color: rgba(24, 24, 28, 0.12);
+  color: #3A3D45;
+}
+html[data-theme="light"] .bento-style-pills span {
+  background: rgba(244, 201, 93, 0.18);
+  border-color: rgba(154, 111, 20, 0.28);
+  color: #6E4B04;
+}
+
+html[data-theme="light"] .celora-beam-box {
+  background: linear-gradient(180deg, #FBF8F2, #F1ECE1);
+  border-color: rgba(24, 24, 28, 0.12);
+  box-shadow: 0 14px 36px rgba(20, 18, 14, 0.06);
+}
+html[data-theme="light"] .beam-node {
+  background: #FFFFFF;
+  border-color: rgba(24, 24, 28, 0.12);
+  box-shadow: 0 10px 26px rgba(20, 18, 14, 0.08);
+}
+html[data-theme="light"] .beam-node.core {
+  background: linear-gradient(160deg, #FFFDF7, #F9F0D7);
+  border-color: rgba(184, 134, 30, 0.55);
+  box-shadow: 0 12px 30px rgba(184, 134, 30, 0.18);
+}
+html[data-theme="light"] .beam-title { color: #17181C; }
+html[data-theme="light"] .beam-sub { color: #4E515B; }
+html[data-theme="light"] .beam-ico {
+  background: linear-gradient(135deg, rgba(217, 164, 65, 0.22), rgba(244, 201, 93, 0.28));
+  color: #8A6008;
+}
+
+/* Keep FAQ photo card overlay readable (light text over dark lens image) */
+html[data-theme="light"] .faq-visual-card {
+  border-color: rgba(24, 24, 28, 0.16);
+  box-shadow: 0 16px 40px rgba(20, 18, 14, 0.14);
+}
+html[data-theme="light"] .faq-visual-body { color: #F7F5EF; }
+html[data-theme="light"] .faq-visual-body .celora-card-badge {
+  background: rgba(16, 16, 22, 0.84);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #F7F5EF;
+}
+html[data-theme="light"] .faq-visual-body .celora-card-badge span { color: #F7F5EF; }
