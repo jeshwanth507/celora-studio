@@ -143,7 +143,6 @@
       if (t.type === 'email' || /email/.test(id)) feedback(t, /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), v ? (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Looks good' : 'Enter a valid email') : '');
       else if (t.type === 'password' || /pass/.test(id)) feedback(t, v.length >= 6, v ? (v.length >= 6 ? 'Password length OK' : 'At least 6 characters') : '');
       else if (/look|code|redeem/.test(id)) feedback(t, /^[A-Za-z0-9\-_]{4,}$/.test(v), v ? (/^[A-Za-z0-9\-_]{4,}$/.test(v) ? 'Code format OK' : 'Check the code and try again') : '');
-      else if (/search/.test(id)) feedback(t, true, v ? 'Searching for “' + v.slice(0, 30) + '”' : '');
     });
   }
 

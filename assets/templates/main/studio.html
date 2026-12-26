@@ -46,7 +46,7 @@
       </a>
       <div class="st-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input id="stSearchInput" type="text" placeholder="Search photos or commands..." /><kbd class="st-kbd-hint" title="Open Command Palette (Ctrl+K)" onclick="window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))">Ctrl K</kbd>
+        <input id="stSearchInput" name="celora_studio_search" type="search" role="searchbox" placeholder="Search photos or commands..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly /><kbd class="st-kbd-hint" title="Open Command Palette (Ctrl+K)" onclick="window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))">Ctrl K</kbd>
       </div>
       <div class="st-top-right">
         <a class="pill-btn ghost" id="stApkLink" href="/#mobile">Mobile v2.0</a>
@@ -325,30 +325,30 @@
           <div style="font-size:12.5px;color:#C7C7D1;line-height:1.45;">Sign in to unlock Celora AI Photo Styles, synced Cloud Gallery, and CeloraPRO creative tools.</div>
         </div>
       </div>
-      <div class="celora-card-form">
+      <form class="celora-card-form" id="stAuthForm" autocomplete="on" novalidate>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <strong style="font-size:19px;font-family:var(--font-display);" id="stAuthTitle">Sign in to CeloraPRO</strong>
-          <button id="stAuthCloseBtn" style="color:var(--muted);font-size:16px;display:none;" title="Close">✕</button>
+          <button id="stAuthCloseBtn" type="button" style="color:var(--muted);font-size:16px;display:none;" title="Close">✕</button>
           <a id="stAuthHomeLink" href="/" style="font-size:12.5px;color:var(--muted);">← Home</a>
         </div>
         <div id="stAuthErr" style="color:#F87171;font-size:12.5px;margin-bottom:8px;min-height:16px;"></div>
-        <input class="field" id="stAuthName" placeholder="Full name" style="display:none;" autocomplete="name" />
-        <input class="field" id="stAuthEmail" type="email" placeholder="Email address" autocomplete="email" />
-        <input class="field" id="stAuthPass" type="password" placeholder="Password" autocomplete="current-password" />
+        <input class="field" id="stAuthName" name="name" placeholder="Full name" style="display:none;" autocomplete="name" />
+        <input class="field" id="stAuthEmail" name="username" type="email" placeholder="Email address" autocomplete="username" />
+        <input class="field" id="stAuthPass" name="password" type="password" placeholder="Password" autocomplete="current-password" />
         <div id="stAuthOtpRow" style="display:none;gap:8px;margin-bottom:10px;">
-          <input class="field" id="stAuthOtp" placeholder="6-digit email code" style="margin:0;flex:1;" />
+          <input class="field" id="stAuthOtp" placeholder="6-digit email code" style="margin:0;flex:1;" autocomplete="one-time-code" />
           <button class="pill-btn ghost" id="stSendOtpBtn" type="button">Send code</button>
         </div>
         <label id="stAuthConsentRow" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:2px 0 12px;cursor:pointer;">
           <input type="checkbox" id="stAuthConsent" style="margin-top:2px;accent-color:var(--blue);" />
           <span>I accept Celora's <a href="/terms/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Terms &amp; Conditions</a> and acknowledge the <a href="/privacy/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Privacy Policy</a>.</span>
         </label>
-        <button class="pill-btn" id="stAuthSubmitBtn" style="width:100%;justify-content:center;padding:11px;">Sign In</button>
+        <button class="pill-btn" id="stAuthSubmitBtn" type="button" style="width:100%;justify-content:center;padding:11px;">Sign In</button>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;">
-          <button id="stAuthToggleBtn" style="color:var(--blue-hi);">Create a new account</button>
-          <button id="stAuthForgotBtn" style="color:var(--muted);">Forgot password?</button>
+          <button id="stAuthToggleBtn" type="button" style="color:var(--blue-hi);">Create a new account</button>
+          <button id="stAuthForgotBtn" type="button" style="color:var(--muted);">Forgot password?</button>
         </div>
-      </div>
+      </form>
     </div>
   </div>
 

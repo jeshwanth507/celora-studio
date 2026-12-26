@@ -4591,12 +4591,52 @@
       }
     });
 
-    // Global Search
-    $('stSearchInput').addEventListener('input', (ev) => {
-      app.search = ev.target.value;
-      renderRecentGrid();
-      renderPhotosGrid();
-    });
+    // Auth form submit guard (prevents native page reload on Enter)
+    if ($('stAuthForm')) {
+      $('stAuthForm').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if ($('stAuthSubmitBtn')) $('stAuthSubmitBtn').click();
+      });
+    }
+
+    // Global Search (guarded against browser password-manager autofill on page load)
+    (function setupStudioSearch() {
+      const searchEl = $('stSearchInput');
+      if (!searchEl) return;
+      let searchUserInteracted = false;
+      const unlockSearch = () => {
+        searchUserInteracted = true;
+        if (searchEl.hasAttribute('readonly')) searchEl.removeAttribute('readonly');
+      };
+      searchEl.addEventListener('pointerdown', unlockSearch);
+      searchEl.addEventListener('mousedown', unlockSearch);
+      searchEl.addEventListener('touchstart', unlockSearch, { passive: true });
+      searchEl.addEventListener('keydown', unlockSearch);
+      searchEl.addEventListener('focus', (ev) => {
+        if (ev.isTrusted) unlockSearch();
+      });
+      const clearGhostAutofill = () => {
+        if (!searchUserInteracted && searchEl.value) {
+          searchEl.value = '';
+          app.search = '';
+          renderRecentGrid();
+          renderPhotosGrid();
+        }
+      };
+      setTimeout(clearGhostAutofill, 150);
+      setTimeout(clearGhostAutofill, 650);
+      setTimeout(clearGhostAutofill, 1500);
+      searchEl.addEventListener('input', (ev) => {
+        if (!searchUserInteracted) {
+          searchEl.value = '';
+          app.search = '';
+          return;
+        }
+        app.search = ev.target.value;
+        renderRecentGrid();
+        renderPhotosGrid();
+      });
+    })();
 
     // Home view controls
     $('stSelectPhotosBtn').addEventListener('click', () => $('stPhotoInput').click());
