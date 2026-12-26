@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{% if expired %}Link Expired — Celora Studio{% else %}{{ style_used }} — Shared from Celora Studio{% endif %}</title>
-  <meta name="theme-color" content="#09090B" />
+  <meta name="theme-color" content="#FAF8F3" />
   <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
-  (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#F7F4EE':'#0E1015');}catch(e){document.documentElement.dataset.theme='dark';}})();
+  (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FAF8F3');}catch(e){document.documentElement.dataset.theme='dark';}})();
   </script>
   <meta name="robots" content="noindex, nofollow" />
   {% if not expired and media_type == "image" %}
@@ -17,6 +17,7 @@
   {% endif %}
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="stylesheet" href="/static/css/celora-theme.css" />
+  <link rel="stylesheet" href="/static/css/celora-ivory-lime.css" />
   <style>
     :root { --bg:#09090B; --surface:#121318; --border:rgba(255,255,255,0.1); --text:#F4F4F5; --muted:#A1A1AA; --blue:#2563EB; }
     * { box-sizing:border-box; margin:0; padding:0; }

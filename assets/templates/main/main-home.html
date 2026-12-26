@@ -6,9 +6,9 @@
   <title>Celora — AI Stylization &amp; Photo Darkroom</title>
   <meta name="description" content="Transform photos with Celora PRO AI Styles and a precision non-destructive photo darkroom across web and Android." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <meta name="theme-color" content="#0A0A0C" />
+  <meta name="theme-color" content="#FAF8F3" />
   <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
-  (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#F7F4EE':'#0E1015');}catch(e){document.documentElement.dataset.theme='dark';}})();
+  (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FAF8F3');}catch(e){document.documentElement.dataset.theme='dark';}})();
   </script>
   <link rel="canonical" href="https://celorastudio.qd.je/" />
   {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}" />{% endif %}
@@ -58,6 +58,7 @@
   <link rel="stylesheet" href="/static/css/celora-motion.css" />
   <link rel="stylesheet" href="/static/css/celora-shared-fx.css" />
   <link rel="stylesheet" href="/static/css/celora-micro.css" />
+  <link rel="stylesheet" href="/static/css/celora-ivory-lime.css" />
   <script>
     // Motion upgrade: hold the CSS hero entrance until GSAP takes over.
     // If GSAP fails to load, the timeout restores the CSS animations.
@@ -299,9 +300,9 @@
       <svg class="celora-beam-svg" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="celoraBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#5B6CFF" stop-opacity="0"/>
-            <stop offset="45%" stop-color="#00E5FF"/>
-            <stop offset="100%" stop-color="#F5C451"/>
+            <stop offset="0%" stop-color="#08090B" stop-opacity="0"/>
+            <stop offset="45%" stop-color="#CDF22B"/>
+            <stop offset="100%" stop-color="#08090B"/>
           </linearGradient>
         </defs>
         <path class="beam-base" d="M 120 90 C 220 38, 280 38, 375 90" />

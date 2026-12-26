@@ -2802,3 +2802,148 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     -webkit-backdrop-filter: blur(8px);
   }
 }
+
+/* ============================================================
+   Ivory Lime redesign (Option 2) — Soft Ivory / Midnight / Neon Lime
+   Compact modern mobile: slim headers, small tiles, floating pill nav.
+   Override layer only: IDs, APIs, gestures, editor logic untouched.
+   ============================================================ */
+html:root{
+  --bg:#FAF8F3; --surface:#FFFFFF; --drawer:#FFFFFF; --drawer-2:#F1EEE4;
+  --glass-bg:rgba(255,255,255,.86); --glass-border:rgba(8,9,11,.08);
+  --glass-highlight:inset 0 1px 0 rgba(255,255,255,.9);
+  --blue:#08090B; --blue-bright:#08090B; --blue-soft:rgba(205,242,43,.35);
+  --text:#08090B; --muted:#5F6359; --subtle:#8A8E82;
+  --danger:#D92D20; --success:#3E7C00; --purple:#08090B;
+  --celora-gold:#CDF22B; --celora-gold-dark:#08090B;
+  --celora-line:rgba(8,9,11,.09); --celora-radius:16px;
+  --cm-gold:#CDF22B; --cm-gold-text:#4A6400; --cm-ink:#08090B;
+  --cm-surface:rgba(255,255,255,.9);
+}
+html,body{background:var(--bg);color:var(--text);font-size:14px}
+.app-shell{background:radial-gradient(circle at 92% -6%,rgba(205,242,43,.28),transparent 36%),var(--bg)}
+.lg-pill,.lg-popover{background:var(--glass-bg);border:1px solid var(--celora-line);box-shadow:0 10px 30px rgba(8,9,11,.10)}
+.pop-item{color:var(--text);padding:10px 12px;border-radius:12px}
+.pop-item.active{color:var(--text);background:rgba(205,242,43,.45)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,:focus-visible{outline:2px solid #08090B!important;outline-offset:2px}
+
+/* Slim header */
+.top-bar{padding:calc(var(--safe-top) + 6px) 14px 6px}
+.celora-brand-wordmark{font-size:16px!important;color:var(--text)}
+.celora-brand-wordmark small{color:var(--muted);font-size:9px}
+.top-mascot-btn{width:34px;height:34px}
+.top-actions-pill{padding:2px}
+.top-icon-btn{color:#3A3D36}
+.top-icon-btn:active{background:rgba(8,9,11,.07)}
+.top-icon-btn.pro-star{background:#CDF22B;color:#08090B}
+.celora-usage-pill{border:1px solid rgba(8,9,11,.14)!important;background:rgba(205,242,43,.4)!important;color:#2E4200!important}
+
+/* Compact page rhythm */
+.tab-view{padding:4px 0 calc(var(--safe-bottom) + 136px)}
+.home-intro,.page-intro{padding:10px 16px 10px}
+.home-kicker{color:#4A6400;font-size:10px;margin-bottom:5px}
+.home-intro h1,.page-intro h1{font-size:25px;line-height:1.08;max-width:300px}
+.page-intro h1{font-size:24px}
+.home-intro p:last-child,.page-intro p{margin-top:6px;font-size:13.5px;line-height:1.45}
+.home-hero{margin:0 16px 6px;border-radius:20px;border-color:var(--celora-line)}
+.home-hero img{height:208px}
+.home-hero-copy{padding:44px 16px 14px;background:linear-gradient(transparent,rgba(8,9,11,.88));color:#FAF8F3}
+.home-hero-copy strong{font-size:18px}
+.home-hero-copy span{font-size:12.5px;color:#E8E6DC}
+.home-hero-actions{gap:8px;margin-top:10px}
+.btn-primary-solid,.btn-secondary-solid{padding:10px 15px;font-size:13px;min-height:44px}
+.btn-primary-solid{background:#CDF22B;color:#08090B}
+.btn-secondary-solid{background:rgba(250,248,243,.14);color:#FAF8F3;border-color:rgba(250,248,243,.35)}
+.sec-head{padding:16px 16px 8px}
+.sec-title{font-size:16px}
+.h-strip{gap:9px;padding:0 16px 6px}
+.edit-card{flex-basis:118px;height:148px;border-radius:16px}
+.recent-card{flex-basis:92px;height:92px;border-radius:14px}
+.celora-privacy-card{margin:8px 16px 0!important;background:#fff!important;border:1px solid var(--celora-line)!important;color:var(--text)!important;border-radius:16px!important}
+
+/* Small quick-action tiles */
+.start-grid{gap:9px;padding:0 16px 4px}
+.start-tile{gap:6px}
+.start-box{border-radius:15px;background:#fff;border:1px solid var(--celora-line);box-shadow:0 2px 10px rgba(8,9,11,.04)}
+.start-box svg{color:#08090B}
+.start-label{color:#3A3D36;font-size:11px}
+
+/* Library / styles */
+.lib-head{padding:10px 16px 8px}
+.lib-title-btn{font-size:23px;color:var(--text)}
+.lib-count{font-size:12px}
+.lib-tools button{background:#fff;border-color:var(--celora-line);color:var(--text)}
+.photo-grid{grid-template-columns:repeat(3,1fr);gap:6px;padding:0 16px}
+.photo-grid.justified{grid-template-columns:repeat(2,1fr);gap:10px;padding:0 16px}
+.photo-cell{border-radius:13px;border-color:var(--celora-line)}
+.photo-grid.justified .photo-cell{border-radius:13px}
+.photo-badge{background:rgba(8,9,11,.82);color:#FAF8F3}
+.photo-cell.selected .photo-check{background:#CDF22B;border-color:#CDF22B;color:#08090B}
+.chip-row,.celora-filter-bar{gap:7px;padding:2px 16px 10px!important}
+.chip-btn,.celora-filter-chip{padding:8px 13px;background:#fff;border-color:var(--celora-line);color:#3A3D36;font-size:12.5px}
+.chip-btn.active,.celora-filter-chip.active{background:#08090B;border-color:#08090B;color:#CDF22B}
+.masonry-grid{column-gap:9px;padding:0 16px}
+.style-card{margin-bottom:9px;border-radius:16px;border-color:var(--celora-line)}
+.style-card-meta{padding:34px 11px 11px;color:#FAF8F3}
+.style-card-name{font-size:13px}
+.style-card-tag{background:#CDF22B;color:#08090B}
+.empty-state{padding:44px 22px 30px;color:var(--muted)}
+.celora-empty-drop{border:1px dashed rgba(8,9,11,.25)!important;background:#fff!important;border-radius:20px!important;color:var(--text)}
+.celora-empty-icon{background:#CDF22B!important;color:#08090B!important}
+.celora-select-btn,.btn-blue,.btn-primary{background:#CDF22B!important;color:#08090B!important}
+.btn-ghost{background:#fff;border-color:var(--celora-line);color:var(--text)}
+
+/* Floating midnight pill nav, lime centre Create */
+.bottom-dock{left:14px;right:14px;bottom:calc(var(--safe-bottom) + 8px);gap:2px;padding:6px;border-radius:999px;background:rgba(8,9,11,.94);border:1px solid rgba(250,248,243,.12);box-shadow:0 16px 38px rgba(8,9,11,.28);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%)}
+.dock-btn{padding:7px 2px;border-radius:999px;color:#B9BBB2;font-size:9.5px;min-height:48px}
+.dock-btn svg{width:20px;height:20px}
+.dock-btn.active{background:rgba(250,248,243,.14);color:#FAF8F3}
+.dock-btn.dock-create{background:#CDF22B;color:#08090B;border-radius:999px}
+.dock-btn.dock-create svg{width:22px;height:22px}
+.split-fab{right:16px;bottom:calc(var(--safe-bottom) + 86px);background:#CDF22B;color:#08090B;box-shadow:0 12px 28px rgba(8,9,11,.22)}
+.split-fab button{color:#08090B}
+.split-fab .fab-div{background:rgba(8,9,11,.2)}
+
+/* Editor: midnight stage, ivory panels, lime accents */
+.editor-screen{background:#08090B}
+.ed-panel-wrap,.ed-drawer-body{background:#FAF8F3;color:var(--text)}
+.t1-btn.active,.t2-btn.active{background:#CDF22B;color:#08090B}
+.ed-subtab.active{color:#08090B}
+.thumb-lbl{color:#3A3D36}.thumb-item.active .thumb-lbl{color:#08090B}
+.ed-subtab.active::after{background:#CDF22B}
+.ed-chip-btn{border-color:var(--celora-line);background:#fff;color:var(--text)}
+.ed-chip-btn.active{background:#CDF22B;color:#08090B;border-color:#CDF22B}
+.slider-val,.slider-row.modified .slider-val{color:#4A6400}
+.cp-range{accent-color:#08090B}
+.ios-switch.on{background:#CDF22B}
+
+/* Sheets / settings / auth / toast */
+.sheet-backdrop{background:rgba(8,9,11,.45)}
+.sheet-panel{background:#FAF8F3;border-top-color:var(--celora-line);border-radius:24px 24px 0 0;color:var(--text)}
+.sheet-header{padding:14px 16px;border-bottom-color:var(--celora-line)}
+.sheet-title{font-size:17px}
+.sheet-close{background:#fff;border-color:var(--celora-line);color:var(--text)}
+.sheet-body{padding:12px 16px calc(var(--safe-bottom) + 20px)}
+.set-row{padding:13px 2px;border-bottom-color:var(--celora-line);font-size:14px}
+.set-avatar{background:rgba(205,242,43,.4);border-color:rgba(8,9,11,.15)}
+.auth-screen{background:var(--bg);padding:20px 16px}
+.auth-card{background:#fff;border-color:var(--celora-line);border-radius:22px;color:var(--text)}
+.auth-field{padding:12px 14px;border-radius:14px;background:#FAF8F3;border-color:var(--celora-line);color:var(--text)}
+.auth-field:focus{border-color:#08090B}
+.share-preview-img{border-color:#CDF22B;border-radius:16px}
+.toast-pill{background:#08090B;color:#FAF8F3}
+.celora-launch-splash{background:#FAF8F3}
+.celora-launch-title{color:#08090B}
+.celora-launch-title em{color:#4A6400}
+.celora-launch-bar-fill{background:#CDF22B}
+
+@media (max-width:380px){
+  .home-intro h1{font-size:23px}
+  .home-hero img{height:184px}
+  .dock-btn span{font-size:9px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+.progress-card{background:#fff;border-color:var(--celora-line);color:var(--text);border-radius:20px}
+.photo-cell{background:#EDEAE0}

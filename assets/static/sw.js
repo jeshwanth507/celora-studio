@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v15"; // C-5 bug fixes, safe cleanup, slim versions
+const CACHE_NAME = "celora-studio-v16"; // Ivory Lime unified
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",
@@ -7,6 +7,7 @@ const STATIC_ASSETS = [
   "/static/css/celora-motion.css",
   "/static/css/celora-shared-fx.css",
   "/static/css/celora-micro.css",
+  "/static/css/celora-ivory-lime.css",
   "/static/js/celora-micro.js",
   "/static/js/celora-theme.js",
   "/static/js/celora-ui-kit.js",
