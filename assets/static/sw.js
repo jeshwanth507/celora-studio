@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v19"; // Search autofill fix
+const CACHE_NAME = "celora-studio-v20"; // Web tile compact buttons
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",

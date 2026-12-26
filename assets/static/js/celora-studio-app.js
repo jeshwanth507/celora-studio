@@ -1117,7 +1117,7 @@
       shareBtn.className = 'celora-share-btn';
       shareBtn.title = 'Create expiring share link';
       shareBtn.textContent = '↗';
-      shareBtn.style.cssText = 'position:absolute;top:8px;right:42px;z-index:3;width:28px;height:28px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(10,12,20,0.62);color:#fff;cursor:pointer;';
+      shareBtn.style.cssText = 'position:absolute;top:6px;right:6px;z-index:4;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(8,9,11,0.56);color:#FAF8F3;backdrop-filter:blur(6px);cursor:pointer;';
       shareBtn.addEventListener('click', (ev) => { ev.stopPropagation(); shareCreation(photo.jobId); });
       tile.appendChild(shareBtn);
     }
@@ -1366,7 +1366,7 @@
       tile.className = 'media-tile';
       const isFav = favSet.has(c.key);
       tile.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(c.thumb)) + '" alt="' + escapeHtml(c.name) + '" />' +
-        '<button type="button" class="style-fav-btn" aria-label="Favorite ' + escapeHtml(c.name) + '" aria-pressed="' + isFav + '" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.68);color:' + (isFav ? '#F4C95D' : '#D1D1D6') + ';font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">' + (isFav ? '★' : '☆') + '</button>' +
+        '<button type="button" class="style-fav-btn" aria-label="Favorite ' + escapeHtml(c.name) + '" aria-pressed="' + isFav + '" style="position:absolute;top:6px;right:6px;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(8,9,11,0.56);color:' + (isFav ? '#CDF22B' : '#FAF8F3') + ';font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">' + (isFav ? '★' : '☆') + '</button>' +
         '<span class="tile-badge">' + escapeHtml(c.badge) + '</span>';
       tile.querySelector('.style-fav-btn').addEventListener('click', (ev) => {
         ev.stopPropagation();
