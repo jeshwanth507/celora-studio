@@ -1350,3 +1350,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .pill-btn.ghost { color: var(--text) !important; background: var(--panel); border: 1px solid var(--border-hi); }
 .pill-btn.ghost:hover { background: var(--panel-2); border-color: rgba(244,201,93,.45); }
+
+/* Fix-4 polish/a11y: 44px hit areas, focus, toast wrap (visuals unchanged where possible) */
+.lib-tools button,.celora-fav-btn,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:44px!important;min-height:44px!important;}
+.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:44px;}
+.celora-remix-btn{min-height:44px;padding-top:10px;padding-bottom:10px;}
+.toast-pill{white-space:normal!important;text-align:center;max-width:min(92vw,520px);}
+:focus-visible{outline:2px solid #F4C95D!important;outline-offset:2px;}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;}}

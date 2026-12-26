@@ -2721,3 +2721,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Fix-4 polish/a11y: 44px hit areas, focus, toast wrap (visuals unchanged where possible) */
+.lib-tools button,.celora-fav-btn,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:44px!important;min-height:44px!important;}
+.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:44px;}
+.celora-remix-btn{min-height:44px;padding-top:10px;padding-bottom:10px;}
+.toast-pill{white-space:normal!important;text-align:center;max-width:min(92vw,520px);}
+:focus-visible{outline:2px solid #F4C95D!important;outline-offset:2px;}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;}}

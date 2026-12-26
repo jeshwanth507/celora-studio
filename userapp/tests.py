@@ -1987,9 +1987,12 @@ class Batch6RegressionTests(TestCase):
             "celora-motion.js",
             "celora-shared-fx.js",
             "ClashDisplay-Variable.woff2",
-            "icon-512.png",
+            "manifest.webmanifest",
         ):
             self.assertIn(asset, sw)
+        # Fix-4: heavy images runtime-cached, not in atomic precache
+        self.assertNotIn("celora_samples/sample_orig.jpg", sw)
+        self.assertIn("allSettled", sw)
         self.assertTrue((Path(settings.BASE_DIR) / "assets" / "static" / "icon-512.png").is_file())
 
 

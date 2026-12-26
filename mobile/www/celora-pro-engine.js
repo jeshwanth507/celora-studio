@@ -1765,7 +1765,9 @@ void main() {
     const o = opts || {};
     const format = _normalizeFormat(o.format);
     const quality = o.quality != null ? o.quality : 0.92;
-    const maxDim = o.maxDim || 2048;
+    // Fix-4: maxDim null/0 = Original preset -> source size (8192 canvas-safety cap only), not silent 2048 downscale.
+    const srcMax = Math.max(img && (img.naturalWidth || img.width) || 0, img && (img.naturalHeight || img.height) || 0);
+    const maxDim = o.maxDim ? o.maxDim : Math.min(8192, srcMax || 2048);
     const addBorder = !!o.addBorder;
 
     let work = document.createElement('canvas');
@@ -2271,7 +2273,7 @@ void main() {
     'grain', 'grainSize', 'grainRoughness', 'glow', 'glowStyle', 'glowRange',
     'glowSpread', 'glowWarmth', 'sharpening', 'sharpRadius', 'sharpDetail',
     'sharpMasking', 'noiseLum', 'noiseDetail', 'noiseContrast', 'colorNoise',
-    'colorNoiseDetail', 'colorNoiseSmooth', 'profile', 'styleBlend',
+    'colorNoiseDetail', 'colorNoiseSmooth', 'profile', 'styleBlend', 'opticCA', 'opticLens', 'lutIntensity',
   ];
 
   function encodeLookRecipe(state) {
@@ -2326,7 +2328,7 @@ void main() {
     sharpening: [0, 100], sharpRadius: [0.5, 3], sharpDetail: [0, 100], sharpMasking: [0, 100],
     noiseLum: [0, 100], noiseDetail: [0, 100], noiseContrast: [0, 100],
     colorNoise: [0, 100], colorNoiseDetail: [0, 100], colorNoiseSmooth: [0, 100],
-    styleBlend: [0, 100],
+    styleBlend: [0, 100], opticCA: [-100, 100], opticLens: [-100, 100], lutIntensity: [0, 100],
   };
   const LOOK_GLOW_STYLES = ['Bloom', 'Diffusion', 'Halation', 'Motion', 'Streak'];
 
@@ -2493,18 +2495,24 @@ void main() {
 
     function draftKey(prefix, identity) {
       const s = String(identity || 'photo');
-      let h1 = 0x811c9dc5;
-      for (let i = 0; i < s.length; i++) { h1 ^= s.charCodeAt(i); h1 = Math.imul(h1, 0x01000193) >>> 0; }
-      return String(prefix || 'draft') + ':' + h1.toString(36) + ':' + s.length;
+      let h1 = 0x811c9dc5, h2 = 0x01000193;
+      for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 ^= c; h1 = Math.imul(h1, 0x01000193) >>> 0; h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0; h2 ^= h2 >>> 13; }
+      return String(prefix || 'draft') + ':' + h1.toString(36) + h2.toString(36) + ':' + s.length;
     }
 
     function sanitizeDraftState(state) {
       const slim = cloneState(state || createDefaultState());
       if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
       if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
-      slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
-      slim.lutId = '';
-      slim.lutTitle = '';
+      // Fix-4: keep LUT/double-exp metadata (title/mode/opacity/intensity/styleBlend)
+      // so restore can tell the user what to re-import; registry images cannot persist.
+      const de = slim.doubleExp || {};
+      slim._draftStripped = [];
+      if (slim.lutId || slim.lutTitle) slim._draftStripped.push('LUT' + (slim.lutTitle ? ' “' + String(slim.lutTitle).slice(0, 40) + '”' : ''));
+      if (de.enabled) slim._draftStripped.push('double-exposure overlay');
+      if ((slim.masks || []).some((m) => m && m.alphaData) || (slim.mask && slim.mask.alphaData)) slim._draftStripped.push('mask paint');
+      slim.doubleExp = { enabled: false, mode: de.mode || 'screen', opacity: de.opacity != null ? de.opacity : 50, imgId: '' };
+      slim.lutId = ''; // registry id is session-only; lutTitle kept for re-import prompt
       return slim;
     }
 

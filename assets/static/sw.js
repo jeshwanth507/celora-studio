@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v7";
+const CACHE_NAME = "celora-studio-v8"; // Fix-4 shell-only precache
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-studio.css",
@@ -17,25 +17,13 @@ const STATIC_ASSETS = [
   "/static/fonts/GeneralSans-Variable.woff2",
   "/static/fonts/JetBrainsMono-Variable.woff2",
   "/static/favicon.png",
-  "/static/icon-512.png",
-  "/static/apple-touch-icon.png",
-  "/static/manifest.webmanifest",
-  "/static/celora-app-showcase.jpg",
-  "/static/celora-auth-showcase.jpg",
-  "/static/celora-pricing-showcase.jpg",
-  "/static/celora_samples/sample_orig.jpg",
-  "/static/celora_samples/sample_painted_anime.jpg",
-  "/static/celora_samples/sample_stylized_3d.jpg",
-  "/static/celora_samples/sample_anime_cinema.jpg",
-  "/static/celora_samples/sample_shinkai.jpg",
-  "/static/celora_samples/sample_comic.jpg",
-  "/static/celora_samples/sample_cel.jpg"
-];
+  "/static/manifest.webmanifest"
+]; // Fix-4: showcase/sample/icon images runtime-cached, not atomic precache
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then((cache) => Promise.allSettled(STATIC_ASSETS.map((u) => cache.add(u)))) // Fix-4 one 404 must not kill install
       .then(() => self.skipWaiting())
   );
 });

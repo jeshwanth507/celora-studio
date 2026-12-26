@@ -516,7 +516,7 @@
       });
     }
     try {
-      const res = await celoraFetch('/api/history?limit=36&offset=0', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const res = await celoraFetch('/api/history?limit=60&offset=0', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) throw new Error('Sync failed');
       const data = await safeJson(res);
       if (typeof data.trash_count === 'number' && $('stTrashBadge')) {
@@ -550,8 +550,9 @@
     const seen = new Set();
     const combined = [];
     [...locals, ...cloudItems].forEach((p) => {
-      if (!p.url || seen.has(p.url)) return;
-      seen.add(p.url);
+      const key = p.jobId ? 'job:'+p.jobId : p.url; // Fix-4 signed URLs change; dedupe by job
+      if (!p.url || seen.has(key)) return;
+      seen.add(key);
       combined.push(p);
     });
     app.photos = combined;
@@ -1040,7 +1041,7 @@
     openEditor(photo, {
       tool: 'ai', aiTab: 'photo',
       aiStyle: hit ? hit.id : app.aiStyle,
-      remixKey: String(photo.jobId || photo.url || ''),
+      remixKey: String(photo.jobId || photo.url || ''), styleBlend: meta.styleBlend, // Fix-4
     });
     showToast(hit ? ('Remix ready — ' + hit.name + ' pre-selected') : 'Remix ready — pick a style');
   }
@@ -1465,7 +1466,7 @@
             app.state = E.mergePreset(E.createDefaultState(), saved.state);
             renderInspector();
             scheduleRender(true);
-            showToast('Restored unsaved edits — Undo/Reset to revert');
+            showToast('Restored unsaved edits' + ((saved.state._draftStripped||[]).length ? ' — re-import ' + saved.state._draftStripped.join(', ') : '') + ' — Undo/Reset to revert');
           }
         }).catch(() => {});
       }
@@ -1934,7 +1935,9 @@
         renderInspector();
         scheduleRender(true);
       });
-      const active = app.state.textOverlays[app.state.textOverlays.length - 1];
+      if (app._activeTextIdx == null || app._activeTextIdx >= app.state.textOverlays.length) app._activeTextIdx = app.state.textOverlays.length - 1;
+      if (app.state.textOverlays.length > 1) { const pr=document.createElement('div'); pr.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;'; pr.setAttribute('role','group'); pr.setAttribute('aria-label','Text layers'); app.state.textOverlays.forEach((layer,li)=>{const pb=document.createElement('button');pb.type='button';pb.className='pill-btn '+(li===app._activeTextIdx?'':'ghost');pb.style.minHeight='44px';pb.textContent=(li+1)+'. '+String(layer.text||'Text').slice(0,12);pb.setAttribute('aria-pressed',li===app._activeTextIdx?'true':'false');pb.addEventListener('click',()=>{app._activeTextIdx=li;renderInspector();});pr.appendChild(pb);}); body.appendChild(pr); }
+      const active = app.state.textOverlays[app._activeTextIdx];
       if (active) {
         body.appendChild(makeSlider('Size', active.size, 16, 120, 1, 46, '', (v, f) => { active.size = v; scheduleRender(f); }));
         body.appendChild(makeSlider('Position Y', Math.round(active.y * 100), 8, 94, 1, 84, '%', (v, f) => { active.y = v / 100; scheduleRender(f); }));
@@ -1944,7 +1947,7 @@
         ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
           const sw = document.createElement('button');
           sw.type = 'button';
-          sw.style.cssText = 'width:22px;height:22px;border-radius:999px;border:2px solid ' + (active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.25)') + ';background:' + hex + ';cursor:pointer;';
+          sw.setAttribute('aria-label','Text colour '+hex); sw.setAttribute('aria-pressed',active.color===hex?'true':'false'); sw.style.cssText = 'width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:2px solid ' + (active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.25)') + ';background:' + hex + ';cursor:pointer;';
           sw.addEventListener('click', () => { pushUndo(); active.color = hex; renderInspector(); scheduleRender(true); });
           cRow.appendChild(sw);
         });
@@ -1960,7 +1963,7 @@
         rmBtn.className = 'pill-btn ghost';
         rmBtn.style.cssText = 'font-size:11px;padding:4px 8px;color:#F87171;';
         rmBtn.textContent = 'Remove';
-        rmBtn.addEventListener('click', () => { pushUndo(); app.state.textOverlays.pop(); renderInspector(); scheduleRender(true); });
+        rmBtn.addEventListener('click', () => { pushUndo(); app.state.textOverlays.splice(app._activeTextIdx,1); app._activeTextIdx=Math.max(0,app.state.textOverlays.length-1); renderInspector(); scheduleRender(true); });
         cRow.appendChild(rmBtn);
         body.appendChild(cRow);
       }

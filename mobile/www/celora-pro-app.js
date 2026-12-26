@@ -105,6 +105,7 @@
     selectMode: false,
     selectedIds: new Set(),
     cloudAlbum: 'All photos',
+    deviceAlbum: 'Recents', deviceFilter: 'all', deviceSort: 'newest', // Fix-4 dead UI wired
     stylesFilter: 'All',
     devicePhotos: [],   // { id, src, name, date, isEdit, kind }
     cloudItems: [],     // loaded from /api/history
@@ -253,15 +254,23 @@
     if (!wasOpen) el.classList.add('open');
   }
 
+  let _sheetReturnFocus = null;
   function openSheet(id) {
     closeAllPopovers();
     const el = $(id);
-    if (el) el.classList.add('open');
+    if (!el) return;
+    _sheetReturnFocus = document.activeElement;
+    el.classList.add('open');
+    const panel = el.querySelector('.sheet-panel') || el;
+    panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
+    const first = panel.querySelector('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])');
+    if (first) setTimeout(()=>{try{first.focus();}catch(_){}},30);
+    panel.onkeydown = (ev) => { if (ev.key !== 'Tab') return; const f=[...panel.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null); if(!f.length)return; const firstEl=f[0],lastEl=f[f.length-1]; if(ev.shiftKey&&document.activeElement===firstEl){ev.preventDefault();lastEl.focus();} else if(!ev.shiftKey&&document.activeElement===lastEl){ev.preventDefault();firstEl.focus();} };
   }
-
   function closeSheet(id) {
     const el = $(id);
     if (el) el.classList.remove('open');
+    if (_sheetReturnFocus && _sheetReturnFocus.focus) { try{_sheetReturnFocus.focus();}catch(_){} _sheetReturnFocus=null; }
   }
 
   // Fix-2: in-app prompt sheet replaces window.prompt (look codes,
@@ -595,6 +604,7 @@
     haptic('LIGHT');
     openEditorWithSrc(item.src, item.name || 'Remix', item.file || null, () => {
       if (r.styleId) ed.aiSelectedStyle = r.styleId;
+      if (r.styleBlend != null && Number.isFinite(Number(r.styleBlend))) ed.state.styleBlend = Math.max(0, Math.min(100, Number(r.styleBlend))); // Fix-4 remix blend
       ed.aiMode = 'image';
       setEditorTier1('ai');
       showToast(r.styleId ? ('Remix ready — ' + r.styleName + ' pre-selected') : 'Remix ready — pick a style');
@@ -1112,7 +1122,15 @@
 
   function renderAllLibraries() {
     renderHome();
-    const devItems = app.devicePhotos;
+    let devItems = app.devicePhotos.slice();
+    if (app.deviceAlbum === 'Edits') devItems = devItems.filter((p) => p.isEdit);
+    else if (app.deviceAlbum === 'Imports') devItems = devItems.filter((p) => !p.isEdit);
+    if (app.deviceFilter === 'photos') devItems = devItems.filter((p) => p.kind !== 'video' && p.kind !== 'gif');
+    else if (app.deviceFilter === 'videos') devItems = devItems.filter((p) => p.kind === 'video' || p.kind === 'gif');
+    else if (app.deviceFilter === 'favorites') devItems = devItems.filter((p) => p.fav || (typeof isFavItem === 'function' && isFavItem(p)));
+    if (app.deviceSort === 'oldest') devItems.reverse();
+    else if (app.deviceSort === 'name') devItems.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+    if ($('deviceAlbumLabel')) $('deviceAlbumLabel').textContent = app.deviceAlbum;
     renderPhotoGrid($('devicePhotoGrid'), $('deviceEmptyState'), devItems, $('deviceCountLabel'));
     $('cloudAlbumLabel').textContent = app.cloudAlbum;
     updateMobRetentionBar();
@@ -1295,7 +1313,7 @@
             ed.state = Engine.mergePreset(Engine.createDefaultState(), saved.state);
             scheduleRender();
             renderEditorDrawer();
-            showToast('Restored unsaved edits — Undo/Reset to revert');
+            showToast('Restored unsaved edits' + ((saved.state._draftStripped||[]).length ? ' — re-import ' + saved.state._draftStripped.join(', ') : '') + ' — Undo/Reset to revert');
           }
         }).catch(() => {});
       }
@@ -2532,7 +2550,13 @@
           scheduleRender();
           renderEditorDrawer();
         });
-        const active = ed.state.textOverlays[ed.state.textOverlays.length - 1];
+        if (ed._activeTextIdx == null || ed._activeTextIdx >= ed.state.textOverlays.length) ed._activeTextIdx = ed.state.textOverlays.length - 1;
+        if (ed.state.textOverlays.length > 1) {
+          const pickRow = document.createElement('div'); pickRow.className = 'ed-aux-row'; pickRow.setAttribute('role','group'); pickRow.setAttribute('aria-label','Text layers');
+          ed.state.textOverlays.forEach((layer, li) => { const pb = document.createElement('button'); pb.type='button'; pb.className='ed-chip-btn'+(li===ed._activeTextIdx?' active':''); pb.textContent=(li+1)+'. '+String(layer.text||'Text').slice(0,12); pb.setAttribute('aria-pressed', li===ed._activeTextIdx?'true':'false'); pb.style.minHeight='44px'; pb.addEventListener('click',()=>{ed._activeTextIdx=li;renderEditorDrawer();}); pickRow.appendChild(pb); });
+          body.appendChild(pickRow);
+        }
+        const active = ed.state.textOverlays[ed._activeTextIdx];
         if (active) {
           body.appendChild(buildSlider({ label: 'Size', min: 16, max: 120, step: 1, def: 46, get: () => active.size, set: (v) => { active.size = v; } }));
           body.appendChild(buildSlider({ label: 'Pos Y', min: 8, max: 94, step: 1, def: 84, get: () => Math.round(active.y * 100), set: (v) => { active.y = v / 100; } }));
@@ -2541,7 +2565,7 @@
           ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
             const sw = document.createElement('button');
             sw.type = 'button';
-            sw.style.cssText = `width:26px;height:26px;border-radius:999px;border:2px solid ${active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.28)'};background:${hex};`;
+            sw.setAttribute('aria-label','Text colour '+hex); sw.setAttribute('aria-pressed', active.color===hex?'true':'false'); sw.style.cssText = `width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:2px solid ${active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.28)'};background:${hex};`;
             sw.addEventListener('click', () => { pushUndo(); active.color = hex; scheduleRender(); renderEditorDrawer(); });
             cRow.appendChild(sw);
           });
@@ -2554,7 +2578,7 @@
           delB.className = 'ed-chip-btn';
           delB.style.color = '#F87171';
           delB.textContent = 'Delete';
-          delB.addEventListener('click', () => { pushUndo(); ed.state.textOverlays.pop(); scheduleRender(); renderEditorDrawer(); });
+          delB.addEventListener('click', () => { pushUndo(); ed.state.textOverlays.splice(ed._activeTextIdx,1); ed._activeTextIdx=Math.max(0,ed.state.textOverlays.length-1); scheduleRender(); renderEditorDrawer(); });
           cRow.appendChild(delB);
           body.appendChild(cRow);
         }
@@ -3920,7 +3944,7 @@
       cloudGrid.innerHTML = Array.from({ length: 6 }, () => '<div class="celora-skeleton-card" aria-hidden="true"></div>').join('');
     }
     try {
-      const r = await dedupMobFetch(app.serverUrl + '/api/history?limit=36&offset=0', {
+      const r = await dedupMobFetch(app.serverUrl + '/api/history?limit=60&offset=0', {
         headers: { 'Authorization': 'Bearer ' + app.token },
       });
       const d = await r.json();
@@ -3943,7 +3967,7 @@
             kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
             badge: 'CLOUD',
           };
-        }).filter((x) => x.src);
+        }).filter((x) => x.src).filter((x,i,a)=>a.findIndex(y=>(y.jobId&&y.jobId===x.jobId)||y.src===x.src)===i); // Fix-4 dedupe
         renderAllLibraries();
       }
     } catch (_) {}
@@ -4495,6 +4519,10 @@
     $('fileCameraInput').addEventListener('change', (e) => { if (e.target.files[0]) handleImportedFile(e.target.files[0]); e.target.value = ''; });
 
     // Albums modal
+    // Fix-4: Device Album/Filter/Sort were dead controls — wire cycles with toast.
+    if ($('deviceAlbumBtn')) $('deviceAlbumBtn').addEventListener('click', () => { const opts=['Recents','Edits','Imports']; app.deviceAlbum=opts[(opts.indexOf(app.deviceAlbum)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Album: '+app.deviceAlbum); });
+    if ($('deviceFilterBtn')) $('deviceFilterBtn').addEventListener('click', () => { const opts=['all','photos','videos','favorites']; app.deviceFilter=opts[(opts.indexOf(app.deviceFilter)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Filter: '+app.deviceFilter); });
+    if ($('deviceSortBtn')) $('deviceSortBtn').addEventListener('click', () => { const opts=['newest','oldest','name']; app.deviceSort=opts[(opts.indexOf(app.deviceSort)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Sort: '+app.deviceSort); });
     $('cloudAlbumBtn').addEventListener('click', () => {
       const mount = $('albumsListMount');
       mount.innerHTML = '';

@@ -19,6 +19,16 @@ SHARED_PAIRS = [
     ("assets/static/js/celora-lottie.js", "mobile/www/celora-lottie.js"),
     ("assets/static/js/vendor/lottie_light.min.js", "mobile/www/vendor/lottie_light.min.js"),
     ("assets/static/lottie/celora-processing.json", "mobile/www/lottie/celora-processing.json"),
+    # Fix-4: guard every byte-identical shared copy (was 5 of ~25)
+    ("assets/static/js/celora-motion.js", "mobile/www/celora-motion.js"),
+    ("assets/static/js/celora-shared-fx.js", "mobile/www/celora-shared-fx.js"),
+    ("assets/static/css/celora-shared-fx.css", "mobile/www/celora-shared-fx.css"),
+    ("assets/static/js/celora-ui-kit.js", "mobile/www/celora-ui-kit.js"),
+    ("assets/static/fonts/ClashDisplay-Variable.woff2", "mobile/www/fonts/ClashDisplay-Variable.woff2"),
+    ("assets/static/fonts/GeneralSans-Variable.woff2", "mobile/www/fonts/GeneralSans-Variable.woff2"),
+    ("assets/static/fonts/JetBrainsMono-Variable.woff2", "mobile/www/fonts/JetBrainsMono-Variable.woff2"),
+    ("assets/static/favicon.svg", "mobile/www/icon.svg"),
+    ("assets/static/icon-512.png", "mobile/www/icon-512.png"),
 ]
 
 
