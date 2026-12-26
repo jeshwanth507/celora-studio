@@ -185,7 +185,9 @@
     removeStrokes: [],
     removeBusy: false,
     healUndoStack: [],
-    retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, busy: false },
+    retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, hair: 20, master: 100, busy: false },
+    portraitDepth: { blur: 45, relight: 25, bgGrade: 20, focusX: 50, focusY: 42, busy: false },
+    enhance: { denoise: 20, dehaze: 20, sharpen: 30, detail: 25, face: 60, bg: 60, restore: 0, colourise: 0, busy: false },
     expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
     upscale: { scale: 2, sharpen: 35, denoise: 20, busy: false },
     bgStudio: { mode: 'bokeh', blur: 28, busy: false },
@@ -3240,9 +3242,9 @@
     root.appendChild(head);
 
     const presets = [
-      { label: 'Natural', v: { smooth: 25, blemish: 20, brighten: 10, eyes: 20, teeth: 10 } },
-      { label: 'Studio', v: { smooth: 45, blemish: 35, brighten: 20, eyes: 35, teeth: 20 } },
-      { label: 'Editorial', v: { smooth: 60, blemish: 45, brighten: 28, eyes: 45, teeth: 25 } },
+      { label: 'Natural', v: { smooth: 25, blemish: 20, brighten: 10, eyes: 20, teeth: 10, hair: 15, master: 80 } },
+      { label: 'Studio', v: { smooth: 45, blemish: 35, brighten: 20, eyes: 35, teeth: 20, hair: 30, master: 100 } },
+      { label: 'Editorial', v: { smooth: 60, blemish: 45, brighten: 28, eyes: 45, teeth: 25, hair: 40, master: 100 } },
     ];
     const pRow = document.createElement('div');
     pRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;';
@@ -3264,6 +3266,23 @@
     root.appendChild(makeSlider('Face Glow', rt.brighten, 0, 100, 1, 15, '', (v) => { rt.brighten = v; }));
     root.appendChild(makeSlider('Eye Detail', rt.eyes, 0, 100, 1, 25, '', (v) => { rt.eyes = v; }));
     root.appendChild(makeSlider('Smile Brighten', rt.teeth, 0, 100, 1, 15, '', (v) => { rt.teeth = v; }));
+    root.appendChild(makeSlider('Hair Shine', rt.hair, 0, 100, 1, 20, '', (v) => { rt.hair = v; }));
+    root.appendChild(makeSlider('Overall Strength', rt.master, 0, 100, 1, 100, '', (v) => { rt.master = v; }));
+    const pdHead = document.createElement('div');
+    pdHead.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid var(--border);margin-bottom:8px;';
+    pdHead.innerHTML = '<strong style="font-size:14px;">Portrait Depth &amp; Relight</strong>';
+    root.appendChild(pdHead);
+    const pd = app.portraitDepth;
+    root.appendChild(makeSlider('Depth Blur', pd.blur, 0, 100, 1, 45, '', (v) => { pd.blur = v; }));
+    root.appendChild(makeSlider('Face Relight', pd.relight, 0, 100, 1, 25, '', (v) => { pd.relight = v; }));
+    root.appendChild(makeSlider('Background Grade', pd.bgGrade, 0, 100, 1, 20, '', (v) => { pd.bgGrade = v; }));
+    root.appendChild(makeSlider('Focus X', pd.focusX, 0, 100, 1, 50, '', (v) => { pd.focusX = v; }));
+    root.appendChild(makeSlider('Focus Y', pd.focusY, 0, 100, 1, 42, '', (v) => { pd.focusY = v; }));
+    const pdBtn = document.createElement('button');
+    pdBtn.className = 'pill-btn ghost'; pdBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;min-height:44px;';
+    pdBtn.disabled = !!pd.busy; pdBtn.textContent = pd.busy ? 'Applying Depth...' : 'Apply Depth Blur + Relight';
+    pdBtn.addEventListener('click', () => runWebBatchN('depth'));
+    root.appendChild(pdBtn);
 
     const runBtn = document.createElement('button');
     runBtn.className = 'pill-btn';
@@ -3297,6 +3316,8 @@
       fd.append('brighten', String(app.retouch.brighten));
       fd.append('eyes', String(app.retouch.eyes));
       fd.append('teeth', String(app.retouch.teeth));
+      fd.append('hair', String(app.retouch.hair || 0));
+      fd.append('master', String(app.retouch.master == null ? 100 : app.retouch.master));
       const res = await celoraFetch('/api/retouch', {
         method: 'POST', body: fd, credentials: 'include', headers: authHeaders(),
       });
@@ -3322,6 +3343,36 @@
       app.retouch.busy = false;
       renderInspector();
     }
+  }
+
+
+  async function runWebBatchN(kind) {
+    const cfg = kind === 'depth'
+      ? { state: app.portraitDepth, url: '/api/portrait-depth', file: 'depth_src.jpg',
+          fields: [['blur', app.portraitDepth.blur], ['relight', app.portraitDepth.relight], ['bg_grade', app.portraitDepth.bgGrade], ['focus_x', app.portraitDepth.focusX], ['focus_y', app.portraitDepth.focusY]],
+          ok: 'Portrait depth applied', fail: 'Portrait depth failed' }
+      : { state: app.enhance, url: '/api/enhance', file: 'enhance_src.jpg',
+          fields: [['denoise', app.enhance.denoise], ['dehaze', app.enhance.dehaze], ['sharpen', app.enhance.sharpen], ['detail', app.enhance.detail], ['face_strength', app.enhance.face], ['bg_strength', app.enhance.bg], ['restore', app.enhance.restore], ['colourise', app.enhance.colourise]],
+          ok: 'Enhance applied', fail: 'Enhance failed' };
+    if (cfg.state.busy || !app.sourceImg) return;
+    cfg.state.busy = true; renderInspector();
+    try {
+      const blob = dataUrlToBlob(E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 }));
+      const fd = new FormData(); fd.append('image', blob, cfg.file);
+      cfg.fields.forEach(([k, v]) => fd.append(k, String(v)));
+      const res = await celoraFetch(cfg.url, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const data = await safeJson(res);
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || cfg.fail);
+      pushHealUndo(app.sourceImg.src);
+      const outImg = new Image(); outImg.crossOrigin = 'anonymous';
+      outImg.onload = () => {
+        app.sourceImg = outImg;
+        E.renderToCanvas(outImg, $('stBeforeCanvas'), E.createDefaultState(), { maxDim: 1280 });
+        renderInspector(); scheduleRender(true); showToast(cfg.ok);
+      };
+      outImg.src = data.image_data;
+    } catch (err) { showToast(err.message || cfg.fail); }
+    finally { cfg.state.busy = false; renderInspector(); }
   }
 
   async function runGenerativeExpand() {
@@ -3400,6 +3451,21 @@
     upBtn.textContent = up.busy ? ('Upscaling ' + up.scale + 'x...') : ('Upscale ' + up.scale + 'x Now');
     upBtn.addEventListener('click', runAiUpscale);
     root.appendChild(upBtn);
+
+    const enHead = document.createElement('div');
+    enHead.style.cssText = 'margin-top:16px;padding-top:14px;border-top:1px solid var(--border);margin-bottom:10px;';
+    enHead.innerHTML = '<strong style="font-size:14px;">Enhance &amp; Old-Photo Restore</strong>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Denoise, dehaze, detail, face/background strength, restore and heuristic colourise.</div>';
+    root.appendChild(enHead);
+    const en = app.enhance;
+    [['Denoise','denoise',20],['Dehaze','dehaze',20],['Sharpen','sharpen',30],['Detail','detail',25],['Face Strength','face',60],['Background Strength','bg',60],['Old-Photo Restore','restore',0],['Colourise (heuristic)','colourise',0]].forEach(([lbl,key,def]) => {
+      root.appendChild(makeSlider(lbl, en[key], 0, 100, 1, def, '', (v) => { en[key] = v; }));
+    });
+    const enBtn = document.createElement('button');
+    enBtn.className = 'pill-btn'; enBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;min-height:44px;';
+    enBtn.disabled = !!en.busy; enBtn.textContent = en.busy ? 'Enhancing...' : 'Apply Enhance / Restore';
+    enBtn.addEventListener('click', () => runWebBatchN('enhance'));
+    root.appendChild(enBtn);
 
     // Pick #8: Background Remove & DSLR Bokeh Studio
     const bg = app.bgStudio;

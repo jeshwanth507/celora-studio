@@ -976,7 +976,7 @@ def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 2
     return out_b64
 
 
-def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: int = 15, eyes: int = 25, teeth: int = 15, request: gr.Request = None) -> str:
+def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: int = 15, eyes: int = 25, teeth: int = 15, hair: int = 0, master: int = 100, request: gr.Request = None) -> str:
     """16GB RAM Skin & YuNet Landmark-Aware Portrait Retouch (zero API quota)."""
     _verify_worker_auth(request)
     bgr = _decode_validated_b64(image_b64)
@@ -986,6 +986,9 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
     brighten = max(0, min(100, int(brighten or 0)))
     eyes = max(0, min(100, int(eyes or 0)))
     teeth = max(0, min(100, int(teeth or 0)))
+    hair = max(0, min(100, int(hair or 0)))
+    master = max(0, min(100, int(master if master is not None else 100)))
+    smooth = min(smooth, 85)  # identity guard
 
     h, w = bgr.shape[:2]
     out = bgr.astype(np.float32)
@@ -1076,11 +1079,129 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
                     hsv_m[..., 2] = np.clip(hsv_m[..., 2] + 22.0 * st * tc, 0, 255)
                     out[my1:my2, mx1:mx2] = cv2.cvtColor(hsv_m.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
 
-    _, enc = cv2.imencode(".jpg", np.clip(out, 0, 255).astype(np.uint8), [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+    if hair > 0:
+        hsv_h = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+        hair_bin = cv2.bitwise_and(cv2.inRange(hsv_h, np.array([0,0,0],np.uint8), np.array([180,255,95],np.uint8)), cv2.bitwise_not(skin_bin))
+        if face_dets:
+            zone = np.zeros((h,w), np.uint8)
+            for fd in face_dets:
+                fx,fy,fw,fh = fd["box"]
+                cv2.ellipse(zone,(fx+fw//2,max(0,fy+fh//3)),(int(fw*0.85),int(fh*0.85)),0,0,360,255,-1)
+            hair_bin = cv2.bitwise_and(hair_bin, zone)
+        ha = cv2.GaussianBlur(hair_bin.astype(np.float32)/255.0,(7,7),0)[...,None] * (hair/100.0) * 0.8
+        sharp_h = cv2.detailEnhance(np.clip(out,0,255).astype(np.uint8),sigma_s=6,sigma_r=0.18).astype(np.float32)
+        lifted_h = np.clip(sharp_h*(1.0+(hair/100.0)*0.10)+(hair/100.0)*4.0,0,255)
+        out = out*(1-ha)+lifted_h*ha
+    result = np.clip(out,0,255).astype(np.uint8)
+    if master < 100:
+        result = cv2.addWeighted(bgr, 1.0-master/100.0, result, master/100.0, 0)
+    _, enc = cv2.imencode(".jpg", result, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
     out_b64 = base64.b64encode(enc.tobytes()).decode("ascii")
     del bgr, out
     gc.collect()
     return json.dumps({"image_b64": out_b64, "faces": len(face_dets)})
+
+
+def _c100(v, d=0):
+    try: return max(0, min(100, int(float(v))))
+    except Exception: return d
+
+
+def portrait_depth_b64(image_b64, blur=45, relight=25, bg_grade=20, focus_x=50, focus_y=42, request: gr.Request = None) -> str:
+    """Batch N depth-style blur (subject matte + focus falloff) + relight."""
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
+    blur, relight, bg_grade = _c100(blur,45), _c100(relight,25), _c100(bg_grade,20)
+    focus_x, focus_y = _c100(focus_x,50), _c100(focus_y,42)
+    h, w = bgr.shape[:2]
+    subject = _subject_alpha_u8(bgr).astype(np.float32)/255.0
+    yy, xx = np.mgrid[0:h,0:w].astype(np.float32)
+    dist = np.sqrt(((xx/max(1,w))-focus_x/100.0)**2 + ((yy/max(1,h))-focus_y/100.0)**2)
+    depth_bg = np.clip((1.0-subject)*(0.55+np.clip(dist*1.4,0,0.65)),0,1)
+    out = bgr.astype(np.float32)
+    if blur > 0:
+        for frac, ksig in ((0.4,0.35),(0.7,0.7),(1.0,1.0)):
+            sigma = max(1.0,(blur/100.0)*18.0*ksig*(max(h,w)/900.0))
+            blurred = cv2.GaussianBlur(bgr,(0,0),sigma).astype(np.float32)
+            weight = np.clip((depth_bg-(frac-0.35))/0.35,0,1)[...,None]*(blur/100.0)
+            out = out*(1-weight)+blurred*weight
+    if bg_grade > 0:
+        bgw = ((1.0-subject)*(bg_grade/100.0))[...,None]
+        graded = out.copy(); graded[...,0]*=1.04; graded[...,2]*=0.94; graded*=0.94
+        out = out*(1-bgw)+graded*bgw
+    if relight > 0:
+        fm = np.zeros((h,w),np.float32)
+        dets = _detect_faces_detailed(bgr)
+        if dets:
+            for fd in dets:
+                fx,fy,fw,fh = fd["box"]
+                cv2.ellipse(fm,(fx+fw//2,fy+fh//2),(int(fw*0.75),int(fh*0.85)),0,0,360,1.0,-1)
+            fm = cv2.GaussianBlur(fm,(0,0),max(9,int(min(h,w)*0.04)))
+        else:
+            fm = subject
+        direction = np.clip(1.0-(xx/max(1,w)+yy/max(1,h))*0.5,0,1)
+        lit = out*(1.0+(relight/100.0)*0.22*direction)[...,None]
+        lit[...,2] += (relight/100.0)*4.0*direction
+        wgt = (fm*0.9)[...,None]
+        out = out*(1-wgt)+lit*wgt
+    _, enc = cv2.imencode(".jpg", np.clip(out,0,255).astype(np.uint8), [int(cv2.IMWRITE_JPEG_QUALITY),94])
+    return base64.b64encode(enc.tobytes()).decode("ascii")
+
+
+def enhance_b64(image_b64, denoise=20, dehaze=20, sharpen=30, detail=25, face_strength=60, bg_strength=60, restore=0, colourise=0, request: gr.Request = None) -> str:
+    """Batch N enhance/restore/colourise (heuristic colourise, face/bg strength)."""
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
+    denoise,dehaze,sharpen,detail = _c100(denoise,20),_c100(dehaze,20),_c100(sharpen,30),_c100(detail,25)
+    face_strength,bg_strength,restore,colourise = _c100(face_strength,60),_c100(bg_strength,60),_c100(restore),_c100(colourise)
+    h,w = bgr.shape[:2]
+    work = bgr.copy()
+    if restore > 0:
+        stretched = work.astype(np.float32)
+        for c in range(3):
+            lo,hi = np.percentile(stretched[...,c],[1,99])
+            if hi > lo+8: stretched[...,c] = np.clip((stretched[...,c]-lo)*255.0/(hi-lo),0,255)
+        med = cv2.medianBlur(work,5).astype(np.float32)
+        spot = np.clip((np.mean(np.abs(work.astype(np.float32)-med),axis=2,keepdims=True)-18)/40.0,0,1)
+        restored = stretched*(1-spot*0.7)+med*(spot*0.7)
+        a = restore/100.0
+        work = np.clip(work.astype(np.float32)*(1-a)+restored*a,0,255).astype(np.uint8)
+    if denoise > 0:
+        hl = max(3,int(round(3+denoise/100.0*7)))
+        work = cv2.fastNlMeansDenoisingColored(work,None,hl,hl+2,7,15)
+    enh = work.astype(np.float32)
+    if dehaze > 0:
+        lab = cv2.cvtColor(work,cv2.COLOR_BGR2LAB)
+        lab[...,0] = cv2.createCLAHE(clipLimit=2.0+dehaze/100.0*2.0,tileGridSize=(8,8)).apply(lab[...,0])
+        dehazed = cv2.cvtColor(lab,cv2.COLOR_LAB2BGR).astype(np.float32)
+        haze_w = np.clip(np.min(work,axis=2).astype(np.float32)/255.0,0,1)[...,None]
+        a = (dehaze/100.0)*(0.35+0.65*haze_w)
+        enh = enh*(1-a)+dehazed*a
+    if detail > 0:
+        det = cv2.detailEnhance(np.clip(enh,0,255).astype(np.uint8),sigma_s=8,sigma_r=0.12+detail/100.0*0.25).astype(np.float32)
+        a = detail/100.0*0.8; enh = enh*(1-a)+det*a
+    if sharpen > 0:
+        enh = enh + (enh-cv2.GaussianBlur(enh,(0,0),1.3))*(sharpen/100.0*1.1)
+    if colourise > 0:
+        hsv = cv2.cvtColor(np.clip(enh,0,255).astype(np.uint8),cv2.COLOR_BGR2HSV).astype(np.float32)
+        boost = (colourise/100.0)*(1.6 if float(np.mean(hsv[...,1]))<45 else 0.55)
+        hsv[...,1] = np.clip(hsv[...,1]*(1+boost)+(colourise/100.0)*14,0,255)
+        col = cv2.cvtColor(hsv.astype(np.uint8),cv2.COLOR_HSV2BGR).astype(np.float32)
+        lum = np.mean(col,axis=2,keepdims=True)/255.0
+        col[...,2] += (colourise/100.0)*9.0*lum[...,0]
+        col[...,0] += (colourise/100.0)*7.0*(1-lum[...,0])
+        enh = col
+    enh = np.clip(enh,0,255)
+    fm = np.zeros((h,w),np.float32)
+    dets = _detect_faces_detailed(bgr)
+    for fd in dets:
+        fx,fy,fw,fh = fd["box"]
+        cv2.ellipse(fm,(fx+fw//2,fy+fh//2),(int(fw*0.72),int(fh*0.82)),0,0,360,1.0,-1)
+    if dets: fm = cv2.GaussianBlur(fm,(0,0),max(7,int(min(h,w)*0.025)))
+    weight = (fm*(face_strength/100.0)+(1-fm)*(bg_strength/100.0))[...,None]
+    out = bgr.astype(np.float32)*(1-weight)+enh*weight
+    _, enc = cv2.imencode(".jpg", np.clip(out,0,255).astype(np.uint8), [int(cv2.IMWRITE_JPEG_QUALITY),94])
+    return base64.b64encode(enc.tobytes()).decode("ascii")
 
 
 @spaces.GPU(duration=15)
@@ -1182,14 +1303,24 @@ with gr.Blocks(title="Celora ONNX 16GB Engine") as demo:
     rt_in_br = gr.Number(value=15, visible=False)
     rt_in_ey = gr.Number(value=25, visible=False)
     rt_in_te = gr.Number(value=15, visible=False)
+    rt_in_ha = gr.Number(value=0, visible=False)
+    rt_in_ma = gr.Number(value=100, visible=False)
     rt_out_json = gr.Textbox(visible=False)
     rt_trigger = gr.Button(visible=False)
     rt_trigger.click(
         retouch_b64,
-        inputs=[rt_in_b64, rt_in_sm, rt_in_bl, rt_in_br, rt_in_ey, rt_in_te],
+        inputs=[rt_in_b64, rt_in_sm, rt_in_bl, rt_in_br, rt_in_ey, rt_in_te, rt_in_ha, rt_in_ma],
         outputs=rt_out_json,
         api_name="retouch",
     )
+
+    # Batch N hidden endpoints: enhance + portrait_depth
+    en_ins = [gr.Textbox(visible=False)] + [gr.Number(value=v, visible=False) for v in (20,20,30,25,60,60,0,0)]
+    en_out = gr.Textbox(visible=False); en_trigger = gr.Button(visible=False)
+    en_trigger.click(enhance_b64, inputs=en_ins, outputs=en_out, api_name="enhance")
+    pd_ins = [gr.Textbox(visible=False)] + [gr.Number(value=v, visible=False) for v in (45,25,20,50,42)]
+    pd_out = gr.Textbox(visible=False); pd_trigger = gr.Button(visible=False)
+    pd_trigger.click(portrait_depth_b64, inputs=pd_ins, outputs=pd_out, api_name="portrait_depth")
 
 if __name__ == "__main__":
     _start_neural_prewarm()

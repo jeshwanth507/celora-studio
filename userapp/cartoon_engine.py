@@ -1605,6 +1605,8 @@ def retouch_portrait_bgr(
     brighten: int = 15,
     eyes: int = 25,
     teeth: int = 15,
+    hair: int = 0,
+    master: int = 100,
     use_worker: bool = True,
 ) -> Tuple[np.ndarray, int]:
     """
@@ -1620,6 +1622,10 @@ def retouch_portrait_bgr(
     brighten = max(0, min(100, int(brighten)))
     eyes = max(0, min(100, int(eyes)))
     teeth = max(0, min(100, int(teeth)))
+    hair = max(0, min(100, int(hair)))
+    master = max(0, min(100, int(master)))
+    # Identity guard: never allow full-strength skin erase; cap effective smooth.
+    smooth = min(smooth, 85)
 
     # Try 16GB Hugging Face Space offload first (zero Render RAM, zero API quota)
     if use_worker:
@@ -1628,7 +1634,7 @@ def retouch_portrait_bgr(
             ok_e, enc_in = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 93])
             if ok_e:
                 b64_in = _b64.b64encode(enc_in.tobytes()).decode("ascii")
-                raw_res = _call_hf_space_fn("retouch", [b64_in, smooth, blemish, brighten, eyes, teeth], timeout_sec=60)
+                raw_res = _call_hf_space_fn("retouch", [b64_in, smooth, blemish, brighten, eyes, teeth, hair, master], timeout_sec=60)
                 if raw_res:
                     parsed = json.loads(raw_res) if raw_res.strip().startswith("{") else {"image_b64": raw_res, "faces": 0}
                     img_b64 = parsed.get("image_b64", "")
@@ -1730,7 +1736,26 @@ def retouch_portrait_bgr(
                     bright_m = cv2.cvtColor(hsv_m.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
                     out[my1:my2, mx1:mx2] = bright_m
 
-    return np.clip(out, 0, 255).astype(np.uint8), len(faces)
+    # 6. Hair shine/detail: dark, non-skin region above/around faces (heuristic).
+    if hair > 0:
+        hsv_h = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
+        hair_bin = cv2.inRange(hsv_h, np.array([0, 0, 0], np.uint8), np.array([180, 255, 95], np.uint8))
+        hair_bin = cv2.bitwise_and(hair_bin, cv2.bitwise_not(skin_bin))
+        if faces:
+            zone = np.zeros((h, w), np.uint8)
+            for (fx, fy, fw, fh) in faces:
+                cv2.ellipse(zone, (fx + fw // 2, max(0, fy + fh // 3)), (int(fw * 0.85), int(fh * 0.85)), 0, 0, 360, 255, -1)
+            hair_bin = cv2.bitwise_and(hair_bin, zone)
+        hair_alpha = cv2.GaussianBlur(hair_bin.astype(np.float32) / 255.0, (7, 7), 0)[..., None]
+        cur = np.clip(out, 0, 255).astype(np.uint8)
+        sharp_h = cv2.detailEnhance(cur, sigma_s=6, sigma_r=0.18).astype(np.float32)
+        lifted_h = np.clip(sharp_h * (1.0 + (hair / 100.0) * 0.10) + (hair / 100.0) * 4.0, 0, 255)
+        h_a = hair_alpha * (hair / 100.0) * 0.8
+        out = out * (1.0 - h_a) + lifted_h * h_a
+    result = np.clip(out, 0, 255).astype(np.uint8)
+    if master < 100:
+        result = cv2.addWeighted(img_bgr, 1.0 - master / 100.0, result, master / 100.0, 0)
+    return result, len(faces)
 
 
 def generative_expand_bgr(
@@ -2007,7 +2032,8 @@ def upscale_and_denoise_bgr(
         target_w = max(w, int(round(target_w * ratio)))
         target_h = max(h, int(round(target_h * ratio)))
 
-    up = cv2.resize(work, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
+    # Tiled Lanczos (512px tiles, 32px overlap) bounds peak RAM on x4.
+    up = _tiled_lanczos_bgr(work, target_w, target_h)
     if work is not img_bgr:
         del work
 
@@ -2096,3 +2122,177 @@ def background_studio_bgr(
     if not ok_enc:
         raise RuntimeError("Failed to encode studio backdrop image.")
     return enc.tobytes(), "image/jpeg"
+
+
+# =============================================================================
+# Batch N: portrait depth/relight, enhance/restore/colourise
+# =============================================================================
+
+def _clamp100(v, default=0):
+    try:
+        return max(0, min(100, int(float(v))))
+    except Exception:
+        return default
+
+
+def _tiled_lanczos_bgr(img_bgr, target_w, target_h, tile=512, overlap=32):
+    h, w = img_bgr.shape[:2]
+    if (target_w, target_h) == (w, h):
+        return img_bgr.copy()
+    sx, sy = target_w / float(w), target_h / float(h)
+    out = np.empty((target_h, target_w, 3), dtype=np.uint8)
+    for y0 in range(0, target_h, tile):
+        y1 = min(target_h, y0 + tile)
+        sy0 = max(0, int((y0 - overlap) / sy)); sy1 = min(h, int(np.ceil((y1 + overlap) / sy)))
+        for x0 in range(0, target_w, tile):
+            x1 = min(target_w, x0 + tile)
+            sx0 = max(0, int((x0 - overlap) / sx)); sx1 = min(w, int(np.ceil((x1 + overlap) / sx)))
+            patch = cv2.resize(img_bgr[sy0:sy1, sx0:sx1],
+                               (max(1, int(round((sx1 - sx0) * sx))), max(1, int(round((sy1 - sy0) * sy)))),
+                               interpolation=cv2.INTER_LANCZOS4)
+            oy = int(round(y0 - sy0 * sy)); ox = int(round(x0 - sx0 * sx))
+            out[y0:y1, x0:x1] = patch[oy:oy + (y1 - y0), ox:ox + (x1 - x0)]
+    return out
+
+
+def portrait_depth_bgr(img_bgr, blur=45, relight=25, bg_grade=20, focus_x=50, focus_y=42, use_worker=True):
+    """Depth-style portrait blur + relight. Subject matte + focus-distance
+    falloff (not a true depth model); subject stays sharp, background blurs
+    progressively. Returns (out_bgr, engine_used)."""
+    blur, relight, bg_grade = _clamp100(blur, 45), _clamp100(relight, 25), _clamp100(bg_grade, 20)
+    focus_x, focus_y = _clamp100(focus_x, 50), _clamp100(focus_y, 42)
+    if use_worker:
+        try:
+            import base64 as _b64
+            ok_e, enc = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 93])
+            if ok_e:
+                res = _call_hf_space_fn("portrait_depth", [_b64.b64encode(enc.tobytes()).decode("ascii"), blur, relight, bg_grade, focus_x, focus_y], timeout_sec=60)
+                if res:
+                    if "," in res: res = res.split(",", 1)[1]
+                    dec = cv2.imdecode(np.frombuffer(_b64.b64decode(res), np.uint8), cv2.IMREAD_COLOR)
+                    if dec is not None and dec.size:
+                        return dec, "hf_depth"
+        except Exception as exc:
+            logger.warning("HF portrait_depth unavailable (%s); local fallback.", exc)
+    h, w = img_bgr.shape[:2]
+    try:
+        alpha = cv2.imdecode(np.frombuffer(generate_auto_mask_png(img_bgr, target="subject"), np.uint8), cv2.IMREAD_GRAYSCALE)
+    except Exception:
+        alpha = None
+    if alpha is None or alpha.shape[:2] != (h, w):
+        alpha = np.zeros((h, w), np.uint8)
+        cv2.ellipse(alpha, (w // 2, int(h * 0.52)), (int(w * 0.32), int(h * 0.42)), 0, 0, 360, 255, -1)
+        alpha = cv2.GaussianBlur(alpha, (21, 21), 0)
+    subject = alpha.astype(np.float32) / 255.0
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    dist = np.sqrt(((xx / max(1, w)) - focus_x / 100.0) ** 2 + ((yy / max(1, h)) - focus_y / 100.0) ** 2)
+    depth_bg = np.clip((1.0 - subject) * (0.55 + np.clip(dist * 1.4, 0, 0.65)), 0, 1)
+    out = img_bgr.astype(np.float32)
+    if blur > 0:
+        # 3 blur levels composited by depth weight = progressive bokeh.
+        for frac, ksig in ((0.4, 0.35), (0.7, 0.7), (1.0, 1.0)):
+            sigma = max(1.0, (blur / 100.0) * 18.0 * ksig * (max(h, w) / 900.0))
+            blurred = cv2.GaussianBlur(img_bgr, (0, 0), sigma).astype(np.float32)
+            weight = np.clip((depth_bg - (frac - 0.35)) / 0.35, 0, 1)[..., None] * (blur / 100.0)
+            out = out * (1 - weight) + blurred * weight
+    if bg_grade > 0:
+        bgw = ((1.0 - subject) * (bg_grade / 100.0))[..., None]
+        graded = out.copy(); graded[..., 0] *= 1.04; graded[..., 2] *= 0.94; graded *= 0.94
+        out = out * (1 - bgw) + graded * bgw
+    if relight > 0:
+        faces = _detect_faces_bgr(img_bgr)
+        fm = np.zeros((h, w), np.float32)
+        if faces:
+            for (fx, fy, fw, fh) in faces:
+                cv2.ellipse(fm, (fx + fw // 2, fy + fh // 2), (int(fw * 0.75), int(fh * 0.85)), 0, 0, 360, 1.0, -1)
+            fm = cv2.GaussianBlur(fm, (0, 0), max(9, int(min(h, w) * 0.04)))
+        else:
+            fm = subject
+        # Directional relight: brighter toward upper-left, soft shadow lower-right.
+        direction = np.clip(1.0 - (xx / max(1, w) + yy / max(1, h)) * 0.5, 0, 1)
+        gain = 1.0 + (relight / 100.0) * 0.22 * direction
+        lit = out * gain[..., None]; lit[..., 2] += (relight / 100.0) * 4.0 * direction
+        wgt = (fm * 0.9)[..., None]
+        out = out * (1 - wgt) + lit * wgt
+    return np.clip(out, 0, 255).astype(np.uint8), "local_depth"
+
+
+def enhance_photo_bgr(img_bgr, denoise=20, dehaze=20, sharpen=30, detail=25,
+                      face_strength=60, bg_strength=60, restore=0, colourise=0, use_worker=True):
+    """Enhance/restore with separate face vs background strength.
+    Colourise is a heuristic warm/cool split-tone (not AI colourisation).
+    Returns (out_bgr, engine_used)."""
+    denoise, dehaze, sharpen, detail = _clamp100(denoise,20), _clamp100(dehaze,20), _clamp100(sharpen,30), _clamp100(detail,25)
+    face_strength, bg_strength = _clamp100(face_strength,60), _clamp100(bg_strength,60)
+    restore, colourise = _clamp100(restore), _clamp100(colourise)
+    if use_worker:
+        try:
+            import base64 as _b64
+            ok_e, enc = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+            if ok_e:
+                res = _call_hf_space_fn("enhance", [_b64.b64encode(enc.tobytes()).decode("ascii"), denoise, dehaze, sharpen, detail, face_strength, bg_strength, restore, colourise], timeout_sec=75)
+                if res:
+                    if "," in res: res = res.split(",", 1)[1]
+                    dec = cv2.imdecode(np.frombuffer(_b64.b64decode(res), np.uint8), cv2.IMREAD_COLOR)
+                    if dec is not None and dec.size:
+                        return dec, "hf_enhance"
+        except Exception as exc:
+            logger.warning("HF enhance unavailable (%s); local fallback.", exc)
+    h, w = img_bgr.shape[:2]
+    work = img_bgr.copy()
+    if restore > 0:
+        # Fade correction: per-channel percentile stretch, blended.
+        stretched = work.astype(np.float32)
+        for c in range(3):
+            lo, hi = np.percentile(stretched[..., c], [1, 99])
+            if hi > lo + 8:
+                stretched[..., c] = np.clip((stretched[..., c] - lo) * 255.0 / (hi - lo), 0, 255)
+        # Dust/scratch spot lift via median difference.
+        med = cv2.medianBlur(work, 5).astype(np.float32)
+        spot = np.clip((np.mean(np.abs(work.astype(np.float32) - med), axis=2, keepdims=True) - 18) / 40.0, 0, 1)
+        restored = stretched * (1 - spot * 0.7) + med * (spot * 0.7)
+        a = restore / 100.0
+        work = np.clip(work.astype(np.float32) * (1 - a) + restored * a, 0, 255).astype(np.uint8)
+    if denoise > 0:
+        hl = max(3, int(round(3 + denoise / 100.0 * 7)))
+        work = cv2.fastNlMeansDenoisingColored(work, None, hl, hl + 2, 7, 15)
+    enh = work.astype(np.float32)
+    if dehaze > 0:
+        # Dark-channel style haze lift + CLAHE on L, blended.
+        lab = cv2.cvtColor(work, cv2.COLOR_BGR2LAB)
+        clahe = cv2.createCLAHE(clipLimit=2.0 + dehaze / 100.0 * 2.0, tileGridSize=(8, 8))
+        lab[..., 0] = clahe.apply(lab[..., 0])
+        dehazed = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR).astype(np.float32)
+        dark = np.min(work, axis=2).astype(np.float32)
+        haze_w = np.clip(dark / 255.0, 0, 1)[..., None]
+        a = (dehaze / 100.0) * (0.35 + 0.65 * haze_w)
+        enh = enh * (1 - a) + dehazed * a
+    if detail > 0:
+        det = cv2.detailEnhance(np.clip(enh, 0, 255).astype(np.uint8), sigma_s=8, sigma_r=0.12 + detail / 100.0 * 0.25).astype(np.float32)
+        a = detail / 100.0 * 0.8
+        enh = enh * (1 - a) + det * a
+    if sharpen > 0:
+        blur = cv2.GaussianBlur(enh, (0, 0), 1.3)
+        enh = enh + (enh - blur) * (sharpen / 100.0 * 1.1)
+    if colourise > 0:
+        hsv = cv2.cvtColor(np.clip(enh, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32)
+        sat_mean = float(np.mean(hsv[..., 1]))
+        # Stronger on faded/B&W photos; gentle saturation + warm skin/cool shadow split.
+        boost = (colourise / 100.0) * (1.6 if sat_mean < 45 else 0.55)
+        hsv[..., 1] = np.clip(hsv[..., 1] * (1 + boost) + (colourise / 100.0) * 14, 0, 255)
+        col = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
+        lum = np.mean(col, axis=2, keepdims=True) / 255.0
+        col[..., 2] += (colourise / 100.0) * 9.0 * lum[..., 0]      # warm highlights (R)
+        col[..., 0] += (colourise / 100.0) * 7.0 * (1 - lum[..., 0])  # cool shadows (B)
+        enh = col
+    enh = np.clip(enh, 0, 255)
+    # Face vs background strength blend (identity guard on faces).
+    faces = _detect_faces_bgr(img_bgr)
+    fm = np.zeros((h, w), np.float32)
+    for (fx, fy, fw, fh) in faces:
+        cv2.ellipse(fm, (fx + fw // 2, fy + fh // 2), (int(fw * 0.72), int(fh * 0.82)), 0, 0, 360, 1.0, -1)
+    if faces:
+        fm = cv2.GaussianBlur(fm, (0, 0), max(7, int(min(h, w) * 0.025)))
+    weight = (fm * (face_strength / 100.0) + (1 - fm) * (bg_strength / 100.0))[..., None]
+    out = img_bgr.astype(np.float32) * (1 - weight) + enh * weight
+    return np.clip(out, 0, 255).astype(np.uint8), "local_enhance"

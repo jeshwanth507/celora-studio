@@ -2271,3 +2271,44 @@ class Fix3TrustSecurityTests(TestCase):
         self.assertEqual(r.status_code, 200)
         r_me = self.client.get("/api/auth/me", **self.auth)
         self.assertEqual(r_me.status_code, 401)
+
+
+class BatchNEnhanceDepthTests(TestCase):
+    def _img(self):
+        import numpy as np
+        img = np.full((160, 200, 3), 150, dtype=np.uint8)
+        img[40:120, 70:130] = (60, 90, 180)
+        img[::7, ::7] = 30
+        return img
+
+    def test_enhance_local_changes_and_face_bg_strength(self):
+        from unittest.mock import patch
+        from userapp.cartoon_engine import enhance_photo_bgr
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=None):
+            out, eng = enhance_photo_bgr(self._img(), denoise=30, dehaze=40, sharpen=40, detail=30, restore=50, colourise=50)
+            same, _ = enhance_photo_bgr(self._img(), face_strength=0, bg_strength=0)
+        self.assertEqual(eng, "local_enhance"); self.assertEqual(out.shape, self._img().shape)
+        self.assertTrue((same == self._img()).all())
+
+    def test_portrait_depth_local(self):
+        from unittest.mock import patch
+        from userapp.cartoon_engine import portrait_depth_bgr
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=None):
+            out, eng = portrait_depth_bgr(self._img(), blur=60, relight=40)
+        self.assertEqual(eng, "local_depth"); self.assertEqual(out.shape, self._img().shape)
+
+    def test_tiled_lanczos_x4_dims(self):
+        from userapp.cartoon_engine import _tiled_lanczos_bgr
+        out = _tiled_lanczos_bgr(self._img(), 800, 640)
+        self.assertEqual(out.shape, (640, 800, 3))
+
+    def test_retouch_hair_master_zero_is_identity(self):
+        from unittest.mock import patch
+        from userapp.cartoon_engine import retouch_portrait_bgr
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=None):
+            out, _ = retouch_portrait_bgr(self._img(), hair=60, master=0)
+        self.assertTrue((out == self._img()).all())
+
+    def test_enhance_depth_require_auth(self):
+        self.assertIn(self.client.post("/api/enhance", {}).status_code, (400, 401, 403))
+        self.assertIn(self.client.post("/api/portrait-depth", {}).status_code, (400, 401, 403))

@@ -180,7 +180,9 @@
     removeStrokes: [],
     removeBusy: false,
     healUndoStack: [],
-    retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, busy: false },
+    retouch: { smooth: 35, blemish: 25, brighten: 15, eyes: 25, teeth: 15, hair: 20, master: 100, busy: false },
+    portraitDepth: { blur: 45, relight: 25, bgGrade: 20, focusX: 50, focusY: 42, busy: false },
+    enhance: { denoise: 20, dehaze: 20, sharpen: 30, detail: 25, face: 60, bg: 60, restore: 0, colourise: 0, busy: false },
     expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
     upscale: { scale: 2, sharpen: 35, denoise: 20, busy: false },
     bgStudio: { mode: 'bokeh', blur: 28, busy: false },
@@ -1820,13 +1822,16 @@
         <button class="ed-chip-btn" data-rtp="editorial" style="flex:1;">Editorial</button>
       </div>
       <div id="mobRetouchSliders"></div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:var(--muted);font-weight:700;">PORTRAIT DEPTH &amp; RELIGHT</div>
+      <div id="mobDepthSliders"></div>
+      <button class="ed-chip-btn" id="mobDepthRunBtn" style="width:100%;min-height:44px;margin-bottom:10px;" ${ed.portraitDepth.busy ? 'disabled' : ''}>${ed.portraitDepth.busy ? 'Applying Depth...' : 'Apply Depth Blur + Relight'}</button>
       <button class="btn-blue" id="mobRetouchRunBtn" ${rt.busy ? 'disabled' : ''}>${rt.busy ? 'Retouching...' : 'Apply AI Retouch'}</button>
       ${ed.healUndoStack.length ? '<button class="ed-chip-btn" id="mobRetouchUndoBtn" style="width:100%;margin-top:8px;">Undo Last Edit</button>' : ''}
     `;
     const presets = {
-      natural:   { smooth: 25, blemish: 20, brighten: 10, eyes: 20, teeth: 10 },
-      studio:    { smooth: 45, blemish: 35, brighten: 20, eyes: 35, teeth: 20 },
-      editorial: { smooth: 60, blemish: 45, brighten: 28, eyes: 45, teeth: 25 },
+      natural:   { smooth: 25, blemish: 20, brighten: 10, eyes: 20, teeth: 10, hair: 15, master: 80 },
+      studio:    { smooth: 45, blemish: 35, brighten: 20, eyes: 35, teeth: 20, hair: 30, master: 100 },
+      editorial: { smooth: 60, blemish: 45, brighten: 28, eyes: 45, teeth: 25, hair: 40, master: 100 },
     };
     body.querySelectorAll('[data-rtp]').forEach((b) => {
       b.addEventListener('click', () => { Object.assign(rt, presets[b.dataset.rtp]); renderEditorDrawer(); });
@@ -1838,6 +1843,8 @@
       ['Face Glow', 'brighten'],
       ['Eye Detail', 'eyes'],
       ['Smile Brighten', 'teeth'],
+      ['Hair Shine', 'hair'],
+      ['Overall Strength', 'master'],
     ].forEach(([lbl, key]) => {
       const row = document.createElement('div');
       row.style.cssText = 'margin-bottom:9px;';
@@ -1847,6 +1854,15 @@
       inp.addEventListener('input', () => { rt[key] = parseInt(inp.value, 10) || 0; vEl.textContent = rt[key]; });
       sl.appendChild(row);
     });
+    const pd = ed.portraitDepth;
+    [['Depth Blur','blur'],['Face Relight','relight'],['Background Grade','bgGrade'],['Focus X','focusX'],['Focus Y','focusY']].forEach(([lbl,key]) => {
+      const row = document.createElement('div'); row.style.cssText='margin-bottom:9px;';
+      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${lbl}</span><span style="color:var(--muted);">${pd[key]}</span></div><input type="range" min="0" max="100" step="1" value="${pd[key]}" style="width:100%;min-height:44px;" aria-label="${lbl}" />`;
+      const vEl=row.querySelector('span:last-child'), inp=row.querySelector('input');
+      inp.addEventListener('input',()=>{pd[key]=parseInt(inp.value,10)||0;vEl.textContent=pd[key];});
+      $('mobDepthSliders').appendChild(row);
+    });
+    $('mobDepthRunBtn').addEventListener('click', runMobilePortraitDepth);
     $('mobRetouchRunBtn').addEventListener('click', runMobilePortraitRetouch);
     if ($('mobRetouchUndoBtn')) {
       $('mobRetouchUndoBtn').addEventListener('click', () => {
@@ -1869,6 +1885,8 @@
       fd.append('brighten', String(ed.retouch.brighten));
       fd.append('eyes', String(ed.retouch.eyes));
       fd.append('teeth', String(ed.retouch.teeth));
+      fd.append('hair', String(ed.retouch.hair || 0));
+      fd.append('master', String(ed.retouch.master == null ? 100 : ed.retouch.master));
       const r = await fetch(app.serverUrl + '/api/retouch', {
         method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
       });
@@ -1893,6 +1911,34 @@
       renderEditorDrawer();
     }
   }
+
+
+  async function runMobileBatchN(kind) {
+    const cfg = kind === 'depth'
+      ? { state: ed.portraitDepth, url: '/api/portrait-depth', file: 'depth_src.jpg',
+          fields: [['blur', ed.portraitDepth.blur], ['relight', ed.portraitDepth.relight], ['bg_grade', ed.portraitDepth.bgGrade], ['focus_x', ed.portraitDepth.focusX], ['focus_y', ed.portraitDepth.focusY]],
+          ok: 'Portrait depth applied', fail: 'Portrait depth failed' }
+      : { state: ed.enhance, url: '/api/enhance', file: 'enhance_src.jpg',
+          fields: [['denoise', ed.enhance.denoise], ['dehaze', ed.enhance.dehaze], ['sharpen', ed.enhance.sharpen], ['detail', ed.enhance.detail], ['face_strength', ed.enhance.face], ['bg_strength', ed.enhance.bg], ['restore', ed.enhance.restore], ['colourise', ed.enhance.colourise]],
+          ok: 'Enhance applied', fail: 'Enhance failed' };
+    if (cfg.state.busy || !ed.img) return;
+    cfg.state.busy = true; renderEditorDrawer();
+    try {
+      const blob = dataUrlToBlob(Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 }));
+      const fd = new FormData(); fd.append('image', blob, cfg.file);
+      cfg.fields.forEach(([k, v]) => fd.append(k, String(v)));
+      const r = await fetch(app.serverUrl + cfg.url, { method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || cfg.fail);
+      pushHealUndo(ed.img.src);
+      const outImg = new Image(); outImg.crossOrigin = 'anonymous';
+      outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast(cfg.ok); };
+      outImg.src = d.image_data;
+    } catch (err) { showToast(err.message || cfg.fail); }
+    finally { cfg.state.busy = false; renderEditorDrawer(); }
+  }
+  function runMobilePortraitDepth() { return runMobileBatchN('depth'); }
+  function runMobileEnhance() { return runMobileBatchN('enhance'); }
 
   function renderExpandDrawer(body) {
     const ex = ed.expand;
@@ -2141,6 +2187,9 @@
       </div>
       <button class="btn-blue" id="mobUpRunBtn" ${up.busy ? 'disabled' : ''}>${up.busy ? ('Upscaling ' + up.scale + 'x...') : ('Upscale ' + up.scale + 'x Now')}</button>
 
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-bottom:6px;">ENHANCE &amp; OLD-PHOTO RESTORE</div>
+      <div id="mobEnhanceSliders"></div>
+      <button class="btn-blue" id="mobEnhRunBtn" ${ed.enhance.busy ? 'disabled' : ''}>${ed.enhance.busy ? 'Enhancing...' : 'Apply Enhance / Restore'}</button>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-bottom:6px;">BACKGROUND &amp; DSLR BOKEH STUDIO</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
         ${[['bokeh','DSLR Bokeh'],['transparent','Transparent PNG'],['white','Pure White'],['obsidian','Obsidian Dark'],['gradient','Studio Glow']].map(([id, lbl]) =>
@@ -2160,6 +2209,15 @@
     $('mobUpSh').addEventListener('input', (e) => { up.sharpen = parseInt(e.target.value, 10) || 0; $('mobUpShVal').textContent = up.sharpen; });
     $('mobUpDn').addEventListener('input', (e) => { up.denoise = parseInt(e.target.value, 10) || 0; $('mobUpDnVal').textContent = up.denoise; });
     $('mobUpRunBtn').addEventListener('click', runMobileUpscale);
+    const en = ed.enhance;
+    [['Denoise','denoise'],['Dehaze','dehaze'],['Sharpen','sharpen'],['Detail','detail'],['Face Strength','face'],['Background Strength','bg'],['Old-Photo Restore','restore'],['Colourise (heuristic)','colourise']].forEach(([lbl,key]) => {
+      const row=document.createElement('div'); row.style.cssText='margin-bottom:8px;';
+      row.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span>${lbl}</span><span style="color:var(--muted);">${en[key]}</span></div><input type="range" min="0" max="100" step="1" value="${en[key]}" style="width:100%;min-height:44px;" aria-label="${lbl}" />`;
+      const vEl=row.querySelector('span:last-child'), inp=row.querySelector('input');
+      inp.addEventListener('input',()=>{en[key]=parseInt(inp.value,10)||0;vEl.textContent=en[key];});
+      $('mobEnhanceSliders').appendChild(row);
+    });
+    $('mobEnhRunBtn').addEventListener('click', runMobileEnhance);
     body.querySelectorAll('[data-mbg]').forEach((b) => b.addEventListener('click', () => { bg.mode = b.dataset.mbg; renderEditorDrawer(); }));
     if ($('mobBgBlur')) $('mobBgBlur').addEventListener('input', (e) => { bg.blur = parseInt(e.target.value, 10) || 28; $('mobBgBlurVal').textContent = bg.blur; });
     $('mobBgRunBtn').addEventListener('click', runMobileBgStudio);

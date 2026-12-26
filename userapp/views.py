@@ -3259,6 +3259,8 @@ def api_portrait_retouch(request):
     brighten = _p_int("brighten", 15)
     eyes = _p_int("eyes", 25)
     teeth = _p_int("teeth", 15)
+    hair = _p_int("hair", 0)
+    master = _p_int("master", 100)
 
     try:
         import base64 as _b64
@@ -3279,7 +3281,7 @@ def api_portrait_retouch(request):
         if usage_err:
             return usage_err
         out_bgr, faces_n = retouch_portrait_bgr(
-            img_bgr, smooth=smooth, blemish=blemish, brighten=brighten, eyes=eyes, teeth=teeth
+            img_bgr, smooth=smooth, blemish=blemish, brighten=brighten, eyes=eyes, teeth=teeth, hair=hair, master=master
         )
         ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
         if not ok_enc:
@@ -4052,3 +4054,84 @@ def public_share_page(request, token):
         "views_count": link.views_count + 1,
     }
     return render(request, "main/share_creation.html", ctx)
+
+
+# =============================================================================
+# Batch N: enhance/restore + portrait depth/relight
+# =============================================================================
+
+def _api_batch_n(request, kind, rate_key, max_hits, param_defaults, runner_name):
+    if request.method == "OPTIONS":
+        return _cors(JsonResponse({"ok": True}))
+    if request.method != "POST":
+        return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
+    user, err = _require_auth(request)
+    if err:
+        return err
+    ok_rl, rl_msg = _check_sliding_rate_limit(
+        f"{rate_key}:{user.id}", max_hits=max_hits, window_sec=600,
+        msg="Too many requests in a short period. Please wait a few minutes.")
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
+    up_img = request.FILES.get("image")
+    if not up_img:
+        return _cors(JsonResponse({"ok": False, "error": "Image is required."}, status=400))
+    v_err = _validate_upload(up_img, ALLOWED_IMAGE_EXTS, MAX_IMAGE_BYTES, "Image")
+    if v_err:
+        return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
+    params = {}
+    for key, default in param_defaults.items():
+        try:
+            params[key] = max(0, min(100, int(float(request.POST.get(key, default)))))
+        except (TypeError, ValueError):
+            params[key] = default
+    usage_event = None
+    try:
+        import base64 as _b64
+        import cv2
+        import numpy as np
+        from . import cartoon_engine as _ce
+        img_bgr = cv2.imdecode(np.frombuffer(up_img.read(), dtype=np.uint8), cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return _cors(JsonResponse({"ok": False, "error": "Invalid image payload."}, status=400))
+        h, w = img_bgr.shape[:2]
+        if h * w > 25_000_000:
+            return _cors(JsonResponse({"ok": False, "error": "Image resolution exceeds 25 MP limit."}, status=400))
+        usage_event, usage_err = _reserve_ai_usage(user, kind, request=request)
+        if usage_err:
+            return usage_err
+        out_bgr, engine_used = getattr(_ce, runner_name)(img_bgr, **params)
+        ok_enc, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        if not ok_enc:
+            _finish_ai_usage(usage_event, success=False)
+            return _cors(JsonResponse({"ok": False, "error": "Failed to encode image."}, status=500))
+        _audit(kind, request, user=user, detail=f"{kind} ({w}x{h}, engine={engine_used})")
+        _finish_ai_usage(usage_event, success=True)
+        return _cors(JsonResponse({
+            "ok": True,
+            "image_data": f"data:image/jpeg;base64,{_b64.b64encode(enc.tobytes()).decode('ascii')}",
+            "width": int(out_bgr.shape[1]), "height": int(out_bgr.shape[0]),
+            "engine_used": engine_used,
+        }))
+    except Exception:
+        if usage_event is not None:
+            _finish_ai_usage(usage_event, success=False)
+        logger.exception("%s failed", kind)
+        return _cors(JsonResponse({"ok": False, "error": "Processing failed. Please try again."}, status=500))
+
+
+@csrf_exempt
+def api_enhance_photo(request):
+    """Batch N enhance: denoise/dehaze/sharpen/detail, face/bg strength, restore/colourise."""
+    return _api_batch_n(request, "enhance_photo", "enhance", 30,
+        {"denoise": 20, "dehaze": 20, "sharpen": 30, "detail": 25,
+         "face_strength": 60, "bg_strength": 60, "restore": 0, "colourise": 0},
+        "enhance_photo_bgr")
+
+
+@csrf_exempt
+def api_portrait_depth(request):
+    """Batch N portrait depth blur + relight + background grade."""
+    return _api_batch_n(request, "portrait_depth", "depth", 30,
+        {"blur": 45, "relight": 25, "bg_grade": 20, "focus_x": 50, "focus_y": 42},
+        "portrait_depth_bgr")
