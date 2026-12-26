@@ -709,6 +709,21 @@
     </div>
   </div>
 
+
+  <!-- Fix-2: in-app prompt sheet (replaces window.prompt) -->
+  <div class="auth-screen" id="mobPromptSheet" role="dialog" aria-modal="true" aria-labelledby="mobPromptTitle" style="z-index:900;">
+    <div class="auth-card" style="max-width:360px;padding:20px;">
+      <div id="mobPromptTitle" style="font-size:17px;font-weight:700;margin-bottom:6px;">Prompt</div>
+      <div id="mobPromptSub" style="font-size:12.5px;color:#C7C7D1;line-height:1.5;margin-bottom:12px;display:none;"></div>
+      <div id="mobPromptFields"></div>
+      <button class="ed-chip-btn" id="mobPromptCopyBtn" style="width:100%;padding:10px;margin-bottom:8px;display:none;">Copy</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="ed-chip-btn" id="mobPromptCancelBtn" style="padding:10px;">Cancel</button>
+        <button class="btn-blue" id="mobPromptConfirmBtn" style="padding:10px;">Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Pill -->
   <div class="toast-pill" id="toastPill"></div>
 

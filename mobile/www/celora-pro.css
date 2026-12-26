@@ -678,11 +678,15 @@ button {
   pointer-events: none;
   z-index: 15;
 }
-.crop-overlay.show { display: block; pointer-events: auto; }
+/* Fix-2: overlay passes touches through; only the frame drags. */
+.crop-overlay.show { display: block; pointer-events: none; }
 .crop-frame {
   position: absolute;
   border: 1.5px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
 }
 .crop-grid {
   position: absolute;
@@ -695,16 +699,17 @@ button {
 }
 .crop-corner {
   position: absolute;
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
+  touch-action: none;
   border-color: #fff;
   border-style: solid;
   border-width: 0;
 }
-.crop-corner.tl { top: -2px; left: -2px; border-top-width: 3px; border-left-width: 3px; }
-.crop-corner.tr { top: -2px; right: -2px; border-top-width: 3px; border-right-width: 3px; }
-.crop-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 3px; border-left-width: 3px; }
-.crop-corner.br { bottom: -2px; right: -2px; border-bottom-width: 3px; border-right-width: 3px; }
+.crop-corner.tl { top: -2px; left: -2px; border-top-width: 3px; border-left-width: 3px; cursor: nwse-resize; }
+.crop-corner.tr { top: -2px; right: -2px; border-top-width: 3px; border-right-width: 3px; cursor: nesw-resize; }
+.crop-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 3px; border-left-width: 3px; cursor: nesw-resize; }
+.crop-corner.br { bottom: -2px; right: -2px; border-bottom-width: 3px; border-right-width: 3px; cursor: nwse-resize; }
 
 /* Editor Bottom Panel System */
 .ed-panel-wrap {

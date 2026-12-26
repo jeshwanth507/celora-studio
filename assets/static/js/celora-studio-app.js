@@ -1376,10 +1376,11 @@
         const draftKey = E.offlineStore.draftKey('web', photo.jobId || photo.id || photo.url || photo.title || 'photo');
         E.offlineStore.loadDraft(draftKey).then((saved) => {
           if (saved && saved.state && app.activePhoto === photo && app.editorOpen && !E.offlineStore.isStateModified(app.state)) {
+            pushUndo(); // Fix-2: Undo reverts the draft restore
             app.state = E.mergePreset(E.createDefaultState(), saved.state);
             renderInspector();
             scheduleRender(true);
-            showToast('Restored unsaved edits — Reset to revert');
+            showToast('Restored unsaved edits — Undo/Reset to revert');
           }
         }).catch(() => {});
       }
@@ -1395,7 +1396,7 @@
         const pr = E.BUILTIN_PRESETS.find((x) => x.id === o.presetId);
         if (pr) {
           pushUndo();
-          app.state = E.mergePreset(E.createDefaultState(), pr.adj);
+          app.state = E.applyPresetPreserving(app.state, pr.adj);
           completeCheck('edit');
         }
       }
@@ -1417,8 +1418,23 @@
   // Batch F: cap heal/source history (full data URLs) to bound memory.
   function pushHealUndo(src) {
     if (!src) return;
-    app.healUndoStack.push(src);
+    app.healUndoStack.push({ src, state: E.cloneState(app.state) });
     while (app.healUndoStack.length > 8) app.healUndoStack.shift();
+  }
+  function popHealUndo() {
+    const entry = app.healUndoStack.pop();
+    if (!entry) return null;
+    return typeof entry === 'string' ? { src: entry, state: null } : entry;
+  }
+  // Fix-2 (A4) web parity: geometry-baked AI source + no re-apply.
+  function aiSourceDataUrl(maxDim, quality) {
+    return E.exportImage(app.sourceImg, E.geometryOnlyState(app.state), {
+      format: 'image/jpeg', quality: quality || 0.94, maxDim: maxDim || 1600,
+    });
+  }
+  function adoptAiResultImage(img, opts) {
+    app.sourceImg = img;
+    app.state = E.resetGeometryAfterAi(app.state, opts || {});
   }
 
   function pushUndo() {
@@ -2203,9 +2219,9 @@
       const code = window.prompt('Paste a Celora Look Code (CELORA1:...):');
       if (!code) return;
       try {
-        const next = E.decodeLookRecipe(code);
+        const adj = E.decodeLookRecipeAdj(code);
         pushUndo();
-        app.state = next;
+        app.state = E.applyPresetPreserving(app.state, adj);
         renderInspector();
         scheduleRender(true);
         showToast('Look Code applied');
@@ -2228,7 +2244,7 @@
             let added = 0;
             arr.forEach((pr) => {
               if (pr && pr.name && pr.adj) {
-                app.userPresets.unshift({ id: 'up_' + Date.now() + '_' + added, name: String(pr.name).slice(0, 40), cat: 'Yours', adj: pr.adj });
+                app.userPresets.unshift({ id: 'up_' + Date.now() + '_' + added, name: String(pr.name).slice(0, 40), cat: 'Yours', adj: E.slimPresetAdj(pr.adj) });
                 added++;
               }
             });
@@ -2283,7 +2299,7 @@
           try {
             pushUndo();
             const adj = E.matchLookFromReference(refImg, app.sourceImg, 0.85);
-            app.state = E.mergePreset(E.createDefaultState(), adj);
+            app.state = E.applyPresetPreserving(app.state, adj);
             completeCheck('edit');
             renderInspector();
             scheduleRender(true);
@@ -2362,7 +2378,7 @@
       btn.innerHTML = '<span>' + pr.name + '</span><span style="font-size:11px;color:var(--muted);">' + (pr.cat || 'Custom') + '</span>';
       btn.addEventListener('click', () => {
         pushUndo();
-        app.state = E.mergePreset(E.createDefaultState(), pr.adj);
+        app.state = E.applyPresetPreserving(app.state, pr.adj);
         completeCheck('edit');
         scheduleRender(true);
         showToast('Applied ' + pr.name); if (window.CeloraMotion) window.CeloraMotion.triggerPresetPulse($('stMainCanvas'));
@@ -2400,11 +2416,16 @@
           app.state.straighten = 0;
           app.state.perspV = 0;
           app.state.perspH = 0;
+          app.state.rotate90 = 0;
+          app.state.flipH = false;
+          app.state.flipV = false;
         } else {
-          const imgR = app.sourceImg.naturalWidth / app.sourceImg.naturalHeight;
-          let w = 1, h = 1;
-          if (imgR > item.r) { w = item.r / imgR; } else { h = imgR / item.r; }
-          app.state.crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+          const rot = ((app.state.rotate90 || 0) % 360 + 360) % 360;
+          const swap = rot === 90 || rot === 270;
+          const bw = swap ? app.sourceImg.naturalHeight : app.sourceImg.naturalWidth;
+          const bh = swap ? app.sourceImg.naturalWidth : app.sourceImg.naturalHeight;
+          const cur = app.state.crop || { x: 0, y: 0, w: 1, h: 1 };
+          app.state.crop = E.cropRectForAspect(bw, bh, item.r, { x: cur.x + cur.w / 2, y: cur.y + cur.h / 2 });
         }
         scheduleRender(true);
       });
@@ -2602,7 +2623,7 @@
   function ensureMaskLayers() {
     if (!Array.isArray(app.state.masks) || !app.state.masks.length) {
       const seed = app.state.mask ? Object.assign(E.createMaskLayer(app.state.mask.type || 'radial', 'Mask 1'), app.state.mask) : E.createMaskLayer('radial', 'Mask 1');
-      seed.enabled = true;
+      seed.enabled = !!(app.state.mask && app.state.mask.enabled); // Fix-2 A7
       app.state.masks = [seed];
       app.state.activeMaskIndex = 0;
     }
@@ -2616,7 +2637,7 @@
     app.maskBusy = true;
     renderInspector();
     try {
-      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.9, maxDim: 1200 });
+      const baseDataUrl = aiSourceDataUrl(1200, 0.9);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'photo.jpg');
@@ -2649,8 +2670,7 @@
   }
 
   function renderMaskingInspector(root) {
-    const m = ensureMaskLayers();
-    if (!m.enabled) { m.enabled = true; scheduleRender(true); }
+    const m = ensureMaskLayers(); // Fix-2 A7: opening does not enable
 
     const head = document.createElement('div');
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;';
@@ -2658,7 +2678,7 @@
     root.appendChild(head);
     qs('#stResetMaskBtn', head).addEventListener('click', () => {
       pushUndo();
-      app.state.masks = [E.createMaskLayer('radial', 'Mask 1')];
+      const _rm = E.createMaskLayer('radial', 'Mask 1'); _rm.enabled = false; app.state.masks = [_rm];
       app.state.activeMaskIndex = 0;
       renderInspector();
       scheduleRender(true);
@@ -2708,7 +2728,7 @@
       vis.checked = !!layer.enabled;
       vis.title = 'Toggle mask visibility';
       vis.addEventListener('click', (ev) => ev.stopPropagation());
-      vis.addEventListener('change', () => { layer.enabled = vis.checked; scheduleRender(true); });
+      vis.addEventListener('change', () => { pushUndo(); layer.enabled = vis.checked; scheduleRender(true); });
       const title = document.createElement('span');
       title.style.cssText = 'flex:1;font-size:12px;font-weight:' + (isAct ? '600' : '400') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
       title.textContent = layer.name || ('Mask ' + (idx + 1));
@@ -2749,7 +2769,7 @@
         b.style.justifyContent = 'center';
         b.textContent = lbl;
         b.addEventListener('click', () => {
-          pushUndo(); m.type = id; m.enabled = true; renderInspector(); scheduleRender(true);
+          pushUndo(); m.type = id; renderInspector(); scheduleRender(true);
         });
         modes.appendChild(b);
       });
@@ -2871,18 +2891,19 @@
     undoHealBtn.disabled = !app.healUndoStack.length;
     undoHealBtn.textContent = 'Undo Heal';
     undoHealBtn.addEventListener('click', () => {
-      if (!app.healUndoStack.length) return;
-      const prevUrl = app.healUndoStack.pop();
+      const entry = popHealUndo();
+      if (!entry) return;
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         app.sourceImg = img;
+        if (entry.state) app.state = E.cloneState(entry.state);
         app.removeStrokes = [];
         renderInspector();
         scheduleRender(true);
         showToast('Reverted last removal');
       };
-      img.src = prevUrl;
+      img.src = entry.src;
     });
     acts.appendChild(clearBtn);
     acts.appendChild(undoHealBtn);
@@ -2894,7 +2915,7 @@
     app.removeBusy = true;
     renderInspector();
     try {
-      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(1600);
       const imgBlob = dataUrlToBlob(baseDataUrl);
 
       const cv = $('stEditorCanvas');
@@ -2937,7 +2958,7 @@
       const healedImg = new Image();
       healedImg.crossOrigin = 'anonymous';
       healedImg.onload = () => {
-        app.sourceImg = healedImg;
+        adoptAiResultImage(healedImg);
         app.removeStrokes = [];
         const bc = $('stBeforeCanvas');
         E.renderToCanvas(healedImg, bc, E.createDefaultState(), { maxDim: 1280 });
@@ -2957,12 +2978,13 @@
   }
 
   function undoLastSourceEdit() {
-    if (!app.healUndoStack.length) return;
-    const prevUrl = app.healUndoStack.pop();
+    const entry = popHealUndo();
+    if (!entry) return;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       app.sourceImg = img;
+      if (entry.state) app.state = E.cloneState(entry.state);
       app.removeStrokes = [];
       const bc = $('stBeforeCanvas');
       E.renderToCanvas(img, bc, E.createDefaultState(), { maxDim: 1280 });
@@ -2970,7 +2992,7 @@
       scheduleRender(true);
       showToast('Reverted last edit');
     };
-    img.src = prevUrl;
+    img.src = entry.src;
   }
 
   function renderRetouchInspector(root) {
@@ -3030,7 +3052,7 @@
     app.retouch.busy = true;
     renderInspector();
     try {
-      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(1600);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'portrait.jpg');
@@ -3049,7 +3071,7 @@
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
-        app.sourceImg = outImg;
+        adoptAiResultImage(outImg);
         const bc = $('stBeforeCanvas');
         E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
         renderInspector();
@@ -3071,7 +3093,7 @@
     app.expand.busy = true;
     renderInspector();
     try {
-      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1400 });
+      const baseDataUrl = aiSourceDataUrl(1400);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'expand_src.jpg');
@@ -3093,8 +3115,7 @@
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
-        app.sourceImg = outImg;
-        app.state.crop = { x: 0, y: 0, w: 1, h: 1 };
+        adoptAiResultImage(outImg, { frameChanged: true });
         const bc = $('stBeforeCanvas');
         E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
         renderInspector();
@@ -3199,7 +3220,7 @@
     app.upscale.busy = true;
     renderInspector();
     try {
-      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(2048);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'upscale_src.jpg');
@@ -3214,7 +3235,7 @@
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
-        app.sourceImg = outImg;
+        adoptAiResultImage(outImg);
         const bc = $('stBeforeCanvas');
         E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
         renderInspector();
@@ -3235,7 +3256,7 @@
     app.bgStudio.busy = true;
     renderInspector();
     try {
-      const baseDataUrl = E.exportImage(app.sourceImg, E.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(1600);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'bg_src.jpg');
@@ -3256,7 +3277,7 @@
         const outImg = new Image();
         outImg.crossOrigin = 'anonymous';
         outImg.onload = () => {
-          app.sourceImg = outImg;
+          adoptAiResultImage(outImg);
           const bc = $('stBeforeCanvas');
           E.renderToCanvas(outImg, bc, E.createDefaultState(), { maxDim: 1280 });
           renderInspector();
@@ -3929,7 +3950,7 @@
     $('stPresetConfirmBtn').addEventListener('click', () => {
       const name = ($('stPresetNameInput').value || '').trim();
       if (!name) return;
-      app.userPresets.unshift({ id: 'up_' + Date.now(), name, cat: 'Yours', adj: E.cloneState(app.state) });
+      app.userPresets.unshift({ id: 'up_' + Date.now(), name, cat: 'Yours', adj: E.slimPresetAdj(app.state) });
       saveJson('celora_st_presets', app.userPresets);
       scheduleWorkspaceSync();
       closePresetModal();
@@ -4022,10 +4043,23 @@
       }
     };
 
+    const clampWebPan = () => {
+      if (app.zoom <= 1.02) { app.panX = 0; app.panY = 0; return; }
+      const cv = $('stEditorCanvas');
+      const r = cv.getBoundingClientRect();
+      const sr = stage.getBoundingClientRect();
+      const maxX = Math.max(0, (r.width - sr.width) / 2) + 60;
+      const maxY = Math.max(0, (r.height - sr.height) / 2) + 60;
+      app.panX = Math.max(-maxX, Math.min(maxX, app.panX));
+      app.panY = Math.max(-maxY, Math.min(maxY, app.panY));
+    };
     stage.addEventListener('pointerdown', (ev) => {
       if (ev.target === $('stEditorCanvas')) {
+        // Fix-2: while painting, extra pointers never start pinch/pan.
+        if ((app.tool === 'masking' || app.tool === 'remove') && paintingCanvas) return;
         stagePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         if (stagePtrs.size === 2) {
+          if (brushModeActive()) { stagePtrs.delete(ev.pointerId); return; }
           // 2nd finger = pinch: cancel press-and-hold + painting.
           endBeforeHold();
           paintingCanvas = false;
@@ -4081,7 +4115,7 @@
         showToast('White balance sampled');
         return;
       }
-      if (app.zoom > 1 && ev.target.closest('#stCanvasWrap')) {
+      if (app.zoom > 1 && !brushModeActive() && ev.target.closest('#stCanvasWrap')) {
         panning = true;
         panStartX = ev.clientX - app.panX;
         panStartY = ev.clientY - app.panY;
@@ -4090,7 +4124,7 @@
     window.addEventListener('pointermove', (ev) => {
       if (stagePtrs.has(ev.pointerId)) {
         stagePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-        if (stagePtrs.size === 2) {
+        if (stagePtrs.size === 2 && !brushModeActive() && !paintingCanvas) {
           const pts = Array.from(stagePtrs.values());
           const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           app.zoom = Math.max(1, Math.min(4, pinchStartZoom * (dist / pinchStartDist)));
@@ -4102,6 +4136,7 @@
           }
           pinchMidX = midX; pinchMidY = midY;
           if (app.zoom <= 1.02) { app.zoom = 1; app.panX = 0; app.panY = 0; }
+          clampWebPan();
           updateZoomUI();
           return;
         }
@@ -4111,13 +4146,20 @@
         }
       }
       if (paintingCanvas) { applyCanvasPaint(ev, false); return; }
-      if (!panning) return;
+      if (!panning || brushModeActive()) return;
       app.panX = ev.clientX - panStartX;
       app.panY = ev.clientY - panStartY;
+      clampWebPan();
       updateZoomUI();
     });
     const onStagePtrEnd = (ev) => {
       if (ev && ev.pointerId !== undefined) stagePtrs.delete(ev.pointerId);
+      if (stagePtrs.size === 1 && app.zoom > 1 && !brushModeActive()) {
+        const remaining = Array.from(stagePtrs.values())[0];
+        panning = true;
+        panStartX = remaining.x - app.panX;
+        panStartY = remaining.y - app.panY;
+      }
       endBeforeHold();
       if (paintingCanvas) { paintingCanvas = false; renderInspector(); scheduleRender(true); }
       panning = false;

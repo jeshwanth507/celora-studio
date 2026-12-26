@@ -358,22 +358,167 @@
   function mergePreset(base, adj) {
     const out = cloneState(base);
     if (!adj) return out;
+    // Fix-2 (A17): deep-clone adj values so curve point arrays / nested
+    // objects are never shared with the preset/look source object.
+    const deep = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
     Object.keys(adj).forEach((k) => {
       if (k === 'grading' && adj.grading) {
         Object.keys(adj.grading).forEach((w) => {
-          out.grading[w] = Object.assign({}, out.grading[w], adj.grading[w]);
+          out.grading[w] = Object.assign({}, out.grading[w], deep(adj.grading[w]));
         });
       } else if (k === 'hsl' && adj.hsl) {
         Object.keys(adj.hsl).forEach((c) => {
-          out.hsl[c] = Object.assign({}, out.hsl[c], adj.hsl[c]);
+          out.hsl[c] = Object.assign({}, out.hsl[c], deep(adj.hsl[c]));
         });
       } else if (k === 'curves' && adj.curves) {
-        out.curves = Object.assign({}, out.curves, adj.curves);
+        out.curves = Object.assign({}, out.curves, deep(adj.curves));
       } else {
-        out[k] = adj[k];
+        out[k] = deep(adj[k]);
       }
     });
     return out;
+  }
+
+  // Fix-2 (A3): a colour preset/look must not wipe the user's crop,
+  // geometry, masks, text, LUT, double-exposure or style blend.
+  // Adjustment keys reset to default then take the preset's values
+  // (switching presets does not stack), preserved keys come from the
+  // current state unless the caller explicitly opts a key in via
+  // opts.includePreserved (e.g. a recipe that truly carries geometry).
+  const PRESERVED_STATE_KEYS = [
+    'crop', 'straighten', 'perspV', 'perspH', 'rotate90', 'flipH', 'flipV',
+    'mask', 'masks', 'activeMaskIndex', 'textOverlays',
+    'lutId', 'lutTitle', 'lutIntensity', 'doubleExp', 'styleBlend',
+  ];
+  function applyPresetPreserving(current, adj, opts) {
+    const include = new Set((opts && opts.includePreserved) || []);
+    const cleanAdj = {};
+    Object.keys(adj || {}).forEach((k) => {
+      if (PRESERVED_STATE_KEYS.indexOf(k) >= 0 && !include.has(k)) return;
+      cleanAdj[k] = adj[k];
+    });
+    const out = mergePreset(createDefaultState(), cleanAdj);
+    const cur = current || createDefaultState();
+    PRESERVED_STATE_KEYS.forEach((k) => {
+      if (include.has(k) && adj && adj[k] !== undefined) return; // explicit wins
+      if (cur[k] !== undefined) out[k] = JSON.parse(JSON.stringify(cur[k]));
+    });
+    return out;
+  }
+  // Strip preserved/geometry/layer keys before saving a custom preset,
+  // so applying it later cannot paste another photo's crop/masks/LUT.
+  function slimPresetAdj(state) {
+    const out = {};
+    Object.keys(state || {}).forEach((k) => {
+      if (PRESERVED_STATE_KEYS.indexOf(k) >= 0) return;
+      out[k] = JSON.parse(JSON.stringify(state[k]));
+    });
+    return out;
+  }
+  // Fix-2 (A4): geometry-only state for AI ops — crop/rotate/flip/
+  // straighten/perspective baked into the sent image, colour adjustments
+  // zeroed so they re-apply once on the result, no masks/text/LUT baked.
+  function geometryOnlyState(state) {
+    const out = createDefaultState();
+    const st = state || {};
+    if (st.crop) out.crop = Object.assign({}, st.crop);
+    out.straighten = st.straighten || 0;
+    out.perspV = st.perspV || 0;
+    out.perspH = st.perspH || 0;
+    out.rotate90 = st.rotate90 || 0;
+    out.flipH = !!st.flipH;
+    out.flipV = !!st.flipV;
+    return out;
+  }
+  function hasGeometry(state) {
+    const g = geometryOnlyState(state);
+    const c = g.crop || {};
+    return !!(c.x || c.y || (c.w != null && c.w !== 1) || (c.h != null && c.h !== 1) ||
+      g.straighten || g.perspV || g.perspH || g.rotate90 || g.flipH || g.flipV);
+  }
+  // After an AI result replaces the source, geometry is already baked
+  // into the pixels — reset it so it is not applied a second time.
+  // Masks/text/LUT/adjustments stay (same frame, except expand where
+  // alpha masks would stretch: those are disabled, not deleted).
+  function resetGeometryAfterAi(state, opts) {
+    const out = cloneState(state || createDefaultState());
+    out.crop = { x: 0, y: 0, w: 1, h: 1 };
+    out.straighten = 0; out.perspV = 0; out.perspH = 0;
+    out.rotate90 = 0; out.flipH = false; out.flipV = false;
+    if (opts && opts.frameChanged && Array.isArray(out.masks)) {
+      out.masks = out.masks.map((m) => (m && m.alphaData ? Object.assign({}, m, { enabled: false }) : m));
+    }
+    return out;
+  }
+  // Fix-2 (A5/C-06): pure crop math (stub-testable).
+  // baseW/baseH are the rotated frame dims; ratio is display w/h.
+  function cropRectForAspect(baseW, baseH, ratio, center) {
+    const bw = Math.max(1, baseW || 1), bh = Math.max(1, baseH || 1);
+    const r = Math.max(0.05, Math.min(20, Number(ratio) || 1));
+    const imgRatio = bw / bh;
+    let w = 1, h = 1;
+    if (r > imgRatio) h = imgRatio / r; else w = r / imgRatio;
+    const cx = center && Number.isFinite(center.x) ? center.x : 0.5;
+    const cy = center && Number.isFinite(center.y) ? center.y : 0.5;
+    return {
+      x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h,
+    };
+  }
+  // handle: 'move'|'tl'|'tr'|'bl'|'br'|'l'|'r'|'t'|'b'; dx/dy in frame
+  // fractions. aspect (display ratio) + baseRatio (baseW/baseH) lock ratio
+  // on corner/edge resizes. Min size 8% of frame per axis.
+  function resizeCropRect(crop, handle, dx, dy, aspect, baseRatio) {
+    const MIN = 0.08;
+    let { x, y, w, h } = crop || { x: 0, y: 0, w: 1, h: 1 };
+    dx = Number(dx) || 0; dy = Number(dy) || 0;
+    if (handle === 'move') {
+      x = clamp(x + dx, 0, 1 - w); y = clamp(y + dy, 0, 1 - h);
+      return { x, y, w, h };
+    }
+    let x1 = x, y1 = y, x2 = x + w, y2 = y + h;
+    if (handle.indexOf('l') >= 0) x1 += dx;
+    if (handle.indexOf('r') >= 0) x2 += dx;
+    if (handle.indexOf('t') >= 0) y1 += dy;
+    if (handle.indexOf('b') >= 0) y2 += dy;
+    x1 = clamp(x1, 0, 1 - MIN); x2 = clamp(x2, MIN, 1);
+    y1 = clamp(y1, 0, 1 - MIN); y2 = clamp(y2, MIN, 1);
+    if (x2 - x1 < MIN) { if (handle.indexOf('l') >= 0) x1 = x2 - MIN; else x2 = x1 + MIN; }
+    if (y2 - y1 < MIN) { if (handle.indexOf('t') >= 0) y1 = y2 - MIN; else y2 = y1 + MIN; }
+    w = x2 - x1; h = y2 - y1;
+    if (aspect && baseRatio) {
+      // display ratio = (w*baseW)/(h*baseH) = w*baseRatio/h
+      const wantH = (w * baseRatio) / aspect;
+      if (handle === 'l' || handle === 'r') {
+        const cy = y1 + h / 2; h = clamp(wantH, MIN, 1); y1 = clamp(cy - h / 2, 0, 1 - h);
+      } else if (wantH <= 1 && wantH >= MIN) {
+        if (handle.indexOf('t') >= 0) y1 = y2 - wantH; else y2 = y1 + wantH;
+        h = wantH;
+        if (y1 < 0) { y1 = 0; h = y2; }
+        if (y1 + h > 1) h = 1 - y1;
+      } else {
+        const wantW = (h * aspect) / baseRatio;
+        if (handle.indexOf('l') >= 0) x1 = x2 - wantW; else x2 = x1 + wantW;
+        w = clamp(wantW, MIN, 1); x1 = clamp(x1, 0, 1 - w);
+      }
+    }
+    return { x: clamp(x1, 0, 1 - MIN), y: clamp(y1, 0, 1 - MIN), w: clamp(w, MIN, 1), h: clamp(h, MIN, 1) };
+  }
+  // Fix-2 (C-04): pure Android Back decision (stub-testable). Flags are
+  // booleans gathered by the app; returns the single topmost action.
+  function resolveBackAction(f) {
+    const x = f || {};
+    if (x.promptSheet) return 'prompt-sheet';
+    if (x.authModal) return 'auth-modal';
+    if (x.authScreen) return x.authScreenClosable ? 'auth-screen' : 'exit';
+    if (x.progress) return 'progress-cancel';
+    if (x.mediaPlayer) return 'media-player';
+    if (x.popover) return 'popover';
+    if (x.editorSubModal) return 'editor-submodal';
+    if (x.selectMode) return 'select-mode';
+    if (x.sheet) return 'sheet';
+    if (x.editor) return 'editor';
+    if (x.tab && x.tab !== 'home') return 'tab-home';
+    return 'exit';
   }
 
   function clamp(v, lo, hi) {
@@ -2135,6 +2280,25 @@ void main() {
     LOOK_SAFE_KEYS.forEach((k) => {
       if (state && state[k] !== undefined && state[k] !== def[k]) diff[k] = state[k];
     });
+    if (state && state.curves) {
+      const defC = def.curves;
+      const cDiff = {};
+      ['rgb', 'r', 'g', 'b'].forEach((ch) => {
+        const cur = state.curves[ch];
+        if (Array.isArray(cur) && JSON.stringify(cur) !== JSON.stringify(defC[ch])) {
+          cDiff[ch] = cur.map((pt) => [Number(pt[0]) || 0, Number(pt[1]) || 0]);
+        }
+      });
+      if (Object.keys(cDiff).length) diff.curves = cDiff;
+    }
+    if (state && state.hsl) {
+      const hDiff = {};
+      Object.keys(state.hsl).forEach((ch) => {
+        const cur = state.hsl[ch];
+        if (cur && (cur.h || cur.s || cur.l)) hDiff[ch] = { h: cur.h || 0, s: cur.s || 0, l: cur.l || 0 };
+      });
+      if (Object.keys(hDiff).length) diff.hsl = hDiff;
+    }
     if (state && state.grading) {
       const gDiff = {};
       Object.keys(state.grading).forEach((w) => {
@@ -2151,7 +2315,7 @@ void main() {
   // Batch K fix: shared Look Codes are untrusted input — coerce + clamp
   // every field to its slider range, whitelist string enums, validate grading.
   const LOOK_RANGES = {
-    hdr: [0, 100], exposure: [-3, 3],
+    hdr: [0, 1], exposure: [-3, 3],
     contrast: [-100, 100], highlights: [-100, 100], shadows: [-100, 100],
     whites: [-100, 100], blacks: [-100, 100], bw: [0, 1],
     temp: [-100, 100], tint: [-100, 100], vibrance: [-100, 100], saturation: [-100, 100],
@@ -2166,7 +2330,7 @@ void main() {
   };
   const LOOK_GLOW_STYLES = ['Bloom', 'Diffusion', 'Halation', 'Motion', 'Streak'];
 
-  function decodeLookRecipe(code) {
+  function decodeLookRecipeAdj(code) {
     const raw = String(code || '').trim();
     if (raw.length > 20000) throw new Error('Look Code too large');
     if (!raw.startsWith('CELORA1:')) throw new Error('Invalid Look Code (must start with CELORA1:)');
@@ -2186,6 +2350,37 @@ void main() {
         if (Number.isFinite(v)) clean[k] = clamp(v, LOOK_RANGES[k][0], LOOK_RANGES[k][1]);
       }
     });
+    if (parsed.curves && typeof parsed.curves === 'object' && !Array.isArray(parsed.curves)) {
+      const curves = {};
+      ['rgb', 'r', 'g', 'b'].forEach((ch) => {
+        const pts = parsed.curves[ch];
+        if (!Array.isArray(pts) || pts.length < 2 || pts.length > 12) return;
+        const cleanPts = [];
+        let ok = true;
+        pts.forEach((pt) => {
+          if (!Array.isArray(pt) || pt.length < 2) { ok = false; return; }
+          const px = Number(pt[0]), py = Number(pt[1]);
+          if (!Number.isFinite(px) || !Number.isFinite(py)) { ok = false; return; }
+          cleanPts.push([clamp(px, 0, 1), clamp(py, 0, 1)]);
+        });
+        if (ok) curves[ch] = cleanPts;
+      });
+      if (Object.keys(curves).length) clean.curves = curves;
+    }
+    if (parsed.hsl && typeof parsed.hsl === 'object' && !Array.isArray(parsed.hsl)) {
+      const hsl = {};
+      HSL_CHANNELS.forEach((ch) => {
+        const cur = parsed.hsl[ch.id];
+        if (!cur || typeof cur !== 'object') return;
+        const hv = Number(cur.h), sv = Number(cur.s), lv = Number(cur.l);
+        hsl[ch.id] = {
+          h: Number.isFinite(hv) ? clamp(hv, -100, 100) : 0,
+          s: Number.isFinite(sv) ? clamp(sv, -100, 100) : 0,
+          l: Number.isFinite(lv) ? clamp(lv, -100, 100) : 0,
+        };
+      });
+      if (Object.keys(hsl).length) clean.hsl = hsl;
+    }
     if (parsed.grading && typeof parsed.grading === 'object' && !Array.isArray(parsed.grading)) {
       const g = {};
       ['shadows', 'midtones', 'highlights', 'global'].forEach((w) => {
@@ -2200,7 +2395,10 @@ void main() {
       });
       if (Object.keys(g).length) clean.grading = g;
     }
-    return mergePreset(createDefaultState(), clean);
+    return clean;
+  }
+  function decodeLookRecipe(code) {
+    return mergePreset(createDefaultState(), decodeLookRecipeAdj(code));
   }
 
   // Batch K: 2-4 Photo Smart Collage Renderer (client-side, zero quota)
@@ -2313,7 +2511,7 @@ void main() {
     function isStateModified(state) {
       if (!state) return false;
       const def = createDefaultState();
-      const keys = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'vibrance', 'saturation', 'bw', 'hdr', 'clarity', 'dehaze', 'texture', 'vignette', 'grain', 'glow', 'blur', 'sharpening', 'noiseLum', 'colorNoise', 'straighten', 'perspV', 'perspH', 'rotate90'];
+      const keys = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'vibrance', 'saturation', 'bw', 'hdr', 'clarity', 'dehaze', 'texture', 'vignette', 'vigMidpoint', 'vigFeather', 'grain', 'grainSize', 'grainRoughness', 'glow', 'glowRange', 'glowSpread', 'glowWarmth', 'blur', 'blurFeather', 'sharpening', 'sharpRadius', 'sharpDetail', 'sharpMasking', 'noiseLum', 'noiseDetail', 'noiseContrast', 'colorNoise', 'colorNoiseDetail', 'colorNoiseSmooth', 'opticCA', 'opticLens', 'straighten', 'perspV', 'perspH', 'rotate90'];
       for (let i = 0; i < keys.length; i++) {
         if (state[keys[i]] !== def[keys[i]]) return true;
       }
@@ -2324,6 +2522,11 @@ void main() {
       if (hasActiveGrading(state.grading)) return true;
       if (hasActiveHsl(state.hsl)) return true;
       if (state.lutId) return true;
+      if (state.styleBlend != null && state.styleBlend !== 100) return true;
+      if (state.doubleExp && state.doubleExp.enabled) return true;
+      if (state.mask && state.mask.enabled) return true;
+      if (state.wbMode && state.wbMode !== 'As shot') return true;
+      if (state.glowStyle && state.glowStyle !== 'Bloom' && state.glow) return true;
       if (state.crop && (state.crop.x || state.crop.y || (state.crop.w != null && state.crop.w !== 1) || (state.crop.h != null && state.crop.h !== 1))) return true;
       if (Array.isArray(state.masks) && state.masks.some((m) => m && m.enabled)) return true;
       return false;
@@ -2422,6 +2625,15 @@ void main() {
     preloadMaskAlpha,
     cloneState,
     mergePreset,
+    PRESERVED_STATE_KEYS,
+    applyPresetPreserving,
+    slimPresetAdj,
+    geometryOnlyState,
+    hasGeometry,
+    resetGeometryAfterAi,
+    cropRectForAspect,
+    resizeCropRect,
+    resolveBackAction,
     renderToCanvas,
     computeAutoAdjustments,
     computeWhiteBalanceFromPoint,
@@ -2438,6 +2650,7 @@ void main() {
     getOverlayImage,
     encodeLookRecipe,
     decodeLookRecipe,
+    decodeLookRecipeAdj,
     renderCollageDataUrl,
     isWebGL2Ready,
     offlineStore,

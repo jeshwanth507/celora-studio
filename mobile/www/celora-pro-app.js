@@ -134,6 +134,7 @@
     aiMode: 'image',    // image | video | gif
     aiSelectedStyle: 'cloud_ghibli',
     snapshotBeforeModal: null,
+    cropAspect: null, // Fix-2: locked display aspect while cropping (null = free)
     renderRaf: 0,
     isScrubbing: false,
     jobCancelled: false,
@@ -210,6 +211,96 @@
     if (el) el.classList.remove('open');
   }
 
+  // Fix-2: in-app prompt sheet replaces window.prompt (look codes,
+  // profile edit, referral link, delete-account OTP/password).
+  // fields: [{id,label,value,type,placeholder,multiline,readonly}]
+  let _promptSheetState = null;
+  function closePromptSheet(cancelled) {
+    const cfg = _promptSheetState;
+    _promptSheetState = null;
+    const el = $('mobPromptSheet');
+    if (el) el.classList.remove('open');
+    if (cancelled && cfg && cfg.onCancel) cfg.onCancel();
+  }
+  function askPromptSheet(cfg) {
+    return new Promise((resolve) => {
+      openPromptSheet(Object.assign({}, cfg, {
+        onConfirm: (values) => resolve(values),
+        onCancel: () => resolve(null),
+      }));
+    });
+  }
+  function openPromptSheet(cfg) {
+    const sheet = $('mobPromptSheet');
+    if (!sheet) { // very old cached HTML fallback
+      const v = window.prompt(cfg.title || '', (cfg.fields && cfg.fields[0] && cfg.fields[0].value) || '');
+      if (v !== null && cfg.onConfirm) cfg.onConfirm({ value: v });
+      return;
+    }
+    _promptSheetState = cfg;
+    $('mobPromptTitle').textContent = cfg.title || '';
+    const sub = $('mobPromptSub');
+    sub.textContent = cfg.sub || '';
+    sub.style.display = cfg.sub ? 'block' : 'none';
+    const mount = $('mobPromptFields');
+    mount.innerHTML = '';
+    (cfg.fields || []).forEach((f) => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'margin-bottom:10px;text-align:left;';
+      if (f.label) {
+        const lab = document.createElement('label');
+        lab.textContent = f.label;
+        lab.style.cssText = 'display:block;font-size:12px;color:var(--muted);margin-bottom:5px;';
+        lab.htmlFor = 'mobPrompt_' + f.id;
+        wrap.appendChild(lab);
+      }
+      const inp = document.createElement(f.multiline ? 'textarea' : 'input');
+      inp.id = 'mobPrompt_' + f.id;
+      inp.className = 'auth-field';
+      inp.style.cssText = 'margin:0;width:100%;box-sizing:border-box;' + (f.multiline ? 'min-height:84px;resize:vertical;word-break:break-all;' : '');
+      if (!f.multiline) inp.type = f.type || 'text';
+      if (f.placeholder) inp.placeholder = f.placeholder;
+      if (f.readonly) inp.readOnly = true;
+      inp.value = f.value || '';
+      wrap.appendChild(inp);
+      mount.appendChild(wrap);
+    });
+    $('mobPromptConfirmBtn').textContent = cfg.confirmLabel || 'Done';
+    const copyBtn = $('mobPromptCopyBtn');
+    copyBtn.style.display = cfg.copyValue ? 'block' : 'none';
+    sheet.classList.add('open');
+    const first = mount.querySelector('input,textarea');
+    if (first && !first.readOnly) setTimeout(() => first.focus(), 60);
+    else if (first) setTimeout(() => first.select(), 60);
+  }
+  function bindPromptSheet() {
+    if (!$('mobPromptSheet')) return;
+    $('mobPromptCancelBtn').addEventListener('click', () => closePromptSheet(true));
+    $('mobPromptCopyBtn').addEventListener('click', async () => {
+      const cfg = _promptSheetState;
+      if (!cfg || !cfg.copyValue) return;
+      try {
+        await navigator.clipboard.writeText(cfg.copyValue);
+        showToast(cfg.copyToast || 'Copied');
+      } catch (_) {
+        const inp = $('mobPromptFields').querySelector('input,textarea');
+        if (inp) { inp.focus(); inp.select(); }
+        showToast('Select the text and copy it');
+      }
+    });
+    $('mobPromptConfirmBtn').addEventListener('click', () => {
+      const cfg = _promptSheetState;
+      if (!cfg) return closePromptSheet();
+      const values = {};
+      (cfg.fields || []).forEach((f) => {
+        const inp = $('mobPrompt_' + f.id);
+        values[f.id] = inp ? inp.value : '';
+      });
+      closePromptSheet();
+      if (cfg.onConfirm) cfg.onConfirm(values);
+    });
+  }
+
   // Batch J: removed dead showComingSoon() helper (all tools live)
 
   function showProgress(title, sub, pct) {
@@ -222,6 +313,7 @@
   }
 
   function hideProgress() {
+    ed._aiJobRunning = false;
     closeSheet('progressModal');
   }
 
@@ -563,11 +655,11 @@
         : { path: 'Pictures/CeloraPRO/' + fname, data: b64, directory: 'EXTERNAL_STORAGE', recursive: true };
       try {
         await capFs.writeFile(primary);
-        return 'filesystem';
+        return o.documents ? 'documents' : 'gallery';
       } catch (_) {
         try {
           await capFs.writeFile({ path: fname, data: b64, directory: 'DOCUMENTS' });
-          return 'filesystem';
+          return 'documents';
         } catch (__) {
           if (capShare && capShare.share) {
             const written = await capFs.writeFile({ path: fname, data: b64, directory: 'CACHE' });
@@ -595,32 +687,7 @@
   async function mobSaveOneCreation(item, index, stamp) {
     const blob = await mobFetchCreationBlob(item);
     const fname = mobSaveFilename(item, blob, index, stamp);
-    const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
-    if (capFs && capFs.writeFile) {
-      const b64 = await mobBlobToBase64(blob);
-      if (!b64) throw new Error('encode failed');
-      await capFs.writeFile({
-        path: 'Pictures/CeloraPRO/' + fname,
-        data: b64,
-        directory: 'EXTERNAL_STORAGE',
-        recursive: true,
-      }).catch(async () => {
-        await capFs.writeFile({ path: fname, data: b64, directory: 'DOCUMENTS' });
-      });
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    try {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fname;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      await new Promise((r) => setTimeout(r, 350));
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    }
+    return mobSaveBlobToDevice(blob, fname);
   }
   async function executeMobBatchSave() {
     if (mobBatchSaveBusy || !app.selectedIds.size) return;
@@ -638,12 +705,16 @@
     const stamp = Date.now();
     const failedIds = [];
     let saved = 0;
+    let savedToDocs = 0;
+    let savedViaDownload = 0;
     try {
       for (let i = 0; i < items.length; i += 1) {
         showProgress('Saving creations', 'Saving ' + (i + 1) + ' of ' + items.length + '…',
           Math.round((i / items.length) * 100));
         try {
-          await mobSaveOneCreation(items[i], i, stamp);
+          const where = await mobSaveOneCreation(items[i], i, stamp);
+          if (where === 'documents') savedToDocs += 1;
+          if (where === 'download') savedToDocs += 0, savedViaDownload += 1;
           saved += 1;
         } catch (_) {
           failedIds.push(items[i].id);
@@ -664,7 +735,11 @@
       showToast('Saved ' + saved + ' of ' + items.length + ' — ' + failedIds.length + ' failed, still selected');
     } else {
       haptic('SUCCESS');
-      showToast('Saved ' + saved + (saved === 1 ? ' creation' : ' creations') + ' to device');
+      showToast(savedToDocs
+        ? 'Saved ' + saved + ' — ' + savedToDocs + ' to app documents (not in gallery)'
+        : savedViaDownload
+          ? 'Downloaded ' + saved + (saved === 1 ? ' creation' : ' creations')
+          : 'Saved ' + saved + (saved === 1 ? ' creation' : ' creations') + ' to Pictures/CeloraPRO');
       exitMobSelectMode();
     }
   }
@@ -1074,7 +1149,7 @@
             setEditorTier1('ai');
           } else {
             pushUndo();
-            ed.state = Engine.mergePreset(Engine.createDefaultState(), c.adj);
+            ed.state = Engine.applyPresetPreserving(ed.state, c.adj);
             scheduleRender();
             setEditorTier1('presets');
             showToast(`Applied "${c.name}" preset`);
@@ -1163,6 +1238,7 @@
         const openedSrc = src;
         Engine.offlineStore.loadDraft(draftKey).then((saved) => {
           if (saved && saved.state && ed.open && ed.srcUrl === openedSrc && !Engine.offlineStore.isStateModified(ed.state)) {
+            pushUndo(); // Fix-2: Undo reverts the draft restore itself
             ed.state = Engine.mergePreset(Engine.createDefaultState(), saved.state);
             scheduleRender();
             renderEditorDrawer();
@@ -1187,14 +1263,56 @@
   // Batch F: cap heal/source history (full data URLs) to avoid Android OOM.
   function pushHealUndo(src) {
     if (!src) return;
-    ed.healUndoStack.push(src);
+    // Fix-2: keep the pre-AI state too, so Undo Heal restores the
+    // geometry that belonged to the restored source image.
+    ed.healUndoStack.push({ src, state: Engine.cloneState(ed.state) });
     while (ed.healUndoStack.length > 8) ed.healUndoStack.shift();
+  }
+  function popHealUndo() {
+    const entry = ed.healUndoStack.pop();
+    if (!entry) return null;
+    return typeof entry === 'string' ? { src: entry, state: null } : entry;
+  }
+  function restoreHealUndo(onDone) {
+    const entry = popHealUndo();
+    if (!entry) return false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ed.img = img;
+      if (entry.state) ed.state = Engine.cloneState(entry.state);
+      if (onDone) onDone();
+      renderEditorDrawer();
+      scheduleRender(true);
+    };
+    img.src = entry.src;
+    return true;
   }
 
   function pushUndo() {
     ed.undoStack.push(Engine.cloneState(ed.state));
     if (ed.undoStack.length > 30) ed.undoStack.shift();
     ed.redoStack = [];
+  }
+  // Fix-2 (A2): Apply must push the PRE-change snapshot, not current.
+  function pushUndoSnapshot(snap) {
+    if (!snap) { pushUndo(); return; }
+    if (JSON.stringify(snap) === JSON.stringify(ed.state)) return; // no-op Apply
+    ed.undoStack.push(Engine.cloneState(snap));
+    if (ed.undoStack.length > 30) ed.undoStack.shift();
+    ed.redoStack = [];
+  }
+  // Fix-2 (A4): AI ops send the geometry-baked frame so painted masks /
+  // auto-mask alpha align with what the user sees.
+  function aiSourceDataUrl(maxDim, quality) {
+    return Engine.exportImage(ed.img, Engine.geometryOnlyState(ed.state), {
+      format: 'image/jpeg', quality: quality || 0.94, maxDim: maxDim || 1600,
+    });
+  }
+  function adoptAiResultImage(img, opts) {
+    ed.img = img;
+    ed.state = Engine.resetGeometryAfterAi(ed.state, opts || {});
+    ed.cropAspect = null;
   }
 
   function doUndo() {
@@ -1300,7 +1418,14 @@
     ed.renderRaf = requestAnimationFrame(() => {
       if (!ed.img) return;
       const maxDim = ed.isScrubbing ? 560 : (highRes ? 1280 : 880);
-      Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal, blendOriginal: ed.blendOriginal });
+      // Fix-2 (A5): while cropping, preview the FULL frame and let the
+      // frame overlay show the crop — no crop-of-a-crop double visual.
+      let renderState = ed.state;
+      if (!showOriginal && ed.tier1 === 'crop' && !ed.subModal) {
+        renderState = Engine.cloneState(ed.state);
+        renderState.crop = { x: 0, y: 0, w: 1, h: 1 };
+      }
+      Engine.renderToCanvas(ed.img, $('editorCanvas'), renderState, { maxDim, showOriginal: !!showOriginal, blendOriginal: ed.blendOriginal });
       if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
         const cv = $('editorCanvas');
         const rc = document.createElement('canvas');
@@ -1352,7 +1477,8 @@
       const seed = ed.state.mask
         ? Object.assign(Engine.createMaskLayer(ed.state.mask.type || 'radial', 'Mask 1'), ed.state.mask)
         : Engine.createMaskLayer('radial', 'Mask 1');
-      seed.enabled = true;
+      // Fix-2 (A7): opening Masking must not enable/dirty a mask.
+      seed.enabled = !!(ed.state.mask && ed.state.mask.enabled);
       ed.state.masks = [seed];
       ed.state.activeMaskIndex = 0;
     }
@@ -1366,7 +1492,7 @@
     ed.maskBusy = true;
     renderEditorDrawer();
     try {
-      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.9, maxDim: 1200 });
+      const baseDataUrl = aiSourceDataUrl(1200, 0.9); // geometry-baked: alpha aligns with cropped preview
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'photo.jpg');
@@ -1401,7 +1527,6 @@
 
   function renderMaskingDrawer(body) {
     const m = ensureMobileMaskLayers();
-    m.enabled = true;
     const isAiMask = m.type === 'subject' || m.type === 'sky' || m.type === 'background';
     const layerChips = ed.state.masks.map((l, idx) => {
       const act = idx === ed.state.activeMaskIndex;
@@ -1428,6 +1553,7 @@
         <button class="ed-chip-btn ${m.type === 'brush' ? 'active' : ''}" data-mm="brush" style="flex:1;">Brush</button>
       </div>` : ''}
       <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button class="ed-chip-btn ${m.enabled ? 'active' : ''}" id="mobMaskOnBtn" style="flex:1;">${m.enabled ? '● Enabled' : '○ Disabled'}</button>
         <button class="ed-chip-btn ${m.overlay ? 'active' : ''}" id="mobMaskOvBtn" style="flex:1;">Red Overlay</button>
         <button class="ed-chip-btn ${m.invert ? 'active' : ''}" id="mobMaskInvBtn" style="flex:1;">Invert</button>
         ${(m.type === 'brush' || isAiMask) ? `<button class="ed-chip-btn ${ed.maskErase ? 'active' : ''}" id="mobMaskEraseBtn" style="flex:1;">${ed.maskErase ? 'Erase (-)' : 'Brush (+)'}</button>` : ''}
@@ -1467,8 +1593,9 @@
       b.addEventListener('click', () => { pushUndo(); m.type = b.dataset.mm; renderEditorDrawer(); scheduleRender(true); });
     });
     $('mobResetMaskBtn').addEventListener('click', () => {
-      pushUndo(); ed.state.masks = [Engine.createMaskLayer('radial', 'Mask 1')]; ed.state.activeMaskIndex = 0; renderEditorDrawer(); scheduleRender(true); showToast('Masks reset');
+      pushUndo(); const _rm = Engine.createMaskLayer('radial', 'Mask 1'); _rm.enabled = false; ed.state.masks = [_rm]; ed.state.activeMaskIndex = 0; renderEditorDrawer(); scheduleRender(true); showToast('Masks reset');
     });
+    $('mobMaskOnBtn').addEventListener('click', () => { pushUndo(); m.enabled = !m.enabled; renderEditorDrawer(); scheduleRender(true); });
     $('mobMaskOvBtn').addEventListener('click', () => { m.overlay = !m.overlay; renderEditorDrawer(); scheduleRender(true); });
     $('mobMaskInvBtn').addEventListener('click', () => { pushUndo(); m.invert = !m.invert; renderEditorDrawer(); scheduleRender(true); });
     if ($('mobMaskEraseBtn')) {
@@ -1482,8 +1609,12 @@
       row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${lbl}</span><span style="color:var(--muted);">${step < 1 ? Number(val).toFixed(2) : Math.round(val)}</span></div><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" style="width:100%;" />`;
       const vEl = row.querySelector('span:last-child');
       const inp = row.querySelector('input');
-      inp.addEventListener('input', () => { const v = parseFloat(inp.value); vEl.textContent = step < 1 ? v.toFixed(2) : Math.round(v); onCh(v, false); });
-      inp.addEventListener('change', () => onCh(parseFloat(inp.value), true));
+      let undoArmed = false;
+      const armUndo = () => { if (!undoArmed && lbl !== 'Brush Size') { pushUndo(); undoArmed = true; } };
+      inp.addEventListener('pointerdown', armUndo);
+      inp.addEventListener('keydown', armUndo);
+      inp.addEventListener('input', () => { armUndo(); const v = parseFloat(inp.value); vEl.textContent = step < 1 ? v.toFixed(2) : Math.round(v); onCh(v, false); });
+      inp.addEventListener('change', () => { undoArmed = false; onCh(parseFloat(inp.value), true); });
       sl.appendChild(row);
     };
     if (m.type === 'brush' || isAiMask) addSl('Brush Size', Math.round(ed.maskBrushSize * 100), 2, 20, 1, (v) => { ed.maskBrushSize = v / 100; });
@@ -1534,12 +1665,7 @@
     $('mobRemSize').addEventListener('input', (e) => { ed.removeBrushSize = parseFloat(e.target.value) / 100; $('mobRemSizeVal').textContent = e.target.value; });
     $('mobRemClearBtn').addEventListener('click', () => { ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); });
     $('mobRemUndoBtn').addEventListener('click', () => {
-      if (!ed.healUndoStack.length) return;
-      const prev = ed.healUndoStack.pop();
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => { ed.img = img; ed.removeStrokes = []; renderEditorDrawer(); scheduleRender(true); showToast('Reverted removal'); };
-      img.src = prev;
+      restoreHealUndo(() => { ed.removeStrokes = []; showToast('Reverted removal'); });
     });
     $('mobRemRunBtn').addEventListener('click', runMobileObjectRemove);
   }
@@ -1549,7 +1675,7 @@
     ed.removeBusy = true;
     renderEditorDrawer();
     try {
-      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(1600);
       const imgBlob = dataUrlToBlob(baseDataUrl);
       const cv = $('editorCanvas');
       const alphaC = document.createElement('canvas');
@@ -1591,7 +1717,7 @@
       const healed = new Image();
       healed.crossOrigin = 'anonymous';
       healed.onload = () => {
-        ed.img = healed;
+        adoptAiResultImage(healed);
         ed.removeStrokes = [];
         renderEditorDrawer();
         scheduleRender(true);
@@ -1648,12 +1774,7 @@
     $('mobRetouchRunBtn').addEventListener('click', runMobilePortraitRetouch);
     if ($('mobRetouchUndoBtn')) {
       $('mobRetouchUndoBtn').addEventListener('click', () => {
-        if (!ed.healUndoStack.length) return;
-        const prev = ed.healUndoStack.pop();
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => { ed.img = img; renderEditorDrawer(); scheduleRender(true); showToast('Reverted edit'); };
-        img.src = prev;
+        restoreHealUndo(() => showToast('Reverted edit'));
       });
     }
   }
@@ -1663,7 +1784,7 @@
     ed.retouch.busy = true;
     renderEditorDrawer();
     try {
-      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(1600);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'portrait.jpg');
@@ -1681,7 +1802,7 @@
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
-        ed.img = outImg;
+        adoptAiResultImage(outImg);
         renderEditorDrawer();
         scheduleRender(true);
         haptic('LIGHT');
@@ -1732,12 +1853,7 @@
     $('mobExpRunBtn').addEventListener('click', runMobileGenerativeExpand);
     if ($('mobExpUndoBtn')) {
       $('mobExpUndoBtn').addEventListener('click', () => {
-        if (!ed.healUndoStack.length) return;
-        const prev = ed.healUndoStack.pop();
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => { ed.img = img; renderEditorDrawer(); scheduleRender(true); showToast('Reverted edit'); };
-        img.src = prev;
+        restoreHealUndo(() => showToast('Reverted edit'));
       });
     }
   }
@@ -1747,7 +1863,7 @@
     ed.expand.busy = true;
     renderEditorDrawer();
     try {
-      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1400 });
+      const baseDataUrl = aiSourceDataUrl(1400);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'expand_src.jpg');
@@ -1770,8 +1886,7 @@
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
       outImg.onload = () => {
-        ed.img = outImg;
-        ed.state.crop = { x: 0, y: 0, w: 1, h: 1 };
+        adoptAiResultImage(outImg, { frameChanged: true });
         renderEditorDrawer();
         scheduleRender(true);
         haptic('LIGHT');
@@ -1831,12 +1946,7 @@
     $('mobBgRunBtn').addEventListener('click', runMobileBgStudio);
     if ($('mobEnhUndoBtn')) {
       $('mobEnhUndoBtn').addEventListener('click', () => {
-        if (!ed.healUndoStack.length) return;
-        const prev = ed.healUndoStack.pop();
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => { ed.img = img; renderEditorDrawer(); scheduleRender(true); showToast('Reverted edit'); };
-        img.src = prev;
+        restoreHealUndo(() => showToast('Reverted edit'));
       });
     }
   }
@@ -1847,7 +1957,7 @@
     ed.upscale.busy = true;
     renderEditorDrawer();
     try {
-      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(2048);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'upscale_src.jpg');
@@ -1862,7 +1972,7 @@
       pushHealUndo(ed.img.src);
       const outImg = new Image();
       outImg.crossOrigin = 'anonymous';
-      outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Upscaled ' + d.scale + 'x (' + d.width + '×' + d.height + ')'); };
+      outImg.onload = () => { adoptAiResultImage(outImg); renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Upscaled ' + d.scale + 'x (' + d.width + '×' + d.height + ')'); };
       outImg.src = d.image_data;
     } catch (err) {
       showToast(err.message || 'Upscale failed');
@@ -1877,7 +1987,7 @@
     ed.bgStudio.busy = true;
     renderEditorDrawer();
     try {
-      const baseDataUrl = Engine.exportImage(ed.img, Engine.createDefaultState(), { format: 'image/jpeg', quality: 0.94, maxDim: 1600 });
+      const baseDataUrl = aiSourceDataUrl(1600);
       const blob = dataUrlToBlob(baseDataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'bg_src.jpg');
@@ -1896,7 +2006,7 @@
         pushHealUndo(ed.img.src);
         const outImg = new Image();
         outImg.crossOrigin = 'anonymous';
-        outImg.onload = () => { ed.img = outImg; renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Studio backdrop applied'); };
+        outImg.onload = () => { adoptAiResultImage(outImg); renderEditorDrawer(); scheduleRender(true); haptic('LIGHT'); showToast('Studio backdrop applied'); };
         outImg.src = d.image_data;
       }
     } catch (err) {
@@ -1913,9 +2023,7 @@
       openProGate('Object Remove & Heal');
       return;
     }
-    if (t1 === 'masking' && ed.state && ed.state.mask) {
-      ed.state.mask.enabled = true;
-    }
+    // Fix-2 (A7): entering Masking does not enable any mask.
     ed.tier1 = t1;
     ed.subModal = null;
     ed.wbEyedropper = false;
@@ -1930,7 +2038,11 @@
       setConfirmMode(false);
     }
     renderEditorDrawer();
-    if (t1 === 'crop') setTimeout(positionCropFrame, 30);
+    if (t1 === 'crop') {
+      ed.zoom = 1; ed.panX = 0; ed.panY = 0; applyCanvasTransform();
+      scheduleRender(true);
+      setTimeout(positionCropFrame, 60);
+    }
   }
 
   function setEditorTier2(t2) {
@@ -2512,7 +2624,7 @@
         item.className = 'thumb-item' + (ed.state.profile === p.id ? ' active' : '');
         item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas>${isFav ? '<span class="thumb-fav">★</span>' : ''}</div><span class="thumb-lbl">${p.name}</span>`;
         const c = item.querySelector('canvas');
-        const st = Engine.cloneState(Engine.createDefaultState());
+        const st = Engine.geometryOnlyState(ed.state);
         st.profile = p.id;
         Engine.renderToCanvas(ed.img, c, st, { maxDim: 96 });
         let pressTimer = 0;
@@ -2628,6 +2740,7 @@
       scheduleRender();
     });
     cv.addEventListener('pointerup', () => { dragIdx = -1; });
+    cv.addEventListener('pointercancel', () => { dragIdx = -1; });
   }
 
   function renderGradingPanel(body) {
@@ -2767,24 +2880,33 @@
     kBar.querySelector('#mobShareLookBtn').addEventListener('click', () => {
       try {
         const code = Engine.encodeLookRecipe(ed.state);
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(code).then(() => showToast('Look code copied')).catch(() => window.prompt('Copy Look Code:', code));
-        } else {
-          window.prompt('Copy Look Code:', code);
-        }
+        openPromptSheet({
+          title: 'Share Look Code',
+          sub: 'Colour, curves, HSL and grading travel in the code. Crop, masks, text and LUT stay on this photo.',
+          fields: [{ id: 'code', label: 'Look code', value: code, multiline: true, readonly: true }],
+          confirmLabel: 'Done', copyValue: code, copyToast: 'Look code copied',
+        });
       } catch (_) { showToast('Could not generate Look Code'); }
     });
     kBar.querySelector('#mobImportLookBtn').addEventListener('click', () => {
-      const code = window.prompt('Paste Celora Look Code (CELORA1:...):');
-      if (!code) return;
-      try {
-        const next = Engine.decodeLookRecipe(code);
-        pushUndo();
-        ed.state = next;
-        scheduleRender(true);
-        renderEditorDrawer();
-        showToast('Look Code applied');
-      } catch (err) { showToast(err && err.message ? err.message : 'Invalid Look Code'); }
+      openPromptSheet({
+        title: 'Import Look Code',
+        sub: 'Your crop, masks, text and LUT are kept.',
+        fields: [{ id: 'code', label: 'Paste Celora Look Code (CELORA1:...)', multiline: true, placeholder: 'CELORA1:...' }],
+        confirmLabel: 'Apply Look',
+        onConfirm: (values) => {
+          const code = (values.code || '').trim();
+          if (!code) return;
+          try {
+            const adj = Engine.decodeLookRecipeAdj(code);
+            pushUndo();
+            ed.state = Engine.applyPresetPreserving(ed.state, adj);
+            scheduleRender(true);
+            renderEditorDrawer();
+            showToast('Look Code applied');
+          } catch (err) { showToast(err && err.message ? err.message : 'Invalid Look Code'); }
+        },
+      });
     });
     if (ed.state.lutId) {
       body.appendChild(buildSlider({
@@ -2814,7 +2936,7 @@
           try {
             pushUndo();
             const adj = Engine.matchLookFromReference(refImg, ed.img, 0.85);
-            ed.state = Engine.mergePreset(Engine.createDefaultState(), adj);
+            ed.state = Engine.applyPresetPreserving(ed.state, adj);
             scheduleRender(true);
             haptic('SUCCESS');
             showToast('Matched color & tone from reference!');
@@ -2891,9 +3013,9 @@
         const item = document.createElement('button');
         item.className = 'thumb-item';
         item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${p.name}</span>`;
-        Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.mergePreset(Engine.createDefaultState(), p.adj), { maxDim: 96 });
+        Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.applyPresetPreserving(ed.state, p.adj), { maxDim: 96 });
         item.addEventListener('click', () => {
-          ed.state = Engine.mergePreset(Engine.createDefaultState(), p.adj);
+          ed.state = Engine.applyPresetPreserving(ed.state, p.adj);
           scheduleRender();
           showToast(p.name);
         });
@@ -2927,9 +3049,9 @@
         const item = document.createElement('button');
         item.className = 'thumb-item';
         item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${p.name}</span>`;
-        Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.mergePreset(Engine.createDefaultState(), p.adj), { maxDim: 96 });
+        Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.applyPresetPreserving(ed.state, p.adj), { maxDim: 96 });
         item.addEventListener('click', () => {
-          ed.state = Engine.mergePreset(Engine.createDefaultState(), p.adj);
+          ed.state = Engine.applyPresetPreserving(ed.state, p.adj);
           scheduleRender();
           showToast(p.name);
         });
@@ -2956,16 +3078,73 @@
     frame.style.height = (c.h * cr.height) + 'px';
   }
 
+  function cropBaseDims() {
+    const iw = (ed.img && ed.img.naturalWidth) || 1, ih = (ed.img && ed.img.naturalHeight) || 1;
+    const rot = ((ed.state.rotate90 || 0) % 360 + 360) % 360;
+    return (rot === 90 || rot === 270) ? { w: ih, h: iw } : { w: iw, h: ih };
+  }
   function applyAspectRatio(ratio) {
     if (!ed.img) return;
-    const iw = ed.img.naturalWidth || 1, ih = ed.img.naturalHeight || 1;
-    const imgRatio = iw / ih;
-    let w = 1, h = 1;
-    if (ratio > imgRatio) { h = imgRatio / ratio; }
-    else { w = ratio / imgRatio; }
-    ed.state.crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
-    positionCropFrame();
+    const base = cropBaseDims(); // Fix-2: ratio in rotated display space
+    const cur = ed.state.crop || { x: 0, y: 0, w: 1, h: 1 };
+    ed.cropAspect = ratio || null;
+    if (ratio) {
+      ed.state.crop = Engine.cropRectForAspect(base.w, base.h, ratio, { x: cur.x + cur.w / 2, y: cur.y + cur.h / 2 });
+    } // Free: keep current frame, drag to resize without aspect lock
     closeAllPopovers();
+    scheduleRender(true);
+    setTimeout(positionCropFrame, 60);
+  }
+  // Fix-2 (A5/C-06): draggable/resizable crop frame (touch + mouse).
+  // Frame lives over the uncropped preview; fractions map 1:1 to state.crop.
+  function bindCropFrameDrag() {
+    const frame = $('cropFrame');
+    const cv = $('editorCanvas');
+    if (!frame || !cv || frame._celoraCropBound) return;
+    frame._celoraCropBound = true;
+    let drag = null;
+    frame.addEventListener('pointerdown', (ev) => {
+      if (ed.tier1 !== 'crop' || ed.subModal) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const fr = frame.getBoundingClientRect();
+      const edge = 30; // generous touch hit zone around corners/edges
+      const nearL = ev.clientX - fr.left < edge, nearR = fr.right - ev.clientX < edge;
+      const nearT = ev.clientY - fr.top < edge, nearB = fr.bottom - ev.clientY < edge;
+      let handle = 'move';
+      if ((nearT || nearB) && (nearL || nearR)) handle = (nearT ? 't' : 'b') + (nearL ? 'l' : 'r');
+      else if (nearL) handle = 'l';
+      else if (nearR) handle = 'r';
+      else if (nearT) handle = 't';
+      else if (nearB) handle = 'b';
+      const corner = ev.target && ev.target.dataset ? ev.target.dataset.corner : null;
+      if (corner) handle = corner === 'tl' ? 'tl' : corner === 'tr' ? 'tr' : corner === 'bl' ? 'bl' : 'br';
+      drag = {
+        id: ev.pointerId, handle,
+        startX: ev.clientX, startY: ev.clientY,
+        startCrop: Object.assign({}, ed.state.crop),
+        rect: cv.getBoundingClientRect(),
+      };
+      try { frame.setPointerCapture(ev.pointerId); } catch (_) {}
+    });
+    frame.addEventListener('pointermove', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      ev.preventDefault();
+      const dx = (ev.clientX - drag.startX) / Math.max(1, drag.rect.width);
+      const dy = (ev.clientY - drag.startY) / Math.max(1, drag.rect.height);
+      const base = cropBaseDims();
+      ed.state.crop = Engine.resizeCropRect(
+        drag.startCrop, drag.handle, dx, dy, ed.cropAspect, base.w / base.h);
+      positionCropFrame();
+    });
+    const endDrag = (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      drag = null;
+      scheduleRender(true); // refresh draft/histogram; preview stays full-frame
+      setTimeout(positionCropFrame, 60);
+    };
+    frame.addEventListener('pointerup', endDrag);
+    frame.addEventListener('pointercancel', endDrag);
   }
 
   function renderCropPanel(body) {
@@ -3000,6 +3179,8 @@
       <button class="ed-chip-btn" id="cropOrigBtn">Original</button>
       <button class="ed-chip-btn" id="cropRatiosBtn">Ratios ▾</button>
       <button class="ed-chip-btn" id="cropIgBtn">Aspect ▾</button>
+      <button class="ed-chip-btn" id="cropFlipHBtn">Flip H</button>
+      <button class="ed-chip-btn" id="cropFlipVBtn">Flip V</button>
       <button class="ed-chip-btn" id="cropRotBtn">90°</button>`;
     body.appendChild(row);
 
@@ -3015,17 +3196,34 @@
       ed.state.straighten = 0;
       ed.state.perspV = 0;
       ed.state.perspH = 0;
-      scheduleRender();
+      ed.state.rotate90 = 0;
+      ed.state.flipH = false;
+      ed.state.flipV = false;
+      ed.cropAspect = null;
+      scheduleRender(true);
       renderEditorDrawer();
+      setTimeout(positionCropFrame, 60);
+    });
+    row.querySelector('#cropFlipHBtn').addEventListener('click', () => {
+      ed.state.flipH = !ed.state.flipH;
+      scheduleRender(true);
+      setTimeout(positionCropFrame, 60);
+    });
+    row.querySelector('#cropFlipVBtn').addEventListener('click', () => {
+      ed.state.flipV = !ed.state.flipV;
+      scheduleRender(true);
+      setTimeout(positionCropFrame, 60);
     });
     row.querySelector('#cropRotBtn').addEventListener('click', () => {
       ed.state.rotate90 = ((ed.state.rotate90 || 0) + 90) % 360;
-      scheduleRender();
+      if (ed.cropAspect) ed.cropAspect = 1 / ed.cropAspect;
+      scheduleRender(true);
+      setTimeout(positionCropFrame, 60);
     });
     row.querySelector('#cropRatiosBtn').addEventListener('click', () => {
       const pop = $('cropRatioPop');
       pop.innerHTML = '';
-      [['1 × 1', 1], ['2 × 3', 2/3], ['3 × 4', 3/4], ['4 × 5', 4/5], ['5 × 7', 5/7], ['9 × 16', 9/16], ['16 × 9', 16/9]].forEach(([lbl, r]) => {
+      [['Free (drag frame)', null], ['1 × 1', 1], ['2 × 3', 2/3], ['3 × 4', 3/4], ['4 × 5', 4/5], ['5 × 7', 5/7], ['9 × 16', 9/16], ['16 × 9', 16/9]].forEach(([lbl, r]) => {
         const b = document.createElement('button');
         b.className = 'pop-item';
         b.textContent = lbl;
@@ -3135,6 +3333,7 @@
 
   async function submitAiJob(endpoint, file, fieldName) {
     ed.jobCancelled = false;
+    ed._aiJobRunning = true;
     // Batch F: retain the true original so the result can be blended back.
     const blendOriginalImg = endpoint === '/api/image' ? ed.img : null;
     showProgress('Celora AI', 'Uploading to studio...', 12);
@@ -3322,28 +3521,12 @@
       });
       const resolved = _actualMimeAndExt(dataUrl, format);
       const fname = 'celora_before_after_' + Date.now() + '.' + resolved.ext;
-      const cap = window.Capacitor;
-      if (cap && cap.Plugins && cap.Plugins.Filesystem) {
-        const b64 = dataUrl.split(',')[1];
-        await cap.Plugins.Filesystem.writeFile({
-          path: 'Pictures/CeloraPRO/' + fname,
-          data: b64,
-          directory: 'EXTERNAL_STORAGE',
-          recursive: true,
-        }).catch(async () => {
-          await cap.Plugins.Filesystem.writeFile({ path: fname, data: b64, directory: 'DOCUMENTS' });
-        });
-      } else {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = fname;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
+      const savedVia = await mobSaveBlobToDevice(dataUrlToBlob(dataUrl), fname);
       hideProgress();
       haptic('SUCCESS');
-      showToast('Before / After Share Card saved');
+      showToast(savedVia === 'gallery' ? 'Share card saved to Pictures/CeloraPRO'
+        : savedVia === 'documents' ? 'Share card saved to app documents (not in gallery)'
+        : savedVia === 'share' ? 'Share card ready to share' : 'Before / After Share Card saved');
     } catch (err) {
       hideProgress();
       showToast('Share card export failed');
@@ -3416,13 +3599,45 @@
       const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
 
       if (capFs && capFs.writeFile) {
+        // Fix-2: save into Pictures/CeloraPRO (gallery-visible where the
+        // Filesystem plugin + scoped storage allow it; no native
+        // MediaStore plugin is bundled — see FIXES-SUMMARY descope).
+        // Fall back to app Documents, then Share, with honest toasts.
         const base64 = dataUrl.split(',')[1];
-        const written = await capFs.writeFile({ path: fname, data: base64, directory: 'DOCUMENTS' });
+        let written = null;
+        let savedWhere = '';
+        try {
+          written = await capFs.writeFile({ path: 'Pictures/CeloraPRO/' + fname, data: base64, directory: 'EXTERNAL_STORAGE', recursive: true });
+          savedWhere = 'gallery';
+        } catch (_) {
+          try {
+            written = await capFs.writeFile({ path: fname, data: base64, directory: 'DOCUMENTS' });
+            savedWhere = 'documents';
+          } catch (__) {
+            if (!(o.share && capShare && capShare.share)) throw __;
+            written = await capFs.writeFile({ path: fname, data: base64, directory: 'CACHE' });
+            savedWhere = 'cache';
+          }
+        }
         if (o.share && capShare && capShare.share) {
           hideProgress();
           await capShare.share({ title: 'CeloraPRO Photo', url: written.uri });
+          showToast(savedWhere === 'gallery' ? 'Saved to Pictures/CeloraPRO' : 'Ready to share');
           return;
         }
+        if (o.share && !(capShare && capShare.share)) {
+          hideProgress();
+          showToast(savedWhere === 'gallery'
+            ? 'Saved to Pictures/CeloraPRO — share from your gallery'
+            : 'Saved to app documents — share is unavailable here');
+          return;
+        }
+        showProgress('Save Photo', 'Exported 1 of 1', 100);
+        setTimeout(() => {
+          hideProgress();
+          showToast(savedWhere === 'gallery' ? 'Saved to Pictures/CeloraPRO' : 'Saved to app documents (not in gallery)');
+        }, 350);
+        return;
       } else if (o.share && navigator.share) {
         const blob = dataUrlToBlob(dataUrl);
         const f = new File([blob], fname, { type: resolved.mime });
@@ -3439,7 +3654,8 @@
       setTimeout(() => { hideProgress(); showToast('Saved to device'); }, 350);
     } catch (err) {
       hideProgress();
-      showToast('Export failed: ' + (err.message || 'Unknown error'));
+      if (err && err.name === 'AbortError') showToast('Share cancelled');
+      else showToast('Export failed: ' + (err.message || 'Unknown error'));
     }
   }
 
@@ -3546,10 +3762,17 @@
 
   async function editMobProfile() {
     if (!app.token || !app.user) { openAuthScreen('login'); return; }
-    const fullname = window.prompt('Display name', app.user.fullname || '');
-    if (fullname === null) return;
-    const city = window.prompt('City (optional)', app.user.city || '');
-    if (city === null) return;
+    openPromptSheet({
+      title: 'Edit profile',
+      fields: [
+        { id: 'fullname', label: 'Display name', value: app.user.fullname || '' },
+        { id: 'city', label: 'City (optional)', value: app.user.city || '' },
+      ],
+      confirmLabel: 'Save profile',
+      onConfirm: (values) => saveMobProfile(values.fullname || '', values.city || ''),
+    });
+  }
+  async function saveMobProfile(fullname, city) {
     try {
       const r = await fetch(app.serverUrl + '/api/account/profile', {
         method: 'POST',
@@ -3588,7 +3811,7 @@
 
   async function loadCloudHistory() {
     if (!app.token) return;
-    const cloudGrid = $('celoraCloudGrid');
+    const cloudGrid = $('cloudPhotoGrid'); // Fix-2: was dead #celoraCloudGrid
     if (cloudGrid && !app.cloudItems.length && !cloudGrid.children.length) {
       cloudGrid.innerHTML = Array.from({ length: 6 }, () => '<div class="celora-skeleton-card" aria-hidden="true"></div>').join('');
     }
@@ -4007,12 +4230,42 @@
       $('mediaShareBtn').addEventListener('click', async () => {
         if (!ed.activeMedia) return;
         if (ed.activeMedia.jobId) { await shareMobCreation(ed.activeMedia.jobId); return; }
+        const src = String(ed.activeMedia.src || '');
+        // Fix-2: only claim what actually happened. data:/blob: URLs are
+        // not shareable links — share the file or say so honestly.
         try {
+          if (/^https?:\/\//i.test(src)) {
+            const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+            if (capShare && capShare.share) { await capShare.share({ title: 'CeloraPRO', url: src }); return; }
+            if (navigator.share) { await navigator.share({ title: 'CeloraPRO', url: src }); return; }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(src);
+              showToast('Link copied');
+              return;
+            }
+            showToast('Sharing is not available here');
+            return;
+          }
+          const blob = src.startsWith('data:') ? dataUrlToBlob(src) : await (await fetch(src)).blob();
+          const ext = isVideoItem(ed.activeMedia) ? 'mp4' : (isGifItem(ed.activeMedia) ? 'gif' : 'jpg');
+          const fname = 'CeloraPRO_media.' + ext;
+          const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
           const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
-          if (capShare && capShare.share) { await capShare.share({ title: 'CeloraPRO', url: ed.activeMedia.src }); return; }
-          if (navigator.share) { await navigator.share({ title: 'CeloraPRO', url: ed.activeMedia.src }); return; }
-        } catch (_) {}
-        showToast('Link copied');
+          if (capFs && capFs.writeFile && capShare && capShare.share) {
+            const written = await capFs.writeFile({ path: fname, data: await mobBlobToBase64(blob), directory: 'CACHE' });
+            await capShare.share({ title: 'CeloraPRO', url: written.uri });
+            return;
+          }
+          if (navigator.share && navigator.canShare) {
+            const file = new File([blob], fname, { type: blob.type || 'application/octet-stream' });
+            if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'CeloraPRO' }); return; }
+          }
+          const savedVia = await mobSaveBlobToDevice(blob, fname);
+          showToast(savedVia === 'share' ? 'Media ready to share' : 'Saved to device — share it from your gallery/files');
+        } catch (err) {
+          if (err && err.name === 'AbortError') return; // user dismissed share sheet
+          showToast('Could not share media');
+        }
       });
     }
     $('topNotifBtn').addEventListener('click', () => openSheet('notifSheet'));
@@ -4153,7 +4406,7 @@
     $('popCreatePresetBtn').addEventListener('click', () => {
       closeAllPopovers();
       const name = 'My Preset ' + (app.customPresets.length + 1);
-      app.customPresets.unshift({ id: 'usr_' + Date.now(), name, adj: Engine.cloneState(ed.state) });
+      app.customPresets.unshift({ id: 'usr_' + Date.now(), name, adj: Engine.slimPresetAdj(ed.state) }); // Fix-2: no crop/masks/LUT in presets
       try { localStorage.setItem('celora_custom_presets_v1', JSON.stringify(app.customPresets)); } catch (_) {}
       scheduleMobWorkspaceSync();
       showToast(`Saved "${name}" to Presets → Yours`);
@@ -4194,23 +4447,33 @@
     }
 
     // Editor Tier 1 & Tier 2
+    bindCropFrameDrag();
+    bindPromptSheet();
     document.querySelectorAll('.t1-btn').forEach((b) => b.addEventListener('click', () => setEditorTier1(b.dataset.t1)));
     document.querySelectorAll('.t2-btn').forEach((b) => b.addEventListener('click', () => setEditorTier2(b.dataset.t2)));
 
     // Modal Confirm Bar (Cancel / Apply)
-    $('edConfirmCancel').addEventListener('click', () => {
+    // Fix-2 (A2): Apply pushes the PRE-modal snapshot so the first Undo
+    // actually reverts; Cancel restores it and clears stale redo/snapshot.
+    window.__celoraCancelConfirm = () => {
       if (ed.snapshotBeforeModal) ed.state = Engine.cloneState(ed.snapshotBeforeModal);
+      ed.snapshotBeforeModal = null;
+      ed.redoStack = [];
       ed.subModal = null;
+      ed.cropAspect = null;
       $('cropOverlay').classList.remove('show');
       setEditorTier1('edit');
-      scheduleRender();
-    });
+      scheduleRender(true);
+    };
+    $('edConfirmCancel').addEventListener('click', () => window.__celoraCancelConfirm());
     $('edConfirmOk').addEventListener('click', () => {
-      pushUndo();
+      pushUndoSnapshot(ed.snapshotBeforeModal);
+      ed.snapshotBeforeModal = null;
       ed.subModal = null;
+      ed.cropAspect = null;
       $('cropOverlay').classList.remove('show');
       setEditorTier1('edit');
-      scheduleRender();
+      scheduleRender(true);
     });
 
     // Canvas interactions: Pinch-to-Zoom (4x), Pan, Double-tap Zoom Reset, Eyedropper & Long-press Before/After
@@ -4237,7 +4500,26 @@
       }
     };
 
+    const clampPan = () => {
+      if (ed.zoom <= 1.02) { ed.panX = 0; ed.panY = 0; return; }
+      const stage = $('edStage');
+      const r = cv.getBoundingClientRect();
+      const sr = stage ? stage.getBoundingClientRect() : r;
+      const maxX = Math.max(0, (r.width - sr.width) / 2) + 60;
+      const maxY = Math.max(0, (r.height - sr.height) / 2) + 60;
+      ed.panX = Math.max(-maxX, Math.min(maxX, ed.panX));
+      ed.panY = Math.max(-maxY, Math.min(maxY, ed.panY));
+    };
+    window.__celoraClampPan = clampPan;
     cv.addEventListener('pointerdown', (e) => {
+      // Fix-2 (A8/C-05): brush/crop tools own the canvas — painting must
+      // never pan, pinch-zoom, double-tap-zoom or arm press-and-hold.
+      // (Paint handler is registered later on the same element, so
+      // stopPropagation there could never stop this listener.)
+      if (ed.tier1 === 'masking' || ed.tier1 === 'remove' || ed.tier1 === 'crop') {
+        clearTimeout(holdTimer);
+        return;
+      }
       if (ed.wbEyedropper) {
         const r = cv.getBoundingClientRect();
         const nx = (e.clientX - r.left) / r.width;
@@ -4253,6 +4535,7 @@
         return;
       }
       activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       if (activePtrs.size === 2) {
         // 2nd finger = pinch: cancel any press-and-hold immediately.
         endBeforeHold();
@@ -4294,6 +4577,7 @@
     });
 
     cv.addEventListener('pointermove', (e) => {
+      if (brushModeActive()) return;
       if (!activePtrs.has(e.pointerId)) return;
       activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePtrs.size === 2) {
@@ -4309,6 +4593,7 @@
         }
         pinchMidX = midX; pinchMidY = midY;
         if (ed.zoom <= 1.02) { ed.zoom = 1; ed.panX = 0; ed.panY = 0; }
+        clampPan();
         applyCanvasTransform();
         return;
       }
@@ -4319,6 +4604,7 @@
         if (ed.zoom > 1.05) {
           ed.panX = panOrigX + dx;
           ed.panY = panOrigY + dy;
+          clampPan();
           applyCanvasTransform();
         }
       }
@@ -4326,6 +4612,13 @@
 
     const onPtrEnd = (e) => {
       activePtrs.delete(e.pointerId);
+      // Fix-2 (C-05): re-seed pan origin for the remaining pinch finger
+      // so lifting one finger does not make the photo jump.
+      if (activePtrs.size === 1) {
+        const remaining = Array.from(activePtrs.values())[0];
+        panStartX = remaining.x; panStartY = remaining.y;
+        panOrigX = ed.panX; panOrigY = ed.panY;
+      }
       endBeforeHold();
     };
     cv.addEventListener('pointerup', onPtrEnd);
@@ -4423,10 +4716,16 @@
       $('mobCopyRefBtn').addEventListener('click', () => {
         const code = (app.user && app.user.referral_code) || '';
         const link = 'https://celorastudio.qd.je/?ref=' + code;
+        const showRefSheet = () => openPromptSheet({
+          title: 'Invite link',
+          sub: code ? ('Your referral code: ' + code) : 'Sign in to get your referral code.',
+          fields: [{ id: 'link', label: 'Invite link', value: link, readonly: true }],
+          confirmLabel: 'Done', copyValue: link, copyToast: 'Invite link copied!',
+        });
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(link).then(() => showToast('Invite link copied!')).catch(() => showToast('Code: ' + code));
+          navigator.clipboard.writeText(link).then(() => showToast('Invite link copied!')).catch(showRefSheet);
         } else {
-          showToast('Code: ' + code);
+          showRefSheet();
         }
         haptic('LIGHT');
       });
@@ -4533,13 +4832,23 @@
                 headers: { 'Authorization': 'Bearer ' + app.token, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email: app.user.email, purpose: 'delete_account' }),
               });
-              const otp = window.prompt('Enter the 6-digit code sent to your email to confirm permanent account deletion:');
-              if (!otp) { $('mobDelAccConfirmBtn').disabled = false; return; }
-              r = await sendDelete({ otp_code: otp.trim() });
+              const vals = await askPromptSheet({
+                title: 'Confirm account deletion',
+                sub: 'Enter the 6-digit code sent to your email.',
+                fields: [{ id: 'otp', label: 'Email code', placeholder: '6-digit code' }],
+                confirmLabel: 'Delete permanently',
+              });
+              if (!vals || !vals.otp) { $('mobDelAccConfirmBtn').disabled = false; return; }
+              r = await sendDelete({ otp_code: vals.otp.trim() });
             } else {
-              const pw = window.prompt('Enter your current Celora password to confirm permanent account deletion:');
-              if (!pw) { $('mobDelAccConfirmBtn').disabled = false; return; }
-              r = await sendDelete({ password: pw });
+              const vals = await askPromptSheet({
+                title: 'Confirm account deletion',
+                sub: 'Enter your current Celora password.',
+                fields: [{ id: 'password', label: 'Password', type: 'password' }],
+                confirmLabel: 'Delete permanently',
+              });
+              if (!vals || !vals.password) { $('mobDelAccConfirmBtn').disabled = false; return; }
+              r = await sendDelete({ password: vals.password });
             }
           }
           if (!r.ok) {
@@ -4680,11 +4989,7 @@
       });
     }
     document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') {
-        ['mobDeleteAccModal', 'mobTrashModal', 'mobNoticesModal', 'mobDeleteConfirmModal'].forEach((id) => {
-          if ($(id)) $(id).classList.remove('open');
-        });
-      }
+      if (ev.key === 'Escape' && window.__celoraHandleBack) window.__celoraHandleBack(false);
     });
 
     // Update Sheet buttons
@@ -4834,36 +5139,100 @@
           scheduleRender(false);
         }
       };
-      const paintPtrs = new Set();
+      let paintPtrId = null;
       edCv.addEventListener('pointerdown', (ev) => {
-        paintPtrs.add(ev.pointerId);
-        // 2nd finger is a pinch, not a brush stroke.
-        if (paintPtrs.size > 1) { mobPainting = false; return; }
+        // Fix-2: first finger owns the stroke; extra fingers are ignored
+        // (no pinch-zoom/pan while painting, stroke is not cancelled).
+        if (paintPtrId !== null) return;
         if (ed.tier1 === 'masking' || ed.tier1 === 'remove') {
           ev.stopPropagation();
+          ev.preventDefault();
           mobPainting = true;
-          edCv.setPointerCapture(ev.pointerId);
+          paintPtrId = ev.pointerId;
+          try { edCv.setPointerCapture(ev.pointerId); } catch (_) {}
           if (ed.tier1 === 'masking') pushUndo();
           paintAt(ev, true);
         }
       });
-      edCv.addEventListener('pointermove', (ev) => { if (mobPainting && paintPtrs.size === 1) { ev.stopPropagation(); paintAt(ev, false); } });
-      const endPaintPtr = (ev) => { paintPtrs.delete(ev.pointerId); if (mobPainting) { mobPainting = false; renderEditorDrawer(); scheduleRender(true); } };
+      edCv.addEventListener('pointermove', (ev) => { if (mobPainting && ev.pointerId === paintPtrId) { ev.stopPropagation(); paintAt(ev, false); } });
+      const endPaintPtr = (ev) => {
+        if (ev.pointerId !== paintPtrId) return;
+        paintPtrId = null;
+        if (mobPainting) { mobPainting = false; renderEditorDrawer(); scheduleRender(true); }
+      };
       edCv.addEventListener('pointerup', endPaintPtr);
       edCv.addEventListener('pointercancel', endPaintPtr);
     }
 
     // Android hardware back button & app resume update check
+    // Fix-2 (C-04): one topmost-layer stack for Back + Escape:
+    // prompt sheet > auth-screen modals > auth screen > progress (cancel)
+    // > media player (pause) > popovers > editor sub-modal/confirm
+    // (cancel-restore) > select mode (clear) > sheets > editor > tab.
+    const AUTH_MODAL_IDS = ['proGateModal', 'mobDeleteConfirmModal', 'mobDeleteAccModal', 'mobTrashModal', 'mobNoticesModal'];
+    const handleBackPress = (allowExit) => {
+      const openAuthModal = AUTH_MODAL_IDS.map((id) => $(id)).find((el) => el && el.classList.contains('open'));
+      const openSheets = Array.from(document.querySelectorAll('.sheet-backdrop.open'))
+        .filter((el) => el.id !== 'progressModal' && el.id !== 'mediaPlayerModal');
+      const action = Engine.resolveBackAction({
+        promptSheet: !!($('mobPromptSheet') && $('mobPromptSheet').classList.contains('open')),
+        authModal: !!openAuthModal,
+        authScreen: !!($('authScreen') && $('authScreen').classList.contains('open')),
+        authScreenClosable: !!(app.token || ed.open),
+        progress: !!($('progressModal') && $('progressModal').classList.contains('open')),
+        mediaPlayer: !!($('mediaPlayerModal') && $('mediaPlayerModal').classList.contains('open')),
+        popover: !!document.querySelector('.lg-popover.open'),
+        editorSubModal: !!(ed.open && (ed.subModal || ($('edConfirmBar') && $('edConfirmBar').classList.contains('show')))),
+        selectMode: !!app.selectMode,
+        sheet: openSheets.length > 0,
+        editor: !!ed.open,
+        tab: app.activeTab,
+      });
+      switch (action) {
+        case 'prompt-sheet': closePromptSheet(true); return;
+        case 'auth-modal': openAuthModal.classList.remove('open'); return;
+        case 'auth-screen': $('authScreen').classList.remove('open'); return;
+        case 'progress-cancel':
+          // Only the AI stylize poll honours jobCancelled; other progress
+          // (save/batch) cannot stop, so Back must not hide it invisibly.
+          if (ed._aiJobRunning) {
+            ed.jobCancelled = true; hideProgress();
+            showToast('Cancelling…');
+          } else {
+            showToast('Still working — please wait');
+          }
+          return;
+        case 'media-player': closeMediaPlayer(); return;
+        case 'popover': closeAllPopovers(); return;
+        case 'editor-submodal':
+          if (ed.subModal === 'expand') {
+            // Expand was opened from Crop: Back returns to Crop, edits kept,
+            // and the original pre-Crop snapshot survives for Apply/Cancel.
+            const snap = ed.snapshotBeforeModal;
+            ed.subModal = null;
+            setEditorTier1('crop');
+            ed.snapshotBeforeModal = snap;
+            scheduleRender(true);
+          } else if (window.__celoraCancelConfirm) {
+            window.__celoraCancelConfirm();
+          }
+          return;
+        case 'select-mode': exitMobSelectMode(); return;
+        case 'sheet': openSheets[openSheets.length - 1].classList.remove('open'); return;
+        case 'editor': closeEditor(); return;
+        case 'tab-home': switchTab('home'); return;
+        default: {
+          if (!allowExit) return;
+          const CapApp2 = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+          if (CapApp2 && CapApp2.exitApp) CapApp2.exitApp();
+        }
+      }
+    };
+    window.__celoraHandleBack = handleBackPress;
     try {
       const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
       if (CapApp && CapApp.addListener) {
-        CapApp.addListener('backButton', () => {
-          const openModal = document.querySelector('.sheet-backdrop.open');
-          if (openModal) { openModal.classList.remove('open'); return; }
-          if (ed.open) { closeEditor(); return; }
-          if (app.activeTab !== 'home') { switchTab('home'); return; }
-          if (CapApp.exitApp) CapApp.exitApp();
-        });
+        CapApp.addListener('backButton', () => handleBackPress(true));
         CapApp.addListener('appStateChange', (st) => {
           if (st && st.isActive) checkForUpdates(false);
         });
