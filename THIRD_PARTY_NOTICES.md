@@ -22,3 +22,9 @@ Celora Studio incorporates open-source software and AI inference libraries. All 
 - **YuNet (OpenCV)** — face detection, Apache-2.0.
 - **Real-ESRGAN** — super-resolution, BSD-3-Clause.
 - ⚠️ **Before monetizing Celora:** swap RMBG-1.4 → MODNet (Apache-2.0) or BiRefNet-lite (MIT), and drop/replace GFPGAN. Do not charge money while non-commercial weights are in the pipeline.
+
+## Batch M Magic Eraser
+- **LaMa (big-lama)** — object-removal inpainting, Apache-2.0 code/weights
+  (advimman/lama), ONNX export `lama_fp32.onnx` (Carve/LaMa-ONNX, mirrored
+  at edgetools/lama), lazy-downloaded by the HF Space worker only.
+  Trained on Places2 — keep attribution if redistributing weights.

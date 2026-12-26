@@ -54,7 +54,7 @@
 
   const _alphaMaskCache = new Map();
   const _lutRegistry = new Map();       // Batch K: bounded LRU (max 8 parsed .cube LUTs)
-  const _overlayImgRegistry = new Map(); // Batch K: bounded LRU (max 6 double-exposure images)
+  const _overlayImgRegistry = new Map(); // Batch K/M: bounded LRU (max 12 overlay/layer images)
 
   function registerLut(parsedLut) {
     if (!parsedLut || !parsedLut.data || !parsedLut.size) return '';
@@ -87,7 +87,7 @@
       }
     } catch (_) {}
     const id = 'ov_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-    if (_overlayImgRegistry.size >= 6) {
+    if (_overlayImgRegistry.size >= 12) {
       const oldest = _overlayImgRegistry.keys().next().value;
       if (oldest) _overlayImgRegistry.delete(oldest);
     }
@@ -204,6 +204,9 @@
       subject: 'AI Subject',
       sky: 'AI Sky',
       background: 'AI Background',
+      skin: 'AI Skin',
+      hair: 'AI Hair',
+      clothes: 'AI Clothes',
     };
     return {
       id: 'm_' + Math.random().toString(36).slice(2, 9),
@@ -221,6 +224,74 @@
       adj: { exposure: 0, contrast: 0, highlights: 0, shadows: 0, temp: 0, saturation: 0, clarity: 0 },
     };
   }
+
+  // Batch M: true element layers (image / text), max 12, drawn in order
+  // above base edits + double-exposure, below legacy text overlays.
+  const LAYER_BLENDS = ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken', 'soft-light'];
+  function createLayer(kind, opts) {
+    const o = opts || {};
+    return {
+      id: 'ly_' + Math.random().toString(36).slice(2, 9),
+      kind: kind === 'text' ? 'text' : 'image',
+      name: String(o.name || (kind === 'text' ? 'Text layer' : 'Image layer')).slice(0, 60),
+      imgId: o.imgId || '',
+      text: String(o.text || '').slice(0, 120),
+      color: /^#[0-9a-fA-F]{6}$/.test(o.color || '') ? o.color : '#FFFFFF',
+      x: clamp(Number(o.x != null ? o.x : 0.5), -0.5, 1.5),
+      y: clamp(Number(o.y != null ? o.y : 0.5), -0.5, 1.5),
+      scale: clamp(Number(o.scale != null ? o.scale : 0.55), 0.05, 3),
+      rotation: clamp(Number(o.rotation || 0), -180, 180),
+      opacity: clamp(Number(o.opacity != null ? o.opacity : 100), 0, 100),
+      blend: LAYER_BLENDS.indexOf(o.blend) >= 0 ? o.blend : 'normal',
+      visible: o.visible !== false,
+    };
+  }
+  function sanitizeLayer(layer) {
+    if (!layer || typeof layer !== 'object') return null;
+    const out = createLayer(layer.kind, layer);
+    out.id = String(layer.id || out.id).slice(0, 40);
+    return out;
+  }
+  function drawLayers(ctx, state, w, h) {
+    const layers = (state && Array.isArray(state.layers)) ? state.layers.slice(0, 12) : [];
+    for (let i = 0; i < layers.length; i++) {
+      const raw = layers[i];
+      if (!raw || raw.visible === false) continue;
+      const ly = sanitizeLayer(raw);
+      if (!ly) continue;
+      ctx.save();
+      ctx.globalAlpha = ly.opacity / 100;
+      ctx.globalCompositeOperation = ly.blend === 'normal' ? 'source-over' : ly.blend;
+      ctx.translate(ly.x * w, ly.y * h);
+      ctx.rotate((ly.rotation * Math.PI) / 180);
+      if (ly.kind === 'text') {
+        const txt = ly.text.trim();
+        if (txt) {
+          const fontPx = Math.max(12, Math.round(ly.scale * Math.min(w, h) * 0.14));
+          ctx.font = '800 ' + fontPx + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0,0,0,0.65)';
+          ctx.shadowBlur = Math.max(3, Math.round(fontPx * 0.18));
+          ctx.fillStyle = ly.color;
+          ctx.fillText(txt, 0, 0, w * 0.94);
+        }
+      } else {
+        const img = getOverlayImage(ly.imgId);
+        if (img) {
+          const iw = img.naturalWidth || img.width || 0;
+          const ih = img.naturalHeight || img.height || 0;
+          if (iw > 0 && ih > 0) {
+            const dw = ly.scale * w;
+            const dh = dw * (ih / iw);
+            ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
 
   function preloadMaskAlpha(dataUrl, onReady) {
     if (!dataUrl) return;
@@ -348,6 +419,8 @@
       lutIntensity: 100,
       doubleExp: { enabled: false, mode: 'screen', opacity: 50, imgId: '' },
       textOverlays: [],
+      layers: [], // Batch M true element layers
+      activeLayerIndex: -1,
     };
   }
 
@@ -388,7 +461,7 @@
   const PRESERVED_STATE_KEYS = [
     'crop', 'straighten', 'perspV', 'perspH', 'rotate90', 'flipH', 'flipV',
     'mask', 'masks', 'activeMaskIndex', 'textOverlays',
-    'lutId', 'lutTitle', 'lutIntensity', 'doubleExp', 'styleBlend',
+    'lutId', 'lutTitle', 'lutIntensity', 'doubleExp', 'styleBlend', 'layers', 'activeLayerIndex',
   ];
   function applyPresetPreserving(current, adj, opts) {
     const include = new Set((opts && opts.includePreserved) || []);
@@ -1421,7 +1494,7 @@ void main() {
       const featherFrac = clamp((m.feather != null ? m.feather : 50) / 100, 0.05, 0.98);
       const opacityFrac = clamp((m.opacity != null ? m.opacity : 100) / 100, 0, 1);
 
-      if ((m.type === 'subject' || m.type === 'sky' || m.type === 'background') && m.alphaData) {
+      if (['subject', 'sky', 'background', 'skin', 'hair', 'clothes'].indexOf(m.type) >= 0 && m.alphaData) {
         const cached = _alphaMaskCache.get(m.alphaData);
         if (cached) {
           mctx.drawImage(cached, 0, 0, w, h);
@@ -1454,7 +1527,7 @@ void main() {
 
       // Apply brush add/erase refinement strokes (works on Brush masks AND AI Auto-Masks!)
       const strokes = m.strokes || [];
-      if (strokes.length && (m.type === 'brush' || m.type === 'subject' || m.type === 'sky' || m.type === 'background')) {
+      if (strokes.length && ['brush', 'subject', 'sky', 'background', 'skin', 'hair', 'clothes'].indexOf(m.type) >= 0) {
         for (let si = 0; si < strokes.length; si++) {
           const s = strokes[si];
           const sx = s.x * w;
@@ -1567,6 +1640,9 @@ void main() {
         }
       }
     }
+
+    // 15b. Batch M: true element layers (never on showOriginal: early return above)
+    drawLayers(ctx, state, w, h);
 
     // 16. Batch K: Crisp Proportional Text Overlays (max 8)
     if (state && Array.isArray(state.textOverlays) && state.textOverlays.length) {
@@ -2512,6 +2588,10 @@ void main() {
       if (de.enabled) slim._draftStripped.push('double-exposure overlay');
       if ((slim.masks || []).some((m) => m && m.alphaData) || (slim.mask && slim.mask.alphaData)) slim._draftStripped.push('mask paint');
       slim.doubleExp = { enabled: false, mode: de.mode || 'screen', opacity: de.opacity != null ? de.opacity : 50, imgId: '' };
+      // Batch M: image-layer pixels are session registry only; text layers persist.
+      if (Array.isArray(slim.layers) && slim.layers.some((l) => l && l.kind !== 'text')) slim._draftStripped.push('image layers');
+      slim.layers = (Array.isArray(slim.layers) ? slim.layers : []).filter((l) => l && l.kind === 'text').map((l) => sanitizeLayer(l)).filter(Boolean);
+      slim.activeLayerIndex = slim.layers.length ? 0 : -1;
       slim.lutId = ''; // registry id is session-only; lutTitle kept for re-import prompt
       return slim;
     }
@@ -2526,6 +2606,7 @@ void main() {
       if (state.profile && state.profile !== 'color') return true;
       if (state.flipH || state.flipV) return true;
       if (Array.isArray(state.textOverlays) && state.textOverlays.length > 0) return true;
+      if (Array.isArray(state.layers) && state.layers.length > 0) return true;
       if (_hasActiveCurves(state.curves)) return true;
       if (hasActiveGrading(state.grading)) return true;
       if (hasActiveHsl(state.hsl)) return true;
@@ -2649,6 +2730,9 @@ void main() {
     computeSmartCropRect,
     createDefaultState,
     createMaskLayer,
+    createLayer,
+    sanitizeLayer,
+    LAYER_BLENDS,
     preloadMaskAlpha,
     cloneState,
     mergePreset,

@@ -983,6 +983,66 @@ class Phase2SmartMaskAndAIRemoveTests(TestCase):
         self.assertTrue(str(data.get("image_data", "")).startswith("data:image/jpeg;base64,"))
 
 
+class BatchMMagicEraserAndSemanticMaskTests(TestCase):
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.user = MyUser.objects.create_user(email="batchm@example.com", password="TestPass!123")
+        self.user.is_pro = True
+        self.user.save()
+        from userapp.views import _issue_token
+        self.tok = _issue_token(self.user, "Test")
+
+    def _photo(self):
+        import io
+        from PIL import Image, ImageDraw
+        img = Image.new("RGB", (96, 96), (135, 195, 245))
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 60, 96, 96], fill=(40, 90, 160))       # clothes
+        d.ellipse([32, 22, 64, 58], fill=(215, 165, 135))      # skin face
+        d.pieslice([30, 12, 66, 44], 180, 360, fill=(25, 18, 14))  # hair
+        buf = io.BytesIO(); img.save(buf, format="PNG"); buf.seek(0); buf.name = "p.png"
+        return buf
+
+    def _mask(self):
+        import io
+        from PIL import Image, ImageDraw
+        m = Image.new("L", (96, 96), 0)
+        ImageDraw.Draw(m).ellipse([36, 36, 60, 60], fill=255)
+        buf = io.BytesIO(); m.save(buf, format="PNG"); buf.seek(0); buf.name = "mask.png"
+        return buf
+
+    def test_semantic_mask_targets(self):
+        for target in ("skin", "hair", "clothes"):
+            res = self.client.post("/api/mask/auto", {"image": self._photo(), "target": target},
+                                   HTTP_AUTHORIZATION=f"Bearer {self.tok}")
+            self.assertEqual(res.status_code, 200, f"{target}: {res.content}")
+            self.assertEqual(res.json().get("target"), target)
+            self.assertTrue(str(res.json().get("mask_data", "")).startswith("data:image/png;base64,"))
+
+    def test_lama_mode_telea_fallback_when_worker_down(self):
+        from unittest.mock import patch
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=None):
+            res = self.client.post("/api/inpaint",
+                                   {"image": self._photo(), "mask": self._mask(), "mode": "lama"},
+                                   HTTP_AUTHORIZATION=f"Bearer {self.tok}")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json().get("engine_used"), "telea_fallback")
+
+    def test_lama_mode_worker_success(self):
+        import base64, io, json as _json
+        from unittest.mock import patch
+        from PIL import Image
+        buf = io.BytesIO(); Image.new("RGB", (96, 96), (10, 200, 90)).save(buf, format="JPEG")
+        payload = _json.dumps({"image_b64": base64.b64encode(buf.getvalue()).decode(), "engine_used": "lama"})
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=payload) as mock_call:
+            res = self.client.post("/api/inpaint",
+                                   {"image": self._photo(), "mask": self._mask(), "mode": "lama"},
+                                   HTTP_AUTHORIZATION=f"Bearer {self.tok}")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json().get("engine_used"), "lama")
+        self.assertEqual(mock_call.call_args[0][0], "inpaint")
+
+
 class Phase3RetouchAndExpandTests(TestCase):
     def setUp(self):
         self.client = Client(HTTP_HOST="localhost")

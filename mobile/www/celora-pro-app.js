@@ -184,6 +184,7 @@
     expand: { aspect: '16:9', padPct: 22, mode: 'ai', prompt: '', busy: false },
     upscale: { scale: 2, sharpen: 35, denoise: 20, busy: false },
     bgStudio: { mode: 'bokeh', blur: 28, busy: false },
+    layerBusy: false,
     aiMode: 'image',    // image | video | gif
     aiSelectedStyle: 'cloud_ghibli',
     snapshotBeforeModal: null,
@@ -816,6 +817,7 @@
       if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
       slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
       slim.textOverlays = [];
+      slim.layers = []; slim.activeLayerIndex = -1; // Batch M: layer pixels session-only
       slim.lutId = '';
       slim.lutTitle = '';
       localStorage.setItem('celora_copied_recipe', JSON.stringify(slim));
@@ -855,6 +857,7 @@
     cleanRecipe.mask = Engine.createDefaultState().mask;
     cleanRecipe.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
     cleanRecipe.textOverlays = [];
+    cleanRecipe.layers = []; cleanRecipe.activeLayerIndex = -1; // Batch M
     cleanRecipe.lutId = ''; // Batch K fix: match persistCopiedRecipe (LUT registry is session-local)
     cleanRecipe.lutTitle = '';
     cleanRecipe.activeMaskIndex = 0;
@@ -1575,7 +1578,7 @@
       if (!r.ok || !d.ok || !d.mask_data) throw new Error(d.error || 'Auto-mask failed');
 
       pushUndo();
-      const labelMap = { subject: 'AI Subject', sky: 'AI Sky', background: 'AI Background' };
+      const labelMap = { subject: 'AI Subject', sky: 'AI Sky', background: 'AI Background', skin: 'AI Skin', hair: 'AI Hair', clothes: 'AI Clothes' };
       const layer = Engine.createMaskLayer(target, labelMap[target] || 'AI Mask');
       layer.alphaData = d.mask_data;
       layer.overlay = true;
@@ -1598,7 +1601,7 @@
 
   function renderMaskingDrawer(body) {
     const m = ensureMobileMaskLayers();
-    const isAiMask = m.type === 'subject' || m.type === 'sky' || m.type === 'background';
+    const isAiMask = ['subject','sky','background','skin','hair','clothes'].indexOf(m.type) >= 0;
     const layerChips = ed.state.masks.map((l, idx) => {
       const act = idx === ed.state.activeMaskIndex;
       return `<button class="ed-chip-btn ${act ? 'active' : ''}" data-mlayer="${idx}" style="font-size:11.5px;padding:5px 9px;">${l.enabled ? '● ' : '○ '}${escapeHtml(l.name || ('Mask ' + (idx + 1)))}</button>`;
@@ -1606,10 +1609,8 @@
 
     body.innerHTML = `
       <div style="font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-bottom:6px;">${ed.maskBusy ? 'DETECTING AI MASK...' : 'ADD AI AUTO-MASK'}</div>
-      <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <button class="ed-chip-btn" data-mauto="subject" style="flex:1;" ${ed.maskBusy ? 'disabled' : ''}>Subject</button>
-        <button class="ed-chip-btn" data-mauto="sky" style="flex:1;" ${ed.maskBusy ? 'disabled' : ''}>Sky</button>
-        <button class="ed-chip-btn" data-mauto="background" style="flex:1;" ${ed.maskBusy ? 'disabled' : ''}>Background</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;">
+        ${[['subject','Subject'],['sky','Sky'],['background','Background'],['skin','Skin'],['hair','Hair'],['clothes','Clothes']].map(([id,lbl]) => `<button class="ed-chip-btn" data-mauto="${id}" style="min-height:44px;" ${ed.maskBusy ? 'disabled' : ''}>${lbl}</button>`).join('')}
       </div>
       <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;">
         ${layerChips}
@@ -1703,8 +1704,9 @@
   function renderRemoveDrawer(body) {
     body.innerHTML = `
       <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <button class="ed-chip-btn ${ed.removeMode === 'quick' ? 'active' : ''}" id="mobRemQuickBtn" style="flex:1;">Instant Heal</button>
-        <button class="ed-chip-btn ${ed.removeMode === 'ai' ? 'active' : ''}" id="mobRemAiBtn" style="flex:1;">AI Remove (Pro)</button>
+        <button class="ed-chip-btn ${ed.removeMode === 'quick' ? 'active' : ''}" id="mobRemQuickBtn" style="flex:1;min-height:44px;">Instant Heal</button>
+        <button class="ed-chip-btn ${ed.removeMode === 'lama' ? 'active' : ''}" id="mobRemLamaBtn" style="flex:1;min-height:44px;">Magic Eraser</button>
+        <button class="ed-chip-btn ${ed.removeMode === 'ai' ? 'active' : ''}" id="mobRemAiBtn" style="flex:1;min-height:44px;">AI Remove</button>
       </div>
       ${ed.removeMode === 'ai' ? `
       <div style="margin-bottom:10px;">
@@ -1720,8 +1722,8 @@
       </div>
       <button class="btn-blue" id="mobRemRunBtn" ${ed.removeBusy || !ed.removeStrokes.length ? 'disabled' : ''}>${
         ed.removeBusy
-          ? (ed.removeMode === 'ai' ? 'AI Removing...' : 'Healing...')
-          : (ed.removeStrokes.length ? (ed.removeMode === 'ai' ? 'AI Remove Object' : 'Remove Object') : 'Paint on photo first')
+          ? (ed.removeMode === 'ai' ? 'AI Removing...' : (ed.removeMode === 'lama' ? 'Magic Erasing...' : 'Healing...'))
+          : (ed.removeStrokes.length ? (ed.removeMode === 'ai' ? 'AI Remove Object' : (ed.removeMode === 'lama' ? 'Magic Erase' : 'Remove Object')) : 'Paint on photo first')
       }</button>
       <div style="display:flex;gap:8px;margin-top:8px;">
         <button class="ed-chip-btn" id="mobRemClearBtn" style="flex:1;">Clear Paint</button>
@@ -1729,6 +1731,7 @@
       </div>
     `;
     $('mobRemQuickBtn').addEventListener('click', () => { ed.removeMode = 'quick'; renderEditorDrawer(); });
+    $('mobRemLamaBtn').addEventListener('click', () => { ed.removeMode = 'lama'; renderEditorDrawer(); });
     $('mobRemAiBtn').addEventListener('click', () => { ed.removeMode = 'ai'; renderEditorDrawer(); });
     if ($('mobRemPrompt')) $('mobRemPrompt').addEventListener('input', (e) => { ed.removePrompt = e.target.value; });
     $('mobRemPaintBtn').addEventListener('click', () => { ed.removeErase = false; renderEditorDrawer(); });
@@ -1793,6 +1796,8 @@
         renderEditorDrawer();
         scheduleRender(true);
         if (d.engine_used === 'ai') showToast('Object removed with CeloraPRO AI');
+        else if (d.engine_used === 'lama') showToast('Magic Eraser done');
+        else if (d.engine_used === 'telea_fallback') showToast('Magic Eraser busy — healed with Seamless Heal');
         else if (d.engine_used === 'heal_fallback') showToast('Cloud AI busy — healed with Seamless Heal');
         else showToast('Object removed cleanly');
       };
@@ -1973,6 +1978,149 @@
       renderEditorDrawer();
     }
   }
+
+  // Batch M: true layers + subject lift
+  function ensureLayers() {
+    if (!Array.isArray(ed.state.layers)) ed.state.layers = [];
+    ed.state.layers = ed.state.layers.slice(0, 12).map((l) => Engine.sanitizeLayer(l)).filter(Boolean);
+    if (ed.state.activeLayerIndex == null || ed.state.activeLayerIndex >= ed.state.layers.length) {
+      ed.state.activeLayerIndex = ed.state.layers.length - 1;
+    }
+    return ed.state.layers;
+  }
+  function addLayerFromImage(img, name) {
+    const layers = ensureLayers();
+    if (layers.length >= 12) { showToast('Maximum 12 layers'); return; }
+    pushUndo();
+    const layer = Engine.createLayer('image', { name: name || 'Image layer', imgId: Engine.registerOverlayImage(img), scale: 0.62 });
+    layers.push(layer);
+    ed.state.activeLayerIndex = layers.length - 1;
+    renderEditorDrawer(); scheduleRender(true); haptic('LIGHT');
+    showToast('Layer added');
+  }
+  async function liftSubjectToLayer() {
+    if (ed.layerBusy || !ed.img) return;
+    ed.layerBusy = true; renderEditorDrawer();
+    try {
+      const fd = new FormData();
+      fd.append('image', dataUrlToBlob(aiSourceDataUrl(1600)), 'lift_src.jpg');
+      fd.append('bg_mode', 'transparent');
+      fd.append('blur_strength', '28');
+      const r = await fetch(app.serverUrl + '/api/bg-remove', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + app.token }, body: fd,
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || 'Subject lift failed');
+      const img = new Image();
+      img.onload = () => { ed.layerBusy = false; addLayerFromImage(img, 'Lifted subject'); };
+      img.onerror = () => { ed.layerBusy = false; renderEditorDrawer(); showToast('Subject lift failed'); };
+      img.src = d.image_data;
+    } catch (err) {
+      ed.layerBusy = false; renderEditorDrawer();
+      showToast(err.message || 'Subject lift failed');
+    }
+  }
+  function renderLayersDrawer(body) {
+    const layers = ensureLayers();
+    const idx = ed.state.activeLayerIndex;
+    const ly = layers[idx] || null;
+    const chips = layers.map((l, i) =>
+      `<button class="ed-chip-btn ${i === idx ? 'active' : ''}" data-layer="${i}" style="min-height:44px;">${l.visible ? '●' : '○'} ${escapeHtml(l.name)}</button>`).join('');
+    body.innerHTML = `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Lift the subject or add photos/text as movable layers. Order, blend and opacity are yours.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;">
+        <button class="ed-chip-btn" id="mobLiftBtn" style="min-height:44px;" ${ed.layerBusy ? 'disabled' : ''}>${ed.layerBusy ? 'Lifting...' : '✂ Lift Subject'}</button>
+        <button class="ed-chip-btn" id="mobAddPhotoLayerBtn" style="min-height:44px;">+ Photo</button>
+        <button class="ed-chip-btn" id="mobAddTextLayerBtn" style="min-height:44px;">+ Text</button>
+      </div>
+      ${layers.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${chips}</div>` : '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">No layers yet.</div>'}
+      ${ly ? `
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px;">
+        <button class="ed-chip-btn" id="mobLayerVisBtn" style="min-height:44px;">${ly.visible ? 'Hide' : 'Show'}</button>
+        <button class="ed-chip-btn" id="mobLayerUpBtn" style="min-height:44px;" aria-label="Move layer up">↑</button>
+        <button class="ed-chip-btn" id="mobLayerDownBtn" style="min-height:44px;" aria-label="Move layer down">↓</button>
+        <button class="ed-chip-btn" id="mobLayerDupBtn" style="min-height:44px;">Duplicate</button>
+        <button class="ed-chip-btn" id="mobLayerDelBtn" style="min-height:44px;color:#f87171;">Delete</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        ${Engine.LAYER_BLENDS.map((b) => `<button class="ed-chip-btn ${ly.blend === b ? 'active' : ''}" data-blend="${b}" style="min-height:44px;">${b}</button>`).join('')}
+      </div>
+      <div id="mobLayerSliders"></div>` : ''}
+    `;
+    $('mobLiftBtn').addEventListener('click', liftSubjectToLayer);
+    $('mobAddPhotoLayerBtn').addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        if (f.size > 25 * 1024 * 1024) return showToast('Image too large (max 25 MB)');
+        const url = URL.createObjectURL(f);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); addLayerFromImage(img, f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Photo layer'); };
+        img.onerror = () => { URL.revokeObjectURL(url); showToast('Could not load image'); };
+        img.src = url;
+      };
+      inp.click();
+    });
+    $('mobAddTextLayerBtn').addEventListener('click', () => {
+      openPromptSheet({
+        title: 'Add Text Layer',
+        fields: [{ id: 'text', label: 'Text', placeholder: 'Your text' }],
+        confirmLabel: 'Add Layer',
+        onConfirm: (values) => {
+          const txt = (values.text || '').trim().slice(0, 120);
+          if (!txt) return;
+          if (ensureLayers().length >= 12) return showToast('Maximum 12 layers');
+          pushUndo();
+          ed.state.layers.push(Engine.createLayer('text', { name: txt.slice(0, 30), text: txt, scale: 0.55, y: 0.82 }));
+          ed.state.activeLayerIndex = ed.state.layers.length - 1;
+          renderEditorDrawer(); scheduleRender(true);
+        },
+      });
+    });
+    body.querySelectorAll('[data-layer]').forEach((b) => b.addEventListener('click', () => {
+      ed.state.activeLayerIndex = parseInt(b.dataset.layer, 10) || 0;
+      renderEditorDrawer(); scheduleRender(true);
+    }));
+    if (!ly) return;
+    $('mobLayerVisBtn').addEventListener('click', () => { pushUndo(); ly.visible = !ly.visible; renderEditorDrawer(); scheduleRender(true); });
+    $('mobLayerDelBtn').addEventListener('click', () => {
+      pushUndo(); layers.splice(idx, 1);
+      ed.state.activeLayerIndex = Math.min(idx, layers.length - 1);
+      renderEditorDrawer(); scheduleRender(true);
+    });
+    $('mobLayerDupBtn').addEventListener('click', () => {
+      if (layers.length >= 12) return showToast('Maximum 12 layers');
+      pushUndo();
+      const copy = Engine.sanitizeLayer(Object.assign({}, ly, { id: undefined, name: (ly.name + ' copy').slice(0, 60), x: Math.min(1.2, ly.x + 0.04), y: Math.min(1.2, ly.y + 0.04) }));
+      layers.splice(idx + 1, 0, copy);
+      ed.state.activeLayerIndex = idx + 1;
+      renderEditorDrawer(); scheduleRender(true);
+    });
+    const move = (dir) => {
+      const j = idx + dir;
+      if (j < 0 || j >= layers.length) return;
+      pushUndo();
+      const tmp = layers[idx]; layers[idx] = layers[j]; layers[j] = tmp;
+      ed.state.activeLayerIndex = j;
+      renderEditorDrawer(); scheduleRender(true);
+    };
+    $('mobLayerUpBtn').addEventListener('click', () => move(1));
+    $('mobLayerDownBtn').addEventListener('click', () => move(-1));
+    body.querySelectorAll('[data-blend]').forEach((b) => b.addEventListener('click', () => {
+      pushUndo(); ly.blend = b.dataset.blend; renderEditorDrawer(); scheduleRender(true);
+    }));
+    const sl = $('mobLayerSliders');
+    [
+      { label: 'Position X', min: -20, max: 120, get: () => Math.round(ly.x * 100), set: (v) => { ly.x = v / 100; } },
+      { label: 'Position Y', min: -20, max: 120, get: () => Math.round(ly.y * 100), set: (v) => { ly.y = v / 100; } },
+      { label: 'Scale', min: 5, max: 200, get: () => Math.round(ly.scale * 100), set: (v) => { ly.scale = v / 100; } },
+      { label: 'Rotation', min: -180, max: 180, get: () => Math.round(ly.rotation), set: (v) => { ly.rotation = v; } },
+      { label: 'Opacity', min: 0, max: 100, get: () => Math.round(ly.opacity), set: (v) => { ly.opacity = v; } },
+    ].forEach((cfg) => sl.appendChild(buildSlider(Object.assign({ step: 1, def: cfg.get() }, cfg))));
+  }
+
 
   function renderEnhanceDrawer(body) {
     const up = ed.upscale;
@@ -2309,6 +2457,7 @@
     if (ed.tier1 === 'remove') { renderRemoveDrawer(body); return; }
     if (ed.tier1 === 'retouch') { renderRetouchDrawer(body); return; }
     if (ed.tier1 === 'enhance') { renderEnhanceDrawer(body); return; }
+    if (ed.tier1 === 'layers') { renderLayersDrawer(body); return; }
 
     // 3. Tier 2 Edit Sub-Panels
     if (ed.tier2 === 'light') {

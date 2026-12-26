@@ -41,6 +41,13 @@ _NEURAL_MODEL_SPECS: Dict[str, Tuple[str, str]] = {
         os.getenv("CELORA_FACE_REPO", "facefusion/models-3.0.0").strip(),
         os.getenv("CELORA_FACE_FILE", "gfpgan_1.4.onnx").strip(),
     ),
+    # Batch M: LaMa big-lama inpainting (Apache-2.0 weights + ONNX export).
+    # Fixed 512x512, inputs image[1,3,512,512] 0..1 + mask[1,1,512,512] 1=erase,
+    # output RGB 0..255. 208 MB, so lazy-loaded (pre-warm opt-in only).
+    "lama": (
+        os.getenv("CELORA_LAMA_REPO", "edgetools/lama").strip(),
+        os.getenv("CELORA_LAMA_FILE", "lama_fp32.onnx").strip(),
+    ),
 }
 # Pinned revisions: set env to a commit SHA to pin; empty = upstream HEAD.
 # TODO(operator): fill real SHAs after first warm-up (do not invent hashes).
@@ -49,6 +56,7 @@ _NEURAL_REVISIONS: Dict[str, str] = {
     "yunet": os.getenv("CELORA_YUNET_REVISION", "").strip(),
     "sr": os.getenv("CELORA_SR_REVISION", "").strip(),
     "face_restore": os.getenv("CELORA_FACE_REVISION", "").strip(),
+    "lama": os.getenv("CELORA_LAMA_REVISION", "").strip(),
 }
 _NEURAL_LOCK = threading.Lock()
 _NEURAL_PATHS: Dict[str, Path] = {}
@@ -147,7 +155,10 @@ def _prewarm_neural_models() -> None:
     """Background warm-up so first user request does not pay model download."""
     if not NEURAL_ENABLED:
         return
-    for key in ("rmbg", "yunet", "sr", "face_restore"):
+    keys = ["rmbg", "yunet", "sr", "face_restore"]
+    if os.getenv("CELORA_LAMA_PREWARM", "0").strip().lower() in ("1", "true", "yes", "on"):
+        keys.append("lama")
+    for key in keys:
         try:
             if key == "yunet":
                 _ensure_neural_model(key)
@@ -686,6 +697,168 @@ def _subject_alpha_u8(img_bgr: np.ndarray) -> np.ndarray:
     return alpha
 
 
+# =============================================================================
+# Batch M: LaMa Magic Eraser + skin/hair/clothes smart masks
+# =============================================================================
+
+_LAMA_SESSION = None
+
+
+def _get_lama_session():
+    global _LAMA_SESSION
+    if _LAMA_SESSION is not None:
+        return _LAMA_SESSION
+    path = _ensure_neural_model("lama")
+    if path is None:
+        return None
+    try:
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2
+        opts.inter_op_num_threads = 1
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        _LAMA_SESSION = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
+        return _LAMA_SESSION
+    except Exception as exc:
+        logger.warning("LaMa session unavailable: %s", exc)
+        with _NEURAL_LOCK:
+            _NEURAL_FAIL_TS["lama"] = time.time()
+        return None
+
+
+def _lama_crop_box(mask_bin: np.ndarray, w: int, h: int):
+    """Square-ish crop around the mask with context (pure, stub-testable)."""
+    ys, xs = np.where(mask_bin > 0)
+    if len(xs) == 0:
+        return 0, 0, w, h
+    x1, x2 = int(xs.min()), int(xs.max()) + 1
+    y1, y2 = int(ys.min()), int(ys.max()) + 1
+    bw, bh = x2 - x1, y2 - y1
+    # Context: at least 45% of bbox per side, crop at least 256px when possible.
+    side = int(max(bw, bh) * 1.9)
+    side = max(side, min(512, max(w, h)))
+    side = min(side, max(w, h))
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    cw = min(w, side)
+    ch = min(h, side)
+    cx1 = max(0, min(w - cw, cx - cw // 2))
+    cy1 = max(0, min(h - ch, cy - ch // 2))
+    return cx1, cy1, cx1 + cw, cy1 + ch
+
+
+def _lama_inpaint_bgr(img_bgr: np.ndarray, mask_bin: np.ndarray):
+    """LaMa fill composited only inside the feathered mask; None if unavailable."""
+    sess = _get_lama_session()
+    if sess is None:
+        return None
+    try:
+        h, w = img_bgr.shape[:2]
+        x1, y1, x2, y2 = _lama_crop_box(mask_bin, w, h)
+        crop = img_bgr[y1:y2, x1:x2]
+        cmask = mask_bin[y1:y2, x1:x2]
+        rgb = cv2.cvtColor(cv2.resize(crop, (512, 512), interpolation=cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB)
+        img_t = np.transpose(rgb.astype(np.float32) / 255.0, (2, 0, 1))[None, ...]
+        m512 = cv2.resize(cmask, (512, 512), interpolation=cv2.INTER_NEAREST)
+        mask_t = ((m512 > 0).astype(np.float32))[None, None, ...]
+        names = [i.name for i in sess.get_inputs()]
+        feeds = {}
+        feeds[names[0]] = img_t
+        if len(names) > 1:
+            feeds[names[1]] = mask_t
+        out = sess.run(None, feeds)[0][0]
+        out = np.transpose(out, (1, 2, 0))
+        if float(np.max(out)) <= 1.5:
+            out = out * 255.0
+        fill = cv2.cvtColor(np.clip(out, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+        fill = cv2.resize(fill, (x2 - x1, y2 - y1), interpolation=cv2.INTER_LINEAR)
+        result = img_bgr.copy()
+        feather = cv2.GaussianBlur(cmask.astype(np.float32) / 255.0, (9, 9), 0)
+        feather = np.clip(feather * 1.15, 0.0, 1.0)[..., None]
+        roi = result[y1:y2, x1:x2].astype(np.float32)
+        result[y1:y2, x1:x2] = np.clip(fill.astype(np.float32) * feather + roi * (1.0 - feather), 0, 255).astype(np.uint8)
+        return result
+    except Exception as exc:
+        logger.warning("LaMa inpaint failed, Telea fallback: %s", exc)
+        return None
+
+
+def inpaint_b64(image_b64: str, mask_b64: str, request: gr.Request = None) -> str:
+    """Batch M Magic Eraser: LaMa (Apache-2.0) with Telea fallback.
+
+    Returns JSON {image_b64, engine_used: lama|telea}.
+    """
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
+    if not mask_b64 or len(mask_b64) > MAX_B64_CHARS:
+        raise gr.Error("Mask payload missing or too large.")
+    raw_mask = base64.b64decode(mask_b64.split(",", 1)[1] if "," in mask_b64 else mask_b64)
+    mask_gray = cv2.imdecode(np.frombuffer(raw_mask, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    if mask_gray is None:
+        raise gr.Error("Could not decode mask.")
+    h, w = bgr.shape[:2]
+    if mask_gray.shape[:2] != (h, w):
+        mask_gray = cv2.resize(mask_gray, (w, h), interpolation=cv2.INTER_NEAREST)
+    _, mask_bin = cv2.threshold(mask_gray, 25, 255, cv2.THRESH_BINARY)
+    if not np.any(mask_bin):
+        raise gr.Error("Paint over an area to remove first.")
+    if float(np.count_nonzero(mask_bin)) > 0.85 * h * w:
+        raise gr.Error("Painted area is too large to erase.")
+    mask_bin = cv2.dilate(mask_bin, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)), iterations=1)
+    out = _lama_inpaint_bgr(bgr, mask_bin)
+    engine = "lama"
+    if out is None:
+        healed = cv2.inpaint(bgr, mask_bin, 9, cv2.INPAINT_TELEA)
+        feather = np.clip(cv2.GaussianBlur(mask_bin.astype(np.float32) / 255.0, (9, 9), 0) * 1.15, 0.0, 1.0)[..., None]
+        out = np.clip(healed.astype(np.float32) * feather + bgr.astype(np.float32) * (1.0 - feather), 0, 255).astype(np.uint8)
+        engine = "telea"
+    ok, enc = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+    if not ok:
+        raise gr.Error("Failed to encode erased image.")
+    return json.dumps({"image_b64": base64.b64encode(enc.tobytes()).decode("ascii"), "engine_used": engine})
+
+
+def _semantic_alpha_u8(bgr: np.ndarray, target: str, subj_alpha: np.ndarray) -> np.ndarray:
+    """Skin/hair/clothes heuristics intersected with the subject matte.
+
+    Honest scope: colour/position heuristics + subject alpha, NOT a
+    MediaPipe multiclass model. Good enough for selective adjustments;
+    brush refinement in the editor fixes edges.
+    """
+    h, w = bgr.shape[:2]
+    ycrcb = cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb)
+    skin = cv2.inRange(ycrcb, np.array([35, 132, 76], dtype=np.uint8), np.array([250, 178, 130], dtype=np.uint8))
+    k5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    skin = cv2.morphologyEx(cv2.morphologyEx(skin, cv2.MORPH_OPEN, k5), cv2.MORPH_CLOSE, k5)
+    subj = (subj_alpha > 110).astype(np.uint8) * 255
+    if target == "skin":
+        alpha = cv2.bitwise_and(skin, subj)
+    elif target == "hair":
+        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+        dark = cv2.inRange(hsv, np.array([0, 0, 0], dtype=np.uint8), np.array([180, 255, 105], dtype=np.uint8))
+        cand = cv2.bitwise_and(cv2.bitwise_and(dark, subj), cv2.bitwise_not(skin))
+        # Hair lives in the upper 65% / around the head, not shoes/shadow.
+        cand[int(h * 0.72):, :] = 0
+        cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+        # Keep components touching the top 45% (head region).
+        num, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        keep = np.zeros((h, w), dtype=np.uint8)
+        top_labels = set(np.unique(labels[:max(4, int(h * 0.45)), :])) - {0}
+        min_area = int(h * w * 0.002)
+        for lbl in top_labels:
+            if stats[lbl, cv2.CC_STAT_AREA] >= min_area:
+                keep[labels == lbl] = 255
+        alpha = keep if np.any(keep) else cand
+    else:  # clothes: subject minus skin minus hair, lower-body emphasis
+        hair = _semantic_alpha_u8(bgr, "hair", subj_alpha)
+        alpha = cv2.bitwise_and(subj, cv2.bitwise_not(cv2.bitwise_or(skin, (hair > 110).astype(np.uint8) * 255)))
+        alpha[:int(h * 0.18), :] = 0  # above shoulders is rarely clothes
+        alpha = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        if np.count_nonzero(alpha > 110) < int(h * w * 0.002):
+            alpha = cv2.bitwise_not(cv2.bitwise_or(skin, (hair > 110).astype(np.uint8) * 255))
+            alpha[:int(h * 0.45), :] = 0
+    return cv2.GaussianBlur(alpha, (7, 7), 0)
+
+
+
 def auto_mask_b64(image_b64: str, target: str = "subject", request: gr.Request = None) -> str:
     """
     16GB RAM Neural Smart Auto-Mask (subject | background | sky).
@@ -694,13 +867,15 @@ def auto_mask_b64(image_b64: str, target: str = "subject", request: gr.Request =
     _verify_worker_auth(request)
     bgr = _decode_validated_b64(image_b64)
     target = (target or "subject").strip().lower()
-    if target not in ("subject", "background", "sky"):
+    if target not in ("subject", "background", "sky", "skin", "hair", "clothes"):
         target = "subject"
 
     orig_h, orig_w = bgr.shape[:2]
     subj_alpha = _subject_alpha_u8(bgr)
 
-    if target == "subject":
+    if target in ("skin", "hair", "clothes"):
+        alpha = _semantic_alpha_u8(bgr, target, subj_alpha)
+    elif target == "subject":
         alpha = subj_alpha
     elif target == "background":
         alpha = 255 - subj_alpha
@@ -986,6 +1161,18 @@ with gr.Blocks(title="Celora ONNX 16GB Engine") as demo:
         inputs=[am_in_b64, am_in_target],
         outputs=am_out_b64,
         api_name="auto_mask",
+    )
+
+    # Hidden Batch M Magic Eraser endpoint (/gradio_api/call/inpaint)
+    ip_in_b64 = gr.Textbox(visible=False)
+    ip_mask_b64 = gr.Textbox(visible=False)
+    ip_out_json = gr.Textbox(visible=False)
+    ip_trigger = gr.Button(visible=False)
+    ip_trigger.click(
+        inpaint_b64,
+        inputs=[ip_in_b64, ip_mask_b64],
+        outputs=ip_out_json,
+        api_name="inpaint",
     )
 
     # Hidden fast Base64 Portrait Retouch endpoint (/gradio_api/call/retouch)

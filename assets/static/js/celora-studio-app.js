@@ -839,6 +839,7 @@
       if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
       slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
       slim.textOverlays = [];
+      slim.layers = []; slim.activeLayerIndex = -1; // Batch M: layer pixels session-only
       slim.lutId = '';
       slim.lutTitle = '';
       localStorage.setItem('celora_copied_recipe', JSON.stringify(slim));
@@ -872,6 +873,7 @@
     cleanRecipe.mask = E.createDefaultState().mask;
     cleanRecipe.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
     cleanRecipe.textOverlays = [];
+    cleanRecipe.layers = []; cleanRecipe.activeLayerIndex = -1; // Batch M
     cleanRecipe.lutId = ''; // Batch K fix: match persistCopiedRecipe (LUT registry is session-local)
     cleanRecipe.lutTitle = '';
     cleanRecipe.activeMaskIndex = 0;
@@ -1777,6 +1779,7 @@
     else if (app.tool === 'remove') renderRemoveInspector(root);
     else if (app.tool === 'retouch') renderRetouchInspector(root);
     else if (app.tool === 'enhance') renderEnhanceInspector(root);
+    else if (app.tool === 'layers') renderLayersInspector(root);
   }
 
   function renderEditInspector(root) {
@@ -2746,7 +2749,7 @@
       if (!res.ok || !data.ok || !data.mask_data) throw new Error(data.error || 'Auto-mask failed');
 
       pushUndo();
-      const labelMap = { subject: 'AI Subject', sky: 'AI Sky', background: 'AI Background' };
+      const labelMap = { subject: 'AI Subject', sky: 'AI Sky', background: 'AI Background', skin: 'AI Skin', hair: 'AI Hair', clothes: 'AI Clothes' };
       const layer = E.createMaskLayer(target, labelMap[target] || 'AI Mask');
       layer.alphaData = data.mask_data;
       layer.overlay = true;
@@ -2789,7 +2792,7 @@
 
     const aiRow = document.createElement('div');
     aiRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
-    [['subject', 'Subject'], ['sky', 'Sky'], ['background', 'Background']].forEach(([t, lbl]) => {
+    [['subject', 'Subject'], ['sky', 'Sky'], ['background', 'Background'], ['skin', 'Skin'], ['hair', 'Hair'], ['clothes', 'Clothes']].forEach(([t, lbl]) => {
       const b = document.createElement('button');
       b.className = 'pill-btn ghost';
       b.style.cssText = 'justify-content:center;font-size:12px;padding:7px 6px;';
@@ -2856,7 +2859,7 @@
     });
     root.appendChild(layerBox);
 
-    const isAiMask = m.type === 'subject' || m.type === 'sky' || m.type === 'background';
+    const isAiMask = ['subject','sky','background','skin','hair','clothes'].indexOf(m.type) >= 0;
     if (!isAiMask) {
       const modes = document.createElement('div');
       modes.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
@@ -2932,7 +2935,7 @@
 
     const modeRow = document.createElement('div');
     modeRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
-    [['quick', 'Instant Heal'], ['ai', 'AI Remove (Pro)']].forEach(([id, lbl]) => {
+    [['quick', 'Instant Heal'], ['lama', 'Magic Eraser'], ['ai', 'AI Remove (Pro)']].forEach(([id, lbl]) => {
       const b = document.createElement('button');
       b.className = 'pill-btn ' + (app.removeMode === id ? '' : 'ghost');
       b.style.justifyContent = 'center';
@@ -2970,8 +2973,8 @@
     runBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;margin-top:8px;';
     runBtn.disabled = app.removeBusy || !app.removeStrokes.length;
     runBtn.textContent = app.removeBusy
-      ? (app.removeMode === 'ai' ? 'AI Removing...' : 'Healing...')
-      : ((app.removeMode === 'ai' ? 'AI Remove Object' : 'Remove Object') + (app.removeStrokes.length ? '' : ' (Paint first)'));
+      ? (app.removeMode === 'ai' ? 'AI Removing...' : (app.removeMode === 'lama' ? 'Magic Erasing...' : 'Healing...'))
+      : ((app.removeMode === 'ai' ? 'AI Remove Object' : (app.removeMode === 'lama' ? 'Magic Erase' : 'Remove Object')) + (app.removeStrokes.length ? '' : ' (Paint first)'));
     runBtn.addEventListener('click', runObjectRemove);
     root.appendChild(runBtn);
 
@@ -3062,6 +3065,8 @@
         renderInspector();
         scheduleRender(true);
         if (data.engine_used === 'ai') showToast('Object removed with CeloraPRO AI');
+        else if (data.engine_used === 'lama') showToast('Magic Eraser done');
+        else if (data.engine_used === 'telea_fallback') showToast('Magic Eraser busy — healed with Seamless Heal');
         else if (data.engine_used === 'heal_fallback') showToast('Cloud AI busy — healed with Seamless Heal');
         else showToast('Object removed cleanly');
       };
@@ -3091,6 +3096,140 @@
     };
     img.src = entry.src;
   }
+
+  // Batch M: true layers + subject lift (web parity with mobile)
+  function ensureWebLayers() {
+    if (!Array.isArray(app.state.layers)) app.state.layers = [];
+    app.state.layers = app.state.layers.slice(0, 12).map((l) => E.sanitizeLayer(l)).filter(Boolean);
+    if (app.state.activeLayerIndex == null || app.state.activeLayerIndex >= app.state.layers.length) {
+      app.state.activeLayerIndex = app.state.layers.length - 1;
+    }
+    return app.state.layers;
+  }
+  function addWebLayerFromImage(img, name) {
+    const layers = ensureWebLayers();
+    if (layers.length >= 12) { showToast('Maximum 12 layers'); return; }
+    pushUndo();
+    layers.push(E.createLayer('image', { name: name || 'Image layer', imgId: E.registerOverlayImage(img), scale: 0.62 }));
+    app.state.activeLayerIndex = layers.length - 1;
+    renderInspector(); scheduleRender(true);
+    showToast('Layer added');
+  }
+  async function liftWebSubjectToLayer() {
+    if (app.layerBusy || !app.sourceImg) return;
+    app.layerBusy = true; renderInspector();
+    try {
+      const fd = new FormData();
+      fd.append('image', dataUrlToBlob(aiSourceDataUrl(1600)), 'lift_src.jpg');
+      fd.append('bg_mode', 'transparent');
+      fd.append('blur_strength', '28');
+      const res = await celoraFetch('/api/bg-remove', { method: 'POST', body: fd, credentials: 'include', headers: authHeaders() });
+      const data = await safeJson(res);
+      if (!res.ok || !data.ok || !data.image_data) throw new Error(data.error || 'Subject lift failed');
+      const img = new Image();
+      img.onload = () => { app.layerBusy = false; addWebLayerFromImage(img, 'Lifted subject'); };
+      img.onerror = () => { app.layerBusy = false; renderInspector(); showToast('Subject lift failed'); };
+      img.src = data.image_data;
+    } catch (err) {
+      app.layerBusy = false; renderInspector();
+      showToast(err.message || 'Subject lift failed');
+    }
+  }
+  function renderLayersInspector(root) {
+    const layers = ensureWebLayers();
+    const idx = app.state.activeLayerIndex;
+    const ly = layers[idx] || null;
+    const head = document.createElement('div');
+    head.style.cssText = 'margin-bottom:10px;';
+    head.innerHTML = '<strong style="font-size:14px;">Layers &amp; Subject Lift</strong>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Lift the subject or add photos/text as movable layers.</div>';
+    root.appendChild(head);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
+    const mk = (lbl, fn, dis) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn ghost'; b.style.cssText = 'justify-content:center;min-height:44px;';
+      b.textContent = lbl; b.disabled = !!dis;
+      b.addEventListener('click', fn); return b;
+    };
+    row.appendChild(mk(app.layerBusy ? 'Lifting...' : '✂ Lift Subject', liftWebSubjectToLayer, app.layerBusy));
+    row.appendChild(mk('+ Photo', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        if (f.size > 25 * 1024 * 1024) return showToast('Image too large (max 25 MB)');
+        const url = URL.createObjectURL(f);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); addWebLayerFromImage(img, f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Photo layer'); };
+        img.onerror = () => { URL.revokeObjectURL(url); showToast('Could not load image'); };
+        img.src = url;
+      };
+      inp.click();
+    }));
+    row.appendChild(mk('+ Text', () => {
+      const txt = (window.prompt('Text layer', '') || '').trim().slice(0, 120);
+      if (!txt) return;
+      if (ensureWebLayers().length >= 12) return showToast('Maximum 12 layers');
+      pushUndo();
+      app.state.layers.push(E.createLayer('text', { name: txt.slice(0, 30), text: txt, scale: 0.55, y: 0.82 }));
+      app.state.activeLayerIndex = app.state.layers.length - 1;
+      renderInspector(); scheduleRender(true);
+    }));
+    root.appendChild(row);
+    if (layers.length) {
+      const chips = document.createElement('div');
+      chips.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;';
+      layers.forEach((l, i) => {
+        const b = mk((l.visible ? '● ' : '○ ') + l.name, () => {
+          app.state.activeLayerIndex = i; renderInspector(); scheduleRender(true);
+        });
+        if (i === idx) b.className = 'pill-btn';
+        chips.appendChild(b);
+      });
+      root.appendChild(chips);
+    }
+    if (!ly) return;
+    const acts = document.createElement('div');
+    acts.style.cssText = 'display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px;';
+    acts.appendChild(mk(ly.visible ? 'Hide' : 'Show', () => { pushUndo(); ly.visible = !ly.visible; renderInspector(); scheduleRender(true); }));
+    const move = (dir) => {
+      const j = idx + dir;
+      if (j < 0 || j >= layers.length) return;
+      pushUndo();
+      const tmp = layers[idx]; layers[idx] = layers[j]; layers[j] = tmp;
+      app.state.activeLayerIndex = j; renderInspector(); scheduleRender(true);
+    };
+    acts.appendChild(mk('↑', () => move(1)));
+    acts.appendChild(mk('↓', () => move(-1)));
+    acts.appendChild(mk('Duplicate', () => {
+      if (layers.length >= 12) return showToast('Maximum 12 layers');
+      pushUndo();
+      layers.splice(idx + 1, 0, E.sanitizeLayer(Object.assign({}, ly, { id: undefined, name: (ly.name + ' copy').slice(0, 60), x: Math.min(1.2, ly.x + 0.04), y: Math.min(1.2, ly.y + 0.04) })));
+      app.state.activeLayerIndex = idx + 1; renderInspector(); scheduleRender(true);
+    }));
+    acts.appendChild(mk('Delete', () => {
+      pushUndo(); layers.splice(idx, 1);
+      app.state.activeLayerIndex = Math.min(idx, layers.length - 1);
+      renderInspector(); scheduleRender(true);
+    }));
+    root.appendChild(acts);
+    const blends = document.createElement('div');
+    blends.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;';
+    E.LAYER_BLENDS.forEach((bname) => {
+      const b = mk(bname, () => { pushUndo(); ly.blend = bname; renderInspector(); scheduleRender(true); });
+      if (ly.blend === bname) b.className = 'pill-btn';
+      blends.appendChild(b);
+    });
+    root.appendChild(blends);
+    root.appendChild(makeSlider('Position X', Math.round(ly.x * 100), -20, 120, 1, 50, '', (v, f) => { ly.x = v / 100; scheduleRender(f); }));
+    root.appendChild(makeSlider('Position Y', Math.round(ly.y * 100), -20, 120, 1, 50, '', (v, f) => { ly.y = v / 100; scheduleRender(f); }));
+    root.appendChild(makeSlider('Scale', Math.round(ly.scale * 100), 5, 200, 1, 62, '', (v, f) => { ly.scale = v / 100; scheduleRender(f); }));
+    root.appendChild(makeSlider('Rotation', Math.round(ly.rotation), -180, 180, 1, 0, '', (v, f) => { ly.rotation = v; scheduleRender(f); }));
+    root.appendChild(makeSlider('Opacity', Math.round(ly.opacity), 0, 100, 1, 100, '', (v, f) => { ly.opacity = v; scheduleRender(f); }));
+  }
+
 
   function renderRetouchInspector(root) {
     const rt = app.retouch;

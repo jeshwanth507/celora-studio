@@ -3121,9 +3121,11 @@ def api_inpaint_remove(request):
         usage_event, usage_err = _reserve_ai_usage(user, "inpaint_remove", request=request)
         if usage_err:
             return usage_err
-        from .cartoon_engine import generative_remove_bgr, seamless_heal_bgr
+        from .cartoon_engine import generative_remove_bgr, lama_remove_bgr, seamless_heal_bgr
 
-        if mode == "ai":
+        if mode == "lama":
+            healed, engine_used = lama_remove_bgr(img_bgr, mask_bin)
+        elif mode == "ai":
             hf_token = _resolve_hf_token(request, user)
             healed, engine_used = generative_remove_bgr(
                 img_bgr, mask_bin, prompt_hint=prompt_hint, hf_token_override=hf_token
@@ -3181,8 +3183,8 @@ def api_auto_mask(request):
         return _cors(JsonResponse({"ok": False, "error": v_err}, status=400))
 
     target = (request.POST.get("target") or "subject").strip().lower()
-    if target not in ("subject", "sky", "background"):
-        return _cors(JsonResponse({"ok": False, "error": "Target must be subject, sky, or background."}, status=400))
+    if target not in ("subject", "sky", "background", "skin", "hair", "clothes"):
+        return _cors(JsonResponse({"ok": False, "error": "Target must be subject, sky, background, skin, hair, or clothes."}, status=400))
 
     try:
         import base64 as _b64

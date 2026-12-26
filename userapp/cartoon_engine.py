@@ -1286,7 +1286,7 @@ def generate_auto_mask_png(img_bgr: np.ndarray, target: str = "subject", use_wor
     import base64
 
     target = (target or "subject").strip().lower()
-    if target not in ("subject", "sky", "background"):
+    if target not in ("subject", "sky", "background", "skin", "hair", "clothes"):
         target = "subject"
 
     orig_h, orig_w = img_bgr.shape[:2]
@@ -1393,6 +1393,40 @@ def generate_auto_mask_png(img_bgr: np.ndarray, target: str = "subject", use_wor
         if target == "background":
             alpha = 255 - alpha
 
+    if target in ("skin", "hair", "clothes"):
+        # Batch M local heuristic fallback (worker path is primary):
+        # skin colour range / dark-hair region / subject-minus-skin-hair,
+        # intersected with the subject alpha computed above. When the sky
+        # branch ran alpha is sky, so recompute a plain skin mask instead.
+        ycrcb = cv2.cvtColor(work, cv2.COLOR_BGR2YCrCb)
+        skin = cv2.inRange(ycrcb, np.array([35, 132, 76], dtype=np.uint8), np.array([250, 178, 130], dtype=np.uint8))
+        k5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        skin = cv2.morphologyEx(cv2.morphologyEx(skin, cv2.MORPH_OPEN, k5), cv2.MORPH_CLOSE, k5)
+        subj = (alpha > 110).astype(np.uint8) * 255 if target != "background" else np.full_like(alpha, 255)
+        if target == "skin":
+            alpha = cv2.bitwise_and(skin, subj)
+        elif target == "hair":
+            hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
+            dark = cv2.inRange(hsv, np.array([0, 0, 0], dtype=np.uint8), np.array([180, 255, 105], dtype=np.uint8))
+            cand = cv2.bitwise_and(cv2.bitwise_and(dark, subj), cv2.bitwise_not(skin))
+            cand[int(work_h * 0.72):, :] = 0
+            alpha = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+        else:
+            hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
+            dark = cv2.inRange(hsv, np.array([0, 0, 0], dtype=np.uint8), np.array([180, 255, 105], dtype=np.uint8))
+            hair = cv2.bitwise_and(cv2.bitwise_and(dark, subj), cv2.bitwise_not(skin))
+            hair[int(work_h * 0.72):, :] = 0
+            alpha = cv2.bitwise_and(subj, cv2.bitwise_not(cv2.bitwise_or(skin, hair)))
+            alpha[:int(work_h * 0.18), :] = 0
+            alpha = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+            if np.count_nonzero(alpha > 110) < int(work_h * work_w * 0.002):
+                # GrabCut subject can collapse on flat scenes; clothes are
+                # still the non-skin/non-hair lower frame.
+                alpha = cv2.bitwise_not(cv2.bitwise_or(skin, hair))
+                alpha[:int(work_h * 0.45), :] = 0
+                alpha = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        alpha = cv2.GaussianBlur(alpha, (7, 7), 0)
+
     # Output mask sized cleanly up to 768px for fast client compositing
     out_scale = min(1.0, 768.0 / float(max(orig_h, orig_w)))
     out_w = max(32, int(round(orig_w * out_scale)))
@@ -1420,6 +1454,48 @@ def seamless_heal_bgr(
     feather = np.clip(feather * 1.15, 0.0, 1.0)[..., None]
     blended = (healed.astype(np.float32) * feather + img_bgr.astype(np.float32) * (1.0 - feather))
     return np.clip(blended, 0, 255).astype(np.uint8)
+
+
+def lama_remove_bgr(img_bgr: np.ndarray, mask_bin: np.ndarray, use_worker: bool = True) -> Tuple[np.ndarray, str]:
+    """Batch M Magic Eraser: HF LaMa inpaint, Telea fallback.
+
+    Returns (result, engine_used) engine_used in {'lama', 'telea_fallback'}.
+    Only feathered masked pixels change; unmasked pixels stay original.
+    """
+    h, w = img_bgr.shape[:2]
+    if use_worker:
+        try:
+            import base64 as _b64
+            send = img_bgr
+            send_mask = mask_bin
+            if max(h, w) > 1600:
+                s0 = 1600.0 / float(max(h, w))
+                send = cv2.resize(img_bgr, (max(32, int(round(w * s0))), max(32, int(round(h * s0)))), interpolation=cv2.INTER_AREA)
+                send_mask = cv2.resize(mask_bin, (send.shape[1], send.shape[0]), interpolation=cv2.INTER_NEAREST)
+            ok_i, enc_i = cv2.imencode(".jpg", send, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+            ok_m, enc_m = cv2.imencode(".png", send_mask)
+            if ok_i and ok_m:
+                raw = _call_hf_space_fn(
+                    "inpaint",
+                    [_b64.b64encode(enc_i.tobytes()).decode("ascii"), _b64.b64encode(enc_m.tobytes()).decode("ascii")],
+                    timeout_sec=90,
+                )
+                if raw:
+                    parsed = json.loads(raw) if raw.strip().startswith("{") else {"image_b64": raw, "engine_used": "lama"}
+                    img_b64 = parsed.get("image_b64", "")
+                    if "," in img_b64:
+                        img_b64 = img_b64.split(",", 1)[1]
+                    dec = cv2.imdecode(np.frombuffer(_b64.b64decode(img_b64), dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if dec is not None and dec.size > 0:
+                        if dec.shape[:2] != (h, w):
+                            dec = cv2.resize(dec, (w, h), interpolation=cv2.INTER_LINEAR)
+                        feather = np.clip(cv2.GaussianBlur(mask_bin.astype(np.float32) / 255.0, (9, 9), 0) * 1.15, 0.0, 1.0)[..., None]
+                        out = np.clip(dec.astype(np.float32) * feather + img_bgr.astype(np.float32) * (1.0 - feather), 0, 255).astype(np.uint8)
+                        return out, ("lama" if parsed.get("engine_used") == "lama" else "telea_fallback")
+        except Exception as exc:
+            logger.warning("LaMa worker unavailable (%s); Telea fallback.", exc)
+    return seamless_heal_bgr(img_bgr, mask_bin, radius=9, method="telea"), "telea_fallback"
+
 
 
 def generative_remove_bgr(
