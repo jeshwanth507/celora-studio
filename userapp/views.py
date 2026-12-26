@@ -127,7 +127,7 @@ _FILE_SIGNER = TimestampSigner(salt="celora-private-media-v1")
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
-ALLOWED_GIF_EXTS = {".gif", ".mp4", ".mov", ".webm"}
+ALLOWED_GIF_EXTS = {".gif", ".mp4", ".mov", ".webm", ".jpg", ".jpeg", ".png", ".webp"}  # Fix-1: web photo-to-GIF
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_VIDEO_BYTES = 25 * 1024 * 1024
 
@@ -1346,7 +1346,7 @@ def api_video_convert(request):
 
     raw_fil = (request.POST.get("filter") or "").strip()
     if raw_fil.startswith("cloud_"):
-        raw_fil = "anime_hayao"
+        raw_fil = "AnimeGANv3_Hayao_36"
     fil = _validate_style_id(raw_fil or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for video."}, status=400))
@@ -1472,7 +1472,7 @@ def api_gif_convert(request):
 
     raw_fil = (request.POST.get("filter") or "").strip()
     if raw_fil.startswith("cloud_"):
-        raw_fil = "anime_hayao"
+        raw_fil = "AnimeGANv3_Hayao_36"
     fil = _validate_style_id(raw_fil or (styles[0]["id"] if styles else "opencv_comic"), include_cloud=False)
     if not fil:
         return _cors(JsonResponse({"ok": False, "error": "Please choose an Instant style for GIF."}, status=400))

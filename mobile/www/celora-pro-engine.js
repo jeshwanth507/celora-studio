@@ -1663,7 +1663,7 @@ void main() {
     // Render untouched BEFORE (respecting crop/rotation if set) and edited AFTER
     const baseState = createDefaultState();
     if (state && state.crop) baseState.crop = Object.assign({}, state.crop);
-    baseState.rotate = (state && state.rotate) || 0;
+    baseState.rotate90 = (state && state.rotate90) || 0;
     baseState.straighten = (state && state.straighten) || 0;
     baseState.perspV = (state && state.perspV) || 0;
     baseState.perspH = (state && state.perspH) || 0;
@@ -2399,7 +2399,18 @@ void main() {
     return { sanitizeDraftState, isStateModified, saveDraft, loadDraft, deleteDraft, draftKey };
   })();
 
+  // Fix-1: shared HTML escaping (Masking/Remove/Expand/Export drawers).
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   global.CeloraProEngine = {
+    escapeHtml,
     HSL_CHANNELS,
     PROFILES,
     BUILTIN_PRESETS,

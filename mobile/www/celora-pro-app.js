@@ -42,6 +42,9 @@
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
   const APP_VERSION = window.CELORA_APP_VERSION || '2.0.0';
   const Engine = window.CeloraProEngine;
+  const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  };
   const $ = (id) => document.getElementById(id);
 
   // =========================================================
@@ -66,7 +69,7 @@
       { id: 'cloud_pixar',         name: '3D Cinema',           tier: 'Signature', img: 'samples/sample_stylized_3d.jpg' },
       { id: 'cloud_anime_hd',   name: 'Celestial Anime',     tier: 'Signature', img: 'samples/sample_anime_cinema.jpg' },
       { id: 'cloud_comic',      name: 'Graphic Novel',       tier: 'Signature', img: 'samples/sample_comic.jpg' },
-      { id: 'cloud_shinkai',    name: 'Sunlit Meadow',       tier: 'Signature', img: 'samples/sample_shinkai.jpg' },
+      { id: 'Shinkai_53',       name: 'Sunlit Meadow',       tier: 'Instant',   img: 'samples/sample_shinkai.jpg' },
       { id: 'opencv_cel',       name: 'Cel Shaded',          tier: 'Instant',   img: 'samples/sample_cel.jpg' },
       { id: 'opencv_comic',     name: 'Ink Comic',           tier: 'Instant',   img: 'samples/sample_comic.jpg' },
     ],
@@ -544,6 +547,50 @@
       reader.onerror = () => reject(new Error('read failed'));
       reader.readAsDataURL(blob);
     });
+  }
+
+  // Fix-1: Android WebView ignores <a download> on blob:/data: URLs.
+  // Route saves through Capacitor Filesystem (Share fallback), web anchor last.
+  async function mobSaveBlobToDevice(blob, fname, opts) {
+    const o = opts || {};
+    const capFs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+    const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+    if (capFs && capFs.writeFile) {
+      const b64 = await mobBlobToBase64(blob);
+      if (!b64) throw new Error('encode failed');
+      const primary = o.documents
+        ? { path: fname, data: b64, directory: 'DOCUMENTS' }
+        : { path: 'Pictures/CeloraPRO/' + fname, data: b64, directory: 'EXTERNAL_STORAGE', recursive: true };
+      try {
+        await capFs.writeFile(primary);
+        return 'filesystem';
+      } catch (_) {
+        try {
+          await capFs.writeFile({ path: fname, data: b64, directory: 'DOCUMENTS' });
+          return 'filesystem';
+        } catch (__) {
+          if (capShare && capShare.share) {
+            const written = await capFs.writeFile({ path: fname, data: b64, directory: 'CACHE' });
+            await capShare.share({ title: fname, url: written.uri });
+            return 'share';
+          }
+          throw __;
+        }
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await new Promise((r) => setTimeout(r, 350));
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    return 'download';
   }
   async function mobSaveOneCreation(item, index, stamp) {
     const blob = await mobFetchCreationBlob(item);
@@ -1245,11 +1292,14 @@
     });
   }
 
-  function scheduleRender(showOriginal) {
+  // Fix-1: mirror web signature scheduleRender(highRes, showOriginal).
+  // scheduleRender(true) = high-res EDITED preview (24 call sites);
+  // only press-and-hold peek passes showOriginal=true explicitly.
+  function scheduleRender(highRes, showOriginal) {
     cancelAnimationFrame(ed.renderRaf);
     ed.renderRaf = requestAnimationFrame(() => {
       if (!ed.img) return;
-      const maxDim = ed.isScrubbing ? 560 : 880;
+      const maxDim = ed.isScrubbing ? 560 : (highRes ? 1280 : 880);
       Engine.renderToCanvas(ed.img, $('editorCanvas'), ed.state, { maxDim, showOriginal: !!showOriginal, blendOriginal: ed.blendOriginal });
       if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
         const cv = $('editorCanvas');
@@ -1839,12 +1889,9 @@
       const d = await r.json();
       if (!r.ok || !d.ok || !d.image_data) throw new Error(d.error || 'Background studio failed');
       if (d.bg_mode === 'transparent') {
-        const a = document.createElement('a');
-        a.href = d.image_data;
-        a.download = 'celorapro_cutout.png';
-        document.body.appendChild(a); a.click(); a.remove();
+        const savedVia = await mobSaveBlobToDevice(dataUrlToBlob(d.image_data), 'celorapro_cutout.png');
         haptic('LIGHT');
-        showToast('Transparent PNG saved');
+        showToast(savedVia === 'share' ? 'Transparent PNG ready to share' : 'Transparent PNG saved');
       } else {
         pushHealUndo(ed.img.src);
         const outImg = new Image();
@@ -2806,14 +2853,9 @@
         hideProgress();
         if (!entries.length) return showToast('No valid images processed');
         const zipBlob = Engine.buildZipBlob(entries);
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(zipBlob);
-        a.download = 'celora_batch_' + Date.now() + '.zip';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        const savedVia = await mobSaveBlobToDevice(zipBlob, 'celora_batch_' + Date.now() + '.zip', { documents: true });
         haptic('SUCCESS');
-        showToast('Exported ' + entries.length + ' photos in .zip!');
+        showToast(savedVia === 'share' ? 'Batch .zip ready to share' : 'Exported ' + entries.length + ' photos in .zip!');
       };
       inp.click();
     });
@@ -3100,7 +3142,7 @@
       const fd = new FormData();
       let styleId = ed.aiSelectedStyle || 'cloud_ghibli';
       if (endpoint !== '/api/image' && String(styleId).startsWith('cloud_')) {
-        styleId = 'anime_hayao';
+        styleId = 'AnimeGANv3_Hayao_36';
       }
       fd.append('filter', styleId);
       fd.append('async', '1');
@@ -3199,7 +3241,7 @@
     const s = ed.state || {};
     return [
       ed.img ? (ed.img.src || 'img') : '',
-      s.rotate || 0,
+      s.rotate90 || 0,
       s.straighten || 0,
       s.flipH ? 1 : 0,
       s.flipV ? 1 : 0,
@@ -3946,13 +3988,19 @@
     }
     if ($('closeMediaPlayerBtn')) $('closeMediaPlayerBtn').addEventListener('click', closeMediaPlayer);
     if ($('mediaDownloadBtn')) {
-      $('mediaDownloadBtn').addEventListener('click', () => {
+      $('mediaDownloadBtn').addEventListener('click', async () => {
         if (!ed.activeMedia) return;
-        const a = document.createElement('a');
-        a.href = ed.activeMedia.src;
-        a.download = (ed.activeMedia.name || 'CeloraPRO_media') + (isVideoItem(ed.activeMedia) ? '.mp4' : '.gif');
-        a.click();
+        const fname = (ed.activeMedia.name || 'CeloraPRO_media').replace(/\.[^.]+$/, '') + (isVideoItem(ed.activeMedia) ? '.mp4' : '.gif');
         showToast('Downloading media...');
+        try {
+          const blob = String(ed.activeMedia.src).startsWith('data:')
+            ? dataUrlToBlob(ed.activeMedia.src)
+            : await (await fetch(ed.activeMedia.src)).blob();
+          const savedVia = await mobSaveBlobToDevice(blob, fname);
+          showToast(savedVia === 'share' ? 'Media ready to share' : 'Media saved');
+        } catch (_) {
+          showToast('Could not download media');
+        }
       });
     }
     if ($('mediaShareBtn')) {
@@ -4239,7 +4287,7 @@
             showingBefore = true;
             $('scrubPill').textContent = 'Before';
             $('scrubPill').classList.add('show');
-            scheduleRender(true);
+            scheduleRender(false, true);
           }, 250);
         }
       }
@@ -4538,15 +4586,8 @@
           });
           if (!r.ok) throw new Error('Export failed');
           const blob = await r.blob();
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'celora-account-export.zip';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
-          showToast('Downloaded celora-account-export.zip');
+          const savedVia = await mobSaveBlobToDevice(blob, 'celora-account-export.zip', { documents: true });
+          showToast(savedVia === 'share' ? 'Account export ready to share' : 'Saved celora-account-export.zip');
         } catch (_) { showToast('Could not export account data'); }
       });
     }

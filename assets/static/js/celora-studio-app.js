@@ -71,6 +71,9 @@
     }
   }
   const E = window.CeloraProEngine;
+  const escapeHtml = (E && E.escapeHtml) || function (v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  };
   if (!E) return;
 
   const $ = (id) => document.getElementById(id);
@@ -3418,8 +3421,12 @@
       } else if (app.aiTab === 'video') {
         fd.append('mode', 'image_to_video');
         if (app.aiPrompt.trim()) fd.append('prompt', app.aiPrompt.trim());
-      } else if (app.aiPrompt.trim()) {
-        fd.append('prompt', app.aiPrompt.trim());
+      } else {
+        // Fix-1: /api/gif reads media_file + a local (non-cloud) filter.
+        fd.append('media_file', blob, 'studio_input.jpg');
+        fd.append('filter', String(app.aiStyle || '').startsWith('cloud_') ? 'AnimeGANv3_Hayao_36' : app.aiStyle);
+        fd.append('async', '1');
+        if (app.aiPrompt.trim()) fd.append('prompt', app.aiPrompt.trim());
       }
 
       fd.append('use_pro_token', getProEngineFlag());
@@ -3428,7 +3435,7 @@
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
 
-      let resultUrl = data.output_url || data.url || data.result_url || '';
+      let resultUrl = data.output_url || data.url || data.result_url || (data.result && (data.result.output_url || data.result.url)) || '';
       if (!resultUrl && data.job_id) {
         app.aiStatus = 'Rendering AI creation...';
         renderInspector();
@@ -3473,8 +3480,12 @@
       const res = await celoraFetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) continue;
       const data = await safeJson(res);
-      if (data.status === 'failed' || data.error) throw new Error(data.error || 'AI job failed');
-      const out = data.output_url || data.url || data.result_url;
+      if (data.status === 'failed' || data.status === 'cancelled' || data.error) throw new Error(data.error || (data.status === 'cancelled' ? 'AI job cancelled' : 'AI job failed'));
+      const out = data.output_url || data.url || data.result_url || (data.result && (data.result.output_url || data.result.url));
+      if (data.stage || data.percent != null) {
+        app.aiStatus = 'Rendering AI creation...' + (data.percent != null ? ' ' + Math.round(data.percent) + '%' : '');
+        renderInspector();
+      }
       if (out && (data.status === 'completed' || data.status === 'done' || data.status === 'succeeded' || !data.status)) {
         return out;
       }

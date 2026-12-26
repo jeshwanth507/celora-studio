@@ -11,6 +11,7 @@ Celora Studio ML & Computer Vision Engine.
 
 from __future__ import annotations
 
+import base64
 import gc
 import io
 import json
@@ -1177,7 +1178,7 @@ def cartoonize_gif_or_video_to_gif(
     ext = input_path.suffix.lower()
     out_frames: List[np.ndarray] = []
 
-    if ext == ".gif":
+    if ext in {".gif", ".jpg", ".jpeg", ".png", ".webp"}:  # Fix-1: still photo -> 1-frame GIF
         pil_img = Image.open(input_path)
         frame_durations_ms: List[int] = []
         default_ms = max(40, int(1000 / max(target_fps, 1)))
