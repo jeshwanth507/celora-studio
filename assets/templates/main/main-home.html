@@ -620,6 +620,10 @@
         const initialEl = document.getElementById('landAccInitial');
         const proSlot = document.getElementById('landProCardSlot');
         document.body.classList.toggle('celora-is-pro', isPro);
+        const stickyBanner = document.getElementById('celoraStickyBanner');
+        if (stickyBanner && isPro && !new URLSearchParams(window.location.search).get('ref')) {
+          stickyBanner.classList.add('dismissed');
+        }
 
         if (wordmark) {
           if (!signedIn) wordmark.innerHTML = 'Celora';

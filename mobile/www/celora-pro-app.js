@@ -2392,12 +2392,16 @@
         <span class="slider-val"></span>
       </div>
       <div class="cp-slider-box">
-        <div class="cp-slider-track ${cfg.grad || ''}">
+        <div class="cp-slider-track ${cfg.grad || ''}${cfg.gradStyle ? ' grad-custom' : ''}">
           <div class="cp-slider-fill"></div>
           <div class="cp-slider-thumb"></div>
         </div>
       </div>`;
     row.querySelector('.slider-lbl').textContent = cfg.label; // labels may carry untrusted LUT titles
+    if (cfg.gradStyle) {
+      const trk = row.querySelector('.cp-slider-track');
+      if (trk) { trk.style.background = cfg.gradStyle; trk.dataset.spectrum = '1'; }
+    }
 
     const valEl = row.querySelector('.slider-val');
     const box = row.querySelector('.cp-slider-box');
@@ -3112,22 +3116,48 @@
     }));
   }
 
+  const HSL_GRADIENTS = {
+    red:     { prev: '#E11D8F', base: '#EF4444', next: '#F97316' },
+    orange:  { prev: '#EF4444', base: '#F97316', next: '#EAB308' },
+    yellow:  { prev: '#F97316', base: '#EAB308', next: '#22C55E' },
+    green:   { prev: '#EAB308', base: '#22C55E', next: '#06B6D4' },
+    aqua:    { prev: '#22C55E', base: '#06B6D4', next: '#3B82F6' },
+    blue:    { prev: '#06B6D4', base: '#3B82F6', next: '#8B5CF6' },
+    purple:  { prev: '#3B82F6', base: '#8B5CF6', next: '#EC4899' },
+    magenta: { prev: '#8B5CF6', base: '#EC4899', next: '#EF4444' },
+  };
+  function hslGradientsFor(chId) {
+    const g = HSL_GRADIENTS[chId] || HSL_GRADIENTS.red;
+    return {
+      hue: 'linear-gradient(90deg, ' + g.prev + ' 0%, ' + g.base + ' 50%, ' + g.next + ' 100%)',
+      sat: 'linear-gradient(90deg, #5A5E66 0%, ' + g.base + ' 100%)',
+      lum: 'linear-gradient(90deg, #111318 0%, ' + g.base + ' 50%, #F7F5EF 100%)',
+    };
+  }
+
   function renderColorMixPanel(body) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ed-colormix-wrap';
     const dots = document.createElement('div');
     dots.className = 'hsl-dots';
     Engine.HSL_CHANNELS.forEach((ch) => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'hsl-dot' + (ed.hslChannel === ch.id ? ' active' : '');
       b.style.setProperty('--c', ch.hex);
       b.title = ch.label;
+      b.setAttribute('aria-label', ch.label + ' channel');
+      b.setAttribute('aria-pressed', ed.hslChannel === ch.id ? 'true' : 'false');
       b.addEventListener('click', () => { ed.hslChannel = ch.id; renderEditorDrawer(); });
       dots.appendChild(b);
     });
-    body.appendChild(dots);
+    wrap.appendChild(dots);
     const cur = ed.state.hsl[ed.hslChannel];
-    body.appendChild(buildSlider({ label: 'Hue',        min: -100, max: 100, step: 1, def: 0, grad: 'grad-vib', get: () => cur.h, set: (v) => { cur.h = v; } }));
-    body.appendChild(buildSlider({ label: 'Saturation', min: -100, max: 100, step: 1, def: 0, grad: 'grad-sat', get: () => cur.s, set: (v) => { cur.s = v; } }));
-    body.appendChild(buildSlider({ label: 'Luminance',  min: -100, max: 100, step: 1, def: 0, get: () => cur.l, set: (v) => { cur.l = v; } }));
+    const grads = hslGradientsFor(ed.hslChannel);
+    wrap.appendChild(buildSlider({ label: 'Hue',        min: -100, max: 100, step: 1, def: 0, gradStyle: grads.hue, get: () => cur.h, set: (v) => { cur.h = v; } }));
+    wrap.appendChild(buildSlider({ label: 'Saturation', min: -100, max: 100, step: 1, def: 0, gradStyle: grads.sat, get: () => cur.s, set: (v) => { cur.s = v; } }));
+    wrap.appendChild(buildSlider({ label: 'Luminance',  min: -100, max: 100, step: 1, def: 0, gradStyle: grads.lum, get: () => cur.l, set: (v) => { cur.l = v; } }));
+    body.appendChild(wrap);
   }
 
   // =========================================================
@@ -4524,7 +4554,7 @@
 
     const refCard = $('mobRefCard');
     if (refCard) {
-      if (signedIn) {
+      if (signedIn && !pro) {
         refCard.style.display = 'block';
         if ($('mobRefCodeVal')) $('mobRefCodeVal').textContent = app.user.referral_code || '--------';
         const rc = Number(app.user.referral_count || 0);

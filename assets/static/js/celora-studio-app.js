@@ -469,7 +469,9 @@
         $('stWelcomeTitle').textContent = fullName
           ? ('Welcome back, ' + fullName.split(' ')[0])
           : (isProUser() ? 'Welcome to Celora PRO' : 'Welcome to Celora');
+        window.__celoraUser = data.user;
         $('stOwnerLink').style.display = (data.user.is_owner || data.user.is_admin) ? 'flex' : 'none';
+        if ($('stOpenRefBtn')) $('stOpenRefBtn').style.display = isProUser() ? 'none' : 'flex';
         syncProEngineUI();
         syncDrop1BrandUI();
         mountMascots();
@@ -484,7 +486,9 @@
         $('stAccEmail').textContent = 'Sign in required';
         $('stSignInOutLbl').textContent = 'Sign In';
         $('stWelcomeTitle').textContent = 'Welcome to Celora';
+        window.__celoraUser = null;
         $('stOwnerLink').style.display = 'none';
+        if ($('stOpenRefBtn')) $('stOpenRefBtn').style.display = 'none';
         syncProEngineUI();
         syncDrop1BrandUI();
         mountMascots();
@@ -1739,15 +1743,38 @@
   // =========================================================================
   // INSPECTOR RENDERING (EDIT / PRESETS / CROP / EXPAND / AI / MASKING / REMOVE / RETOUCH)
   // =========================================================================
-  function makeSlider(label, value, min, max, step, defVal, extraClass, onChange) {
+  const HSL_GRADIENTS = {
+    red:     { prev: '#E11D8F', base: '#EF4444', next: '#F97316' },
+    orange:  { prev: '#EF4444', base: '#F97316', next: '#EAB308' },
+    yellow:  { prev: '#F97316', base: '#EAB308', next: '#22C55E' },
+    green:   { prev: '#EAB308', base: '#22C55E', next: '#06B6D4' },
+    aqua:    { prev: '#22C55E', base: '#06B6D4', next: '#3B82F6' },
+    blue:    { prev: '#06B6D4', base: '#3B82F6', next: '#8B5CF6' },
+    purple:  { prev: '#3B82F6', base: '#8B5CF6', next: '#EC4899' },
+    magenta: { prev: '#8B5CF6', base: '#EC4899', next: '#EF4444' },
+  };
+  function hslGradientsFor(chId) {
+    const g = HSL_GRADIENTS[chId] || HSL_GRADIENTS.red;
+    return {
+      hue: 'linear-gradient(90deg, ' + g.prev + ' 0%, ' + g.base + ' 50%, ' + g.next + ' 100%)',
+      sat: 'linear-gradient(90deg, #5A5E66 0%, ' + g.base + ' 100%)',
+      lum: 'linear-gradient(90deg, #111318 0%, ' + g.base + ' 50%, #F7F5EF 100%)',
+    };
+  }
+
+  function makeSlider(label, value, min, max, step, defVal, extraClass, onChange, gradStyle) {
     const wrap = document.createElement('div');
     wrap.className = 'd-slider';
     const fmt = (v) => (step < 1 ? (v > 0 ? '+' : '') + Number(v).toFixed(2) : (v > 0 && min < 0 ? '+' : '') + Math.round(v));
     wrap.innerHTML = '<div class="d-slider-head"><span class="d-slider-lbl"></span><span class="d-slider-val">' + fmt(value) + '</span></div>' +
-      '<input type="range" class="' + (extraClass || '') + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" />';
+      '<input type="range" class="' + (extraClass || '') + (gradStyle ? ' grad-hsl' : '') + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" />';
     wrap.querySelector('.d-slider-lbl').textContent = label; // Batch K fix: labels may carry untrusted LUT titles
     const valEl = qs('.d-slider-val', wrap);
     const inp = qs('input', wrap);
+    if (gradStyle) {
+      inp.style.background = gradStyle;
+      inp.dataset.spectrum = '1';
+    }
 
     inp.addEventListener('pointerdown', () => pushUndo());
     inp.addEventListener('input', () => {
@@ -1930,9 +1957,10 @@
       body.appendChild(hslRow);
 
       const curHsl = app.state.hsl[app.activeHsl];
-      body.appendChild(makeSlider('Hue', curHsl.h, -100, 100, 1, 0, '', (v, f) => { curHsl.h = v; scheduleRender(f); }));
-      body.appendChild(makeSlider('Saturation', curHsl.s, -100, 100, 1, 0, '', (v, f) => { curHsl.s = v; scheduleRender(f); }));
-      body.appendChild(makeSlider('Luminance', curHsl.l, -100, 100, 1, 0, '', (v, f) => { curHsl.l = v; scheduleRender(f); }));
+      const hslGrads = hslGradientsFor(app.activeHsl);
+      body.appendChild(makeSlider('Hue', curHsl.h, -100, 100, 1, 0, '', (v, f) => { curHsl.h = v; scheduleRender(f); }, hslGrads.hue));
+      body.appendChild(makeSlider('Saturation', curHsl.s, -100, 100, 1, 0, '', (v, f) => { curHsl.s = v; scheduleRender(f); }, hslGrads.sat));
+      body.appendChild(makeSlider('Luminance', curHsl.l, -100, 100, 1, 0, '', (v, f) => { curHsl.l = v; scheduleRender(f); }, hslGrads.lum));
 
       // 3-Wheel Grading Triangle
       const grTitle = document.createElement('div');
@@ -4197,6 +4225,7 @@
     // Drop 2: Referral Rewards Modal
     function openReferralModal() {
       if (!app.user) return openAuthModal('login', false);
+      if (isProUser()) return;
       const code = app.user.referral_code || '--------';
       const cnt = Number(app.user.referral_count || 0);
       if ($('stRefCodeVal')) $('stRefCodeVal').textContent = code;
@@ -5195,9 +5224,10 @@
     const closeBtn = document.getElementById('stStickyClose');
     const ctaBtn = document.getElementById('stStickyCta');
     if (!bar) return;
-    const isPro = !!(state.user && (state.user.has_active_pro || state.user.is_pro || state.user.is_admin || state.user.is_owner));
+    const u = (typeof state !== 'undefined' && state && state.user) || window.__celoraUser || null;
+    const isPro = !!(u && (u.has_active_pro || u.is_pro || u.is_admin || u.is_owner));
     const dismissed = localStorage.getItem('celora_st_banner_v1') === '1';
-    bar.style.display = (!isPro && state.user && !dismissed) ? 'flex' : 'none';
+    bar.style.display = (!isPro && u && !dismissed) ? 'flex' : 'none';
     if (closeBtn && !closeBtn.dataset.wired) {
       closeBtn.dataset.wired = '1';
       closeBtn.addEventListener('click', () => {

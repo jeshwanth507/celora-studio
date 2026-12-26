@@ -349,6 +349,7 @@ a { color: inherit; text-decoration: none; }
 .d-slider input.grad-tint { background: linear-gradient(90deg, #22C55E, #9CA3AF 50%, #EC4899); }
 .d-slider input.grad-vib  { background: linear-gradient(90deg, #6B7280, #38BDF8 55%, #F59E0B 80%, #EC4899); }
 .d-slider input.grad-sat  { background: linear-gradient(90deg, #71717A, #22C55E 40%, #FACC15 70%, #EF4444); }
+.d-slider input.grad-hsl  { height: 5px; border-radius: 999px; }
 
 /* 3-Wheel Grading Triangle (Video 1 Exact Layout) */
 .wheels-triangle {

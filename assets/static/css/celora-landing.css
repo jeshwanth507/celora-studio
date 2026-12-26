@@ -1145,6 +1145,8 @@ body.celora-is-pro .celora-pro-micro-badge {
   text-decoration: underline;
   text-underline-offset: 3px;
   margin-left: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .celora-sticky-dismiss {
   position: absolute;
@@ -1852,6 +1854,45 @@ html, body {
 @media (max-width: 860px) {
   .nav-links { display: none; }
   .nav-menu-btn { display: inline-flex; }
+}
+@media (max-width: 640px) {
+  .nav-inner {
+    height: 60px;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 8px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .nav-actions {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .nav-actions > a.btn-blue {
+    display: none !important;
+  }
+  .celora-sticky-banner {
+    max-height: 96px;
+    padding: 8px 40px 8px 12px;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    justify-content: space-between;
+  }
+  #celoraStickyMsg {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .celora-sticky-banner a {
+    margin-left: 0;
+    font-size: 12px;
+    padding: 4px 0;
+  }
+  .celora-sticky-dismiss {
+    right: 8px;
+  }
 }
 
 /* Tactile Button Micro-Interactions */
