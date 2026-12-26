@@ -1205,7 +1205,7 @@
         '<button type="button" class="celora-select-btn">+ Select photos</button>' +
         '<button type="button" class="celora-sample-btn">Try sample photo</button>' +
       '</div>';
-    wrap.querySelector('.celora-select-btn').addEventListener('click', () => $('stFileInput').click());
+    wrap.querySelector('.celora-select-btn').addEventListener('click', () => { if ($('stPhotoInput')) $('stPhotoInput').click(); });
     wrap.querySelector('.celora-sample-btn').addEventListener('click', () => {
       openEditor({ id: 'smp_1', title: 'Sample Portrait', url: '/static/celora_samples/sample_orig.jpg', kind: 'sample', mediaType: 'image' });
     });
@@ -1454,7 +1454,7 @@
     }
     app.pendingWorkflowOpts = opts || null;
     showToast('Select a photo to start');
-    if ($('stFileInput')) $('stFileInput').click();
+    if ($('stPhotoInput')) $('stPhotoInput').click();
   }
 
   function openEditor(photo, opts) {
@@ -2341,14 +2341,64 @@
   function _saveWebVersions(list) {
     try { localStorage.setItem(_webVersionsKey(), JSON.stringify((list || []).slice(-12))); } catch (_) {}
   }
+  function _slimVersionState(st) {
+    const c = E.cloneState(st);
+    if (c.mask && typeof c.mask === 'object' && c.mask.dataUrl) c.mask.dataUrl = '';
+    if (Array.isArray(c.masks)) {
+      c.masks.forEach((m) => { if (m && typeof m === 'object' && m.dataUrl) m.dataUrl = ''; });
+    }
+    if (Array.isArray(c.layers)) {
+      c.layers = c.layers.filter((ly) => !(ly && ly.kind === 'image' && ly.imgDataUrl));
+    }
+    if (c.doubleExp && typeof c.doubleExp === 'object' && c.doubleExp.dataUrl) c.doubleExp.dataUrl = '';
+    return c;
+  }
   function _recordWebVersion(label, isAuto) {
     const list = _loadWebVersions();
     const clean = String(label || 'Version').trim().slice(0, 40) || 'Version';
-    const entry = { id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), label: clean, auto: !!isAuto, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), state: E.cloneState(app.state) };
+    const entry = { id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), label: clean, auto: !!isAuto, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), state: _slimVersionState(app.state) };
     const filtered = isAuto ? list.filter((v) => !(v.auto && v.label === clean)) : list;
     filtered.push(entry);
     _saveWebVersions(filtered);
     return filtered;
+  }
+  function _openWebSaveVersionModal() {
+    let modal = document.getElementById('stSaveVersionModal');
+    if (modal) modal.remove();
+    const defName = 'Version ' + (_loadWebVersions().length + 1);
+    modal = document.createElement('div');
+    modal.id = 'stSaveVersionModal';
+    modal.className = 'modal-bg open';
+    modal.innerHTML =
+      '<div class="modal-card" style="max-width:360px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+          '<h3 style="margin:0;font-size:16px;">Save Named Version</h3>' +
+          '<button type="button" id="stSvClose" class="icon-btn" aria-label="Close">✕</button>' +
+        '</div>' +
+        '<p style="margin:0 0 10px;font-size:12px;color:var(--muted);">Snapshot your current adjustments so you can restore this look anytime.</p>' +
+        '<input type="text" id="stSvNameInput" maxlength="40" placeholder="e.g. Warm Film" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.06);color:var(--text);font-size:13.5px;margin-bottom:14px;box-sizing:border-box;" />' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+          '<button type="button" class="pill-btn ghost" id="stSvCancel">Cancel</button>' +
+          '<button type="button" class="pill-btn primary" id="stSvConfirm">Save Version</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    const inp = modal.querySelector('#stSvNameInput');
+    inp.value = defName;
+    const close = () => modal.remove();
+    const save = () => {
+      const name = (inp.value || '').trim() || defName;
+      _recordWebVersion(name, false);
+      close();
+      renderInspector();
+      showToast('Saved version "' + name + '"');
+    };
+    modal.querySelector('#stSvClose').addEventListener('click', close);
+    modal.querySelector('#stSvCancel').addEventListener('click', close);
+    modal.querySelector('#stSvConfirm').addEventListener('click', save);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) close(); });
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') save(); if (ev.key === 'Escape') close(); });
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
   }
 
   function openWebCopySettingsDialog() {
@@ -2453,14 +2503,7 @@
     saveBtn.className = 'pill-btn ghost';
     saveBtn.style.cssText = 'font-size:11px;padding:4px 9px;';
     saveBtn.textContent = '+ Save Version';
-    saveBtn.addEventListener('click', () => {
-      const cur = _loadWebVersions();
-      const name = window.prompt('Version name:', 'Version ' + (cur.length + 1));
-      if (!name || !name.trim()) return;
-      _recordWebVersion(name.trim(), false);
-      renderInspector();
-      showToast('Saved version "' + name.trim() + '"');
-    });
+    saveBtn.addEventListener('click', () => _openWebSaveVersionModal());
     head.appendChild(title);
     head.appendChild(saveBtn);
     card.appendChild(head);
@@ -2916,7 +2959,7 @@
         completeCheck('edit');
         renderInspector();
         scheduleRender(true);
-        showToast('Applied ' + pr.name); if (window.CeloraMotion) window.CeloraMotion.triggerPresetPulse($('stMainCanvas'));
+        showToast('Applied ' + pr.name); if (window.CeloraMotion) window.CeloraMotion.triggerPresetPulse($('stEditorCanvas'));
       });
       root.appendChild(btn);
     });

@@ -14,3 +14,8 @@ mobile/
 .vscode/
 .idea/
 *.log
+
+# C-5 image trim
+userapp/tests.py
+scripts/
+hf_space_worker/

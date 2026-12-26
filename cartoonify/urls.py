@@ -100,7 +100,6 @@ urlpatterns = [
     path("api/gif", user_views.api_gif_convert, name="api_gif_convert"),
     # Retired legacy routes -> redirect cleanly to Celora Studio
     path("about", RedirectView.as_view(url="/", permanent=False)),
-    path("contact", RedirectView.as_view(url="/", permanent=False)),
     path("user-login", RedirectView.as_view(url="/", permanent=False)),
     path("user-register", RedirectView.as_view(url="/", permanent=False)),
     path("log-out", RedirectView.as_view(url="/", permanent=False)),

@@ -592,19 +592,6 @@ def _run_cloud_hd_bgr(
         clean_path.unlink(missing_ok=True)
 
 
-def _run_cloud_kontext_bgr(
-    input_path: Path,
-    style_id: str,
-    hf_token_override: Optional[str] = None,
-    cancel_check: Optional[Callable[[], bool]] = None,
-) -> np.ndarray:
-    """Backward-compatible wrapper around the 3-tier Cloud HD runner."""
-    out_bgr, _ = _run_cloud_hd_bgr(
-        input_path, style_id, hf_token_override=hf_token_override, cancel_check=cancel_check
-    )
-    return out_bgr
-
-
 def _get_onnx_session(style_id: str):
     """Load and cache an ONNX Runtime InferenceSession with auto-detected layout and fixed shape."""
     if ort is None:

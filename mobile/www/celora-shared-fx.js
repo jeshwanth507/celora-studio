@@ -192,7 +192,6 @@
     wireRippleHalo();
     wireRangeSliders();
     wireCopyMorph();
-    wireNumberTickers();
   }
 
   if (document.readyState === 'loading') {

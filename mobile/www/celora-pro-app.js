@@ -3182,12 +3182,24 @@
   function _persistMobVersions() {
     try { localStorage.setItem(_mobVersionsKey(), JSON.stringify((ed.versions || []).slice(-12))); } catch (_) {}
   }
+  function _slimMobVersionState(st) {
+    const c = Engine.cloneState(st);
+    if (c.mask && typeof c.mask === 'object' && c.mask.dataUrl) c.mask.dataUrl = '';
+    if (Array.isArray(c.masks)) {
+      c.masks.forEach((m) => { if (m && typeof m === 'object' && m.dataUrl) m.dataUrl = ''; });
+    }
+    if (Array.isArray(c.layers)) {
+      c.layers = c.layers.filter((ly) => !(ly && ly.kind === 'image' && ly.imgDataUrl));
+    }
+    if (c.doubleExp && typeof c.doubleExp === 'object' && c.doubleExp.dataUrl) c.doubleExp.dataUrl = '';
+    return c;
+  }
   function _recordMobVersion(label, isAuto) {
     if (!Array.isArray(ed.versions) || !ed.versions.length) {
       ed.versions = [{ label: 'Original', time: 'Start', auto: false, state: Engine.createDefaultState() }];
     }
     const clean = String(label || 'Version').trim().slice(0, 36) || 'Version';
-    const entry = { label: clean, auto: !!isAuto, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), state: Engine.cloneState(ed.state) };
+    const entry = { label: clean, auto: !!isAuto, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), state: _slimMobVersionState(ed.state) };
     if (isAuto) ed.versions = ed.versions.filter((v) => !(v.auto && v.label === clean));
     ed.versions.push(entry);
     if (ed.versions.length > 12) ed.versions = [ed.versions[0]].concat(ed.versions.slice(-11));
@@ -3534,6 +3546,8 @@
       };
       inp.click();
     });
+
+    renderBatchOPanel(body);
 
     const tabs = document.createElement('div');
     tabs.className = 'ed-subtabs';

@@ -48,14 +48,6 @@
     setTimeout(() => el.classList.remove('cm-preset-pulse'), 320);
   }
 
-  function triggerOdometer(el) {
-    if (reduced() || !el) return;
-    el.classList.remove('cm-odometer-flip');
-    void el.offsetWidth;
-    el.classList.add('cm-odometer-flip');
-    setTimeout(() => el.classList.remove('cm-odometer-flip'), 420);
-  }
-
   function initMotion() {
     if (reduced()) return;
 
@@ -114,7 +106,7 @@
       if (undo) {
         undo.classList.remove('cm-nudge-left'); void undo.offsetWidth; undo.classList.add('cm-nudge-left');
       }
-      const redo = ev.target && ev.target.closest && ev.target.closest('#stRedoBtn, #edRedoBtn');
+      const redo = ev.target && ev.target.closest && ev.target.closest('#stRedoBtn, #popRedoStepBtn');
       if (redo) {
         redo.classList.remove('cm-nudge-right'); void redo.offsetWidth; redo.classList.add('cm-nudge-right');
       }
@@ -478,8 +470,6 @@
     celebrateCrown,
     triggerMagicCurtain,
     triggerPresetPulse,
-    triggerOdometer,
-    setReduceTransparency: applyReduceTransparency,
     haptic: safeHaptic,
   };
 })(window);

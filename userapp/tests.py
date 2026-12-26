@@ -12,7 +12,7 @@ from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from userapp import cartoon_engine, views
-from userapp.models import ConversionJob, Image_c, MobileAuthToken, MyUser
+from userapp.models import ConversionJob, Image_c, MyUser
 
 
 class CeloraApiSecurityTests(TestCase):
