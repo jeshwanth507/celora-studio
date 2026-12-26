@@ -29,6 +29,9 @@ SHARED_PAIRS = [
     ("assets/static/fonts/JetBrainsMono-Variable.woff2", "mobile/www/fonts/JetBrainsMono-Variable.woff2"),
     ("assets/static/favicon.svg", "mobile/www/icon.svg"),
     ("assets/static/icon-512.png", "mobile/www/icon-512.png"),
+    # C-1: micro-interactions shared web/mobile
+    ("assets/static/css/celora-micro.css", "mobile/www/celora-micro.css"),
+    ("assets/static/js/celora-micro.js", "mobile/www/celora-micro.js"),
 ]
 
 

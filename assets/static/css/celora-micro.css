@@ -1,0 +1,75 @@
+/* C-1 micro-interactions (shared web + mobile, synced). Theme-aware:
+   dark charcoal-gold default; web light via html[data-theme="light"]. */
+:root{
+  --cm-gold:#F4C95D; --cm-gold-text:#F4C95D; --cm-ink:#17181C;
+  --cm-surface:rgba(21,22,27,.82); --cm-border:rgba(244,201,93,.28);
+  --cm-skel:rgba(244,201,93,.10); --cm-skel-hi:rgba(244,201,93,.22);
+  --cm-danger:#F87171; --cm-ok:#4ADE80;
+}
+html[data-theme="light"]{
+  --cm-gold-text:#8F6206; --cm-surface:rgba(252,250,245,.88);
+  --cm-border:rgba(24,24,28,.14); --cm-skel:rgba(23,24,28,.07);
+  --cm-skel-hi:rgba(23,24,28,.14); --cm-danger:#B91C1C; --cm-ok:#15803D;
+}
+/* 1 skeleton */
+.cm-skel{aspect-ratio:1/1;border-radius:14px;background:linear-gradient(100deg,var(--cm-skel) 40%,var(--cm-skel-hi) 50%,var(--cm-skel) 60%);background-size:200% 100%;animation:cm-shimmer 1.4s linear infinite;pointer-events:none}
+@keyframes cm-shimmer{to{background-position:-200% 0}}
+.cm-img-in{animation:cm-fadein .35s ease both}
+@keyframes cm-fadein{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:blur(0)}}
+/* 2 stepper */
+.cm-stepper{display:flex;align-items:center;gap:0;margin:14px auto 4px;max-width:300px}
+.cm-step{display:flex;flex-direction:column;align-items:center;gap:5px;flex:0 0 auto}
+.cm-step-dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--cm-border);display:grid;place-items:center;font-size:12px;color:var(--muted,#A8A49A);background:transparent;transition:background .3s,color .3s,border-color .3s,transform .3s}
+.cm-step-lbl{font-size:11px;color:var(--muted,#A8A49A)}
+.cm-step-line{flex:1;height:2px;background:var(--cm-border);margin:0 6px 18px;position:relative;overflow:hidden}
+.cm-step-line i{position:absolute;inset:0;background:var(--cm-gold);transform:scaleX(0);transform-origin:left;transition:transform .45s ease}
+.cm-step.on .cm-step-dot{background:var(--cm-gold);color:var(--cm-ink);border-color:var(--cm-gold);transform:scale(1.08)}
+.cm-step.on .cm-step-lbl{color:var(--cm-gold-text);font-weight:700}
+.cm-step.done .cm-step-dot{background:transparent;color:var(--cm-gold-text);border-color:var(--cm-gold)}
+.cm-line-done i{transform:scaleX(1)}
+/* 3 selection stack + toolbar rise (bar exists; stack is additive) */
+.cm-select-bar{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .25s}
+.cm-stack{position:relative;width:34px;height:34px;flex:0 0 auto;margin-right:2px}
+.cm-stack i{position:absolute;inset:4px;border-radius:8px;background:var(--cm-skel-hi);border:1px solid var(--cm-border);transition:transform .3s}
+.cm-stack i:nth-child(1){transform:rotate(-7deg)}
+.cm-stack i:nth-child(2){transform:rotate(5deg)}
+.cm-stack b{position:absolute;right:-6px;top:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--cm-gold);color:var(--cm-ink);font-size:11px;display:grid;place-items:center;z-index:1}
+/* 4 hold-to-confirm */
+.cm-hold{position:relative;overflow:hidden}
+.cm-hold::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.28);transform:scaleX(0);transform-origin:left;pointer-events:none}
+.cm-hold.cm-holding::after{transform:scaleX(1);transition:transform .7s linear}
+.cm-hold-hint{display:block;font-size:11px;color:var(--muted,#A8A49A);margin-top:6px;text-align:right}
+/* 5 empty state */
+.cm-empty-lottie{width:92px;height:92px;margin:0 auto 6px}
+/* 6 input feedback */
+.cm-field-msg{display:block;font-size:12px;margin-top:5px;min-height:0}
+.cm-field-msg.cm-ok{color:var(--cm-ok)} .cm-field-msg.cm-err{color:var(--cm-danger)}
+input.cm-valid{outline:2px solid var(--cm-ok);outline-offset:1px}
+input.cm-invalid{outline:2px solid var(--cm-danger);outline-offset:1px}
+/* 7+8 spark + pulse */
+.cm-spark{position:fixed;z-index:9999;pointer-events:none;width:6px;height:6px;border-radius:50%;background:var(--cm-gold);animation:cm-spark .65s ease-out forwards}
+@keyframes cm-spark{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.cm-pulse{animation:cm-pulse .55s ease}
+@keyframes cm-pulse{35%{transform:scale(1.07);box-shadow:0 0 0 6px rgba(244,201,93,.28)}}
+.cm-check{font-weight:800;margin-right:5px}
+/* 9 expand clone */
+.cm-expand-clone{position:fixed;z-index:9998;object-fit:cover;border-radius:16px;pointer-events:none;box-shadow:0 24px 60px rgba(0,0,0,.45);transition:all .42s cubic-bezier(.22,1,.36,1)}
+/* 10 icon crossfade */
+.dock-btn svg,.dock-btn .dock-ic{transition:transform .28s ease,filter .28s ease,opacity .28s ease}
+.dock-btn.active svg,.dock-btn.active .dock-ic{transform:scale(1.14)}
+.dock-btn:active svg{transform:scale(.92);filter:blur(1px)}
+.cm-icon-swap{animation:cm-iconswap .3s ease}
+@keyframes cm-iconswap{0%{opacity:.2;filter:blur(4px);transform:scale(.75)}100%{opacity:1;filter:blur(0);transform:scale(1)}}
+/* 11 mask reveal */
+.cm-mask-reveal{animation:cm-mask .6s cubic-bezier(.22,1,.36,1) both}
+@keyframes cm-mask{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+/* Gemini C-1 fix: select bar full-width above dock on small screens */
+@media (max-width:640px){
+  #mobSelectBar.cm-select-bar,#stSelectBar.cm-select-bar{width:calc(100vw - 24px);max-width:calc(100vw - 24px);box-sizing:border-box;gap:6px;padding:8px 10px}
+  #mobSelectBar.cm-select-bar{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
+}
+@media (prefers-reduced-motion:reduce){
+  .cm-skel,.cm-img-in,.cm-pulse,.cm-icon-swap,.cm-mask-reveal{animation:none!important}
+  .cm-expand-clone,.cm-select-bar,.cm-step-dot,.cm-step-line i{transition:none!important}
+  .cm-hold.cm-holding::after{transition:none;transform:scaleX(1)}
+}
