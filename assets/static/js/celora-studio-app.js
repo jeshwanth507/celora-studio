@@ -1378,6 +1378,10 @@
   }
 
   function openMediaModal(photo) {
+    if (!$('stMediaModal') || !$('stMediaVid') || !$('stMediaImg')) {
+      showToast('Celora is now photo-only — video & GIF playback was retired.');
+      return;
+    }
     app.activeMediaPhoto = photo;
     $('stMediaTitle').textContent = photo.title || 'AI Creation';
     if ($('stMediaShareBtn')) $('stMediaShareBtn').style.display = (photo.cloud && photo.jobId) ? '' : 'none';

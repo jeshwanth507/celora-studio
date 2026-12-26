@@ -395,10 +395,16 @@
   }
 
   function openMediaPlayer(item) {
-    ed.activeMedia = item;
+    const modal = $('mediaPlayerModal');
     const vid = $('mediaPlayerVideo');
     const img = $('mediaPlayerImg');
-    $('mediaPlayerTitle').textContent = item.name || (isVideoItem(item) ? 'AI Video' : 'AI GIF');
+    const title = $('mediaPlayerTitle');
+    if (!modal || !vid || !img || !title) {
+      showToast('Celora is now photo-only — video & GIF playback was retired.');
+      return;
+    }
+    ed.activeMedia = item;
+    title.textContent = (item && item.name) || 'Media';
     if (isVideoItem(item)) {
       img.style.display = 'none';
       vid.style.display = 'block';
@@ -416,7 +422,7 @@
   function closeMediaPlayer() {
     const vid = $('mediaPlayerVideo');
     if (vid) { vid.pause(); vid.removeAttribute('src'); }
-    closeSheet('mediaPlayerModal');
+    if ($('mediaPlayerModal')) closeSheet('mediaPlayerModal');
   }
 
   // =========================================================
@@ -4445,7 +4451,7 @@
             kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
             badge: 'CLOUD',
           };
-        }).filter((x) => x.src && x.kind !== 'video' && x.kind !== 'gif').filter((x,i,a)=>a.findIndex(y=>(y.jobId&&y.jobId===x.jobId)||y.src===x.src)===i); // Fix-4 dedupe
+        }).filter((x) => x.src && x.kind !== 'video' && x.kind !== 'gif' && !isVideoItem(x) && !isGifItem(x)).filter((x,i,a)=>a.findIndex(y=>(y.jobId&&y.jobId===x.jobId)||y.src===x.src)===i); // Fix-4 dedupe
         renderAllLibraries();
       }
     } catch (_) {}
