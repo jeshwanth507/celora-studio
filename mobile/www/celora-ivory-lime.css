@@ -170,3 +170,89 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .toast-pill{background:#F
 :root:not([data-theme="dark"]) [style*="color:#F87171"],:root:not([data-theme="dark"]) [style*="color: #F87171"]{color:#B91C1C!important}
 :root:not([data-theme="dark"]) [style*="color:#FDE68A"],:root:not([data-theme="dark"]) [style*="color: #FDE68A"]{color:#4A6400!important}
 :root:not([data-theme="dark"]) [style*="color:#4ADE80"]{color:#3E7C00!important}
+
+/* ===== Mobile Compact & Clarity Polish (unobstructed photos, slim header/hero, crisp settings & dock) ===== */
+/* Slim top bar */
+.top-bar{padding:calc(var(--safe-top,0px) + 4px) 12px 4px!important;min-height:46px!important}
+.top-mascot-btn{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important}
+.celora-brand-wordmark{font-size:14.5px!important;letter-spacing:-0.015em!important}
+.celora-brand-wordmark small,.celora-brand-wordmark em{color:#4A6400!important}
+.celora-usage-pill{font-size:9.5px!important;padding:2px 7px!important;min-height:20px!important}
+.top-actions-pill{padding:2px 3px!important;gap:2px!important}
+.top-icon-btn{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;padding:0!important}
+.top-icon-btn svg{width:16px!important;height:16px!important}
+
+/* Compact Home intro, hero & balanced 3x2 quick actions */
+.home-intro,.page-intro{padding:6px 14px 6px!important}
+.home-kicker{font-size:9.5px!important;margin-bottom:3px!important;letter-spacing:.08em!important}
+.home-intro h1,.page-intro h1{font-size:20px!important;line-height:1.14!important;letter-spacing:-0.018em!important;word-spacing:0.04em!important;max-width:none!important}
+.home-intro p:last-child,.page-intro p{margin-top:4px!important;font-size:12px!important;line-height:1.38!important}
+.home-hero{margin:2px 14px 4px!important;border-radius:16px!important}
+.home-hero img{height:152px!important}
+.home-hero-copy{padding:22px 14px 12px!important;background:linear-gradient(transparent,rgba(8,9,11,.86))!important}
+.home-hero-copy strong{font-size:15.5px!important;line-height:1.2!important}
+.home-hero-copy span{font-size:11.5px!important;line-height:1.3!important}
+.home-hero-actions{gap:6px!important;margin-top:8px!important;flex-wrap:wrap!important}
+.home-hero-actions .btn-primary-solid,.home-hero-actions .btn-secondary-solid{padding:6px 11px!important;font-size:11.5px!important;min-height:32px!important;border-radius:999px!important}
+.sec-head{padding:11px 14px 6px!important}
+.sec-title{font-size:14.5px!important}
+.start-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;padding:0 14px 4px!important}
+.start-tile{gap:4px!important}
+.start-box{border-radius:12px!important;aspect-ratio:1.25/1!important}
+.start-label{font-size:10.5px!important;line-height:1.2!important}
+.edit-card{flex-basis:104px!important;height:132px!important;border-radius:13px!important}
+
+/* Compact Library header, retention strip & filter chips */
+.lib-head{padding:8px 14px 6px!important}
+.lib-title-btn{font-size:20px!important}
+.lib-tools button{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important}
+.celora-retention-bar{background:#FFFFFF!important;border:1px solid rgba(8,9,11,.10)!important;color:#3A3D36!important;padding:7px 11px!important;margin:2px 14px 8px!important;border-radius:12px!important;font-size:11px!important;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 2px 8px rgba(8,9,11,.04)!important}
+.celora-retention-pill{background:rgba(205,242,43,.42)!important;color:#2E4200!important;border:1px solid rgba(74,100,0,.20)!important;font-size:10px!important;font-weight:700!important;padding:2px 8px!important;white-space:nowrap!important;border-radius:999px!important}
+.chip-row,.celora-filter-bar{gap:6px!important;padding:0 14px 8px!important}
+.chip-btn,.celora-filter-chip{padding:5px 11px!important;font-size:11.5px!important;min-height:30px!important;border-radius:999px!important}
+
+/* Unobstructed photos: 2-col Cloud Library + compact star, Remix & AI badges */
+#cloudPhotoGrid.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;padding:0 14px!important}
+.photo-cell .celora-fav-btn,.style-card .celora-fav-btn,.edit-card .celora-fav-btn{width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;padding:0!important;font-size:12px!important;top:6px!important;left:6px!important;background:rgba(8,9,11,.56)!important;color:#FAF8F3!important;border:1px solid rgba(255,255,255,.22)!important;backdrop-filter:blur(6px)}
+.style-card .celora-fav-btn{left:auto!important;right:6px!important}
+.photo-cell .celora-fav-btn.is-fav,.style-card .celora-fav-btn.is-fav{color:#CDF22B!important;border-color:rgba(205,242,43,.65)!important;background:rgba(8,9,11,.78)!important}
+.photo-cell .celora-remix-btn,.edit-card .celora-remix-btn{min-height:20px!important;height:20px!important;padding:0 7px!important;font-size:9.5px!important;font-weight:700!important;right:5px!important;bottom:5px!important;border-radius:999px!important;background:rgba(8,9,11,.78)!important;color:#CDF22B!important;border:1px solid rgba(205,242,43,.45)!important;box-shadow:none!important}
+.photo-cell .celora-ai-badge{left:5px!important;bottom:5px!important;padding:2px 5px!important;font-size:8.5px!important;border-radius:5px!important;max-width:calc(100% - 64px)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edit-card-share{width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;top:6px!important;right:6px!important}
+.edit-card-share svg{width:12px!important;height:12px!important}
+
+/* Styles cards: compact single-line tag + crisp labels */
+.masonry-grid{column-gap:8px!important;padding:0 14px!important}
+.style-card{margin-bottom:8px!important;border-radius:14px!important}
+.style-card-meta{padding:22px 9px 8px!important;gap:6px!important}
+.style-card-name{font-size:12px!important;line-height:1.18!important}
+.style-card-tag{white-space:nowrap!important;flex-shrink:0!important;padding:2px 7px!important;font-size:9.5px!important;font-weight:700!important;line-height:1.25!important;border-radius:999px!important}
+
+/* Bottom dock: kill stale brown/gold indicator -> crisp Neon Lime on Midnight */
+.bottom-dock{padding:4px 5px!important;bottom:calc(var(--safe-bottom,0px) + 6px)!important}
+.dock-glass-pill{background:rgba(205,242,43,.16)!important;border:1px solid rgba(205,242,43,.42)!important;box-shadow:none!important;top:4px!important;bottom:4px!important;border-radius:999px!important}
+.bottom-dock .dock-btn{min-height:42px!important;padding:5px 2px!important;font-size:9px!important;gap:2px!important}
+.bottom-dock .dock-btn svg{width:18px!important;height:18px!important}
+.bottom-dock .dock-btn.active{background:transparent!important;color:#CDF22B!important}
+.bottom-dock .dock-btn.dock-create{background:#CDF22B!important;color:#08090B!important;box-shadow:0 4px 14px rgba(205,242,43,.30)!important}
+.split-fab{bottom:calc(var(--safe-bottom,0px) + 68px)!important;right:14px!important;height:40px!important}
+.split-fab button{min-height:40px!important;padding:0 12px!important}
+
+/* Settings sheet: high-contrast Pro card, clean mascot borders, compact rows */
+.celora-pro-gold-card{background:#08090B!important;border:1px solid rgba(205,242,43,.40)!important;border-radius:14px!important;padding:12px 14px!important;margin:10px 0 14px!important}
+.celora-pro-gold-card .cpg-title{color:#CDF22B!important;font-weight:700!important;font-size:13.5px!important}
+.celora-pro-gold-card .cpg-sub{color:#E8E6DC!important;font-size:11.5px!important;opacity:1!important}
+#settingsPlanBadge{color:#4A6400!important;font-weight:600!important}
+.mascot-picker button,.mascot-pick-btn{border-color:rgba(8,9,11,.12)!important;background:#FFFFFF!important}
+.mascot-picker button.active,.mascot-pick-btn.active{border-color:#08090B!important;background:rgba(205,242,43,.28)!important;box-shadow:0 0 0 2px #CDF22B!important}
+.empty-state{padding:28px 18px 20px!important}
+.empty-state .celora-lottie,.empty-state .empty-sparkle{display:none!important}
+.tab-view{padding-bottom:calc(var(--safe-bottom,0px) + 112px)!important}
+
+/* Audit round 2: Privacy card contrast, Style card star size, single-row Hero buttons */
+.celora-privacy-card,.celora-privacy-card *{color:#3A3D36!important}
+.celora-privacy-card strong,.celora-privacy-card b,.celora-privacy-card .cpc-title{color:#08090B!important}
+.celora-style-fav,.style-card button[class*="fav"]{width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;padding:0!important;font-size:12px!important;top:6px!important;right:6px!important;background:rgba(8,9,11,.56)!important;color:#FAF8F3!important;border:1px solid rgba(255,255,255,.22)!important;backdrop-filter:blur(6px)}
+.celora-style-fav.is-fav,.style-card button[class*="fav"].is-fav{color:#CDF22B!important;border-color:rgba(205,242,43,.65)!important;background:rgba(8,9,11,.78)!important}
+.home-hero-actions{gap:5px!important;margin-top:8px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
+.home-hero-actions button,.home-hero-actions a{padding:5px 10px!important;font-size:11px!important;min-height:30px!important;white-space:nowrap!important;flex-shrink:0!important;border-radius:999px!important}
