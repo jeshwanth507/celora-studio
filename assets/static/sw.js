@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v14"; // C-5 bug fixes, safe cleanup, slim versions
+const CACHE_NAME = "celora-studio-v15"; // C-5 bug fixes, safe cleanup, slim versions
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",

@@ -73,7 +73,6 @@ urlpatterns = [
     path("api/creations/trash/empty", user_views.api_creations_trash_empty, name="api_creations_trash_empty"),
     path("api/creations/<str:job_id>/restore", user_views.api_creation_restore, name="api_creation_restore"),
     path("api/creations/<str:job_id>", user_views.api_creation_delete, name="api_creation_delete"),
-    path("api/video/generate", user_views.api_video_generate, name="api_video_generate"),
     path("api/job/<str:job_id>/cancel", user_views.api_job_cancel, name="api_job_cancel"),
     # Persistent DB-backed Async Job Progress (0-100%)
     path("api/job/<str:job_id>", user_views.api_job_status, name="api_job_status"),
@@ -96,8 +95,6 @@ urlpatterns = [
     path("api/bg-remove", user_views.api_bg_remove, name="api_bg_remove"),
     path("api/enhance", user_views.api_enhance_photo, name="api_enhance_photo"),
     path("api/portrait-depth", user_views.api_portrait_depth, name="api_portrait_depth"),
-    path("api/video", user_views.api_video_convert, name="api_video_convert"),
-    path("api/gif", user_views.api_gif_convert, name="api_gif_convert"),
     # Retired legacy routes -> redirect cleanly to Celora Studio
     path("about", RedirectView.as_view(url="/", permanent=False)),
     path("user-login", RedirectView.as_view(url="/", permanent=False)),

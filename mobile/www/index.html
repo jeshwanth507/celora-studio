@@ -30,7 +30,6 @@
   <!-- Hidden File Inputs -->
   <input id="filePhotoInput" type="file" accept="image/*" style="display:none" />
   <input id="fileCameraInput" type="file" accept="image/*" capture="environment" style="display:none" />
-  <input id="fileVideoInput" type="file" accept="video/*,image/gif" style="display:none" />
 
   <!-- =========================================================
        MAIN APP SHELL (Home · Styles · Create · Library · Device)
@@ -159,8 +158,6 @@
           <button class="celora-filter-chip active" data-mf="all">All</button>
           <button class="celora-filter-chip" data-mf="favorites">★ Favorites</button>
           <button class="celora-filter-chip" data-mf="photos">Photos</button>
-          <button class="celora-filter-chip" data-mf="videos">Videos</button>
-          <button class="celora-filter-chip" data-mf="gifs">GIFs</button>
         </div>
         <div class="photo-grid" id="cloudPhotoGrid"></div>
         <div class="empty-state" id="cloudEmptyState">
@@ -178,7 +175,7 @@
 
       <!-- TAB 4: STYLES (AI STYLES & PRESETS SHOWCASE) -->
       <section class="tab-view" id="viewStyles">
-        <div class="page-intro"><h1>Styles</h1><p>A focused collection for photos, video and GIFs.</p></div>
+        <div class="page-intro"><h1>Styles</h1><p>A focused collection of film looks and AI styles for your photos.</p></div>
         <div class="chip-row" id="stylesFilterChips">
           <button class="chip-btn active" data-cat="All">All</button>
           <button class="chip-btn" data-cat="Favorites">★ Favorites</button>
@@ -634,25 +631,6 @@
     </div>
   </div>
 
-  <!-- Video / GIF Player Modal -->
-  <div class="sheet-backdrop fullscreen" id="mediaPlayerModal">
-    <div class="sheet-panel">
-      <div class="sheet-header">
-        <button class="sheet-close" id="closeMediaPlayerBtn">✕</button>
-        <h3 class="sheet-title" id="mediaPlayerTitle">AI Video</h3>
-        <span style="width:32px"></span>
-      </div>
-      <div class="sheet-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;">
-        <video id="mediaPlayerVideo" controls playsinline loop style="max-width:100%;max-height:66vh;border-radius:14px;background:#000;display:none;"></video>
-        <img id="mediaPlayerImg" alt="AI Media" style="max-width:100%;max-height:66vh;border-radius:14px;background:#000;display:none;" />
-        <div style="display:flex;gap:10px;width:100%;max-width:340px;">
-          <button class="btn-blue" id="mediaDownloadBtn" style="flex:1;">Download</button>
-          <button class="btn-ghost" id="mediaShareBtn" style="flex:1;">Share</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Branded CeloraPRO Mobile Auth Card (Mandatory Sign-In) -->
   <div class="auth-screen" id="authScreen">
     <div class="auth-card branded">
@@ -688,7 +666,7 @@
     </div>
   </div>
 
-  <!-- Branded CeloraPRO Feature Showcase & Waitlist Card (AI Video / GIF Pro Gate) -->
+  <!-- Branded CeloraPRO Feature Showcase & Waitlist Card -->
   <div class="auth-screen" id="proGateModal">
     <div class="auth-card branded">
       <div class="auth-banner">
@@ -698,14 +676,14 @@
             <div id="proGateMascot" style="width:34px;height:34px;border-radius:50%;background:rgba(16,16,22,0.85);border:1px solid rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;"></div>
             <div>
               <div style="font-size:17px;font-weight:700;font-family:var(--font-display);" id="proGateTitle">CeloraPRO Exclusive</div>
-              <div style="font-size:11.5px;color:#C7C7D1;">AI Video &amp; AI GIF Studio</div>
+              <div style="font-size:11.5px;color:#C7C7D1;">Full Web Darkroom &amp; Unlimited AI</div>
             </div>
           </div>
           <button id="proGateCloseBtn" style="color:#fff;font-size:18px;padding:4px 8px;">✕</button>
         </div>
       </div>
       <div class="auth-card-body">
-        <div style="font-size:12.5px;color:#C7C7D1;margin-bottom:12px;line-height:1.5;">Your Mobile Darkroom &amp; AI Photo Styles are free—upgrade to CeloraPRO to unlock AI Video, AI GIFs, and Full Web Studio Darkroom.</div>
+        <div style="font-size:12.5px;color:#C7C7D1;margin-bottom:12px;line-height:1.5;">Your Mobile Darkroom &amp; AI Photo Styles are free—upgrade to CeloraPRO to unlock Full Web Studio Darkroom, Batch Export, and Unlimited HD AI Styles.</div>
         <input class="auth-field" id="proGateEmail" type="email" placeholder="Your email for early Pro access" />
         <button class="btn-blue" id="proGateJoinBtn">Join CeloraPRO Waitlist</button>
         <div id="proGateMsg" style="font-size:12px;color:#4ADE80;margin-top:8px;min-height:16px;text-align:center;"></div>

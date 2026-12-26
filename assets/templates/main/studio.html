@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Celora Studio — Web Photo Darkroom &amp; AI Styles</title>
-  <meta name="description" content="Edit photos non-destructively and apply Celora AI Styles to photos, videos, and GIFs directly in your browser." />
+  <meta name="description" content="Edit photos non-destructively and apply Celora AI Styles directly in your browser." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#0A0A0C" />
   <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
@@ -14,7 +14,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Celora" />
   <meta property="og:title" content="Celora Studio — Web Photo Darkroom &amp; AI Styles" />
-  <meta property="og:description" content="Edit photos non-destructively and apply Celora AI Styles to photos, videos, and GIFs directly in your browser." />
+  <meta property="og:description" content="Edit photos non-destructively and apply Celora AI Styles directly in your browser." />
   <meta property="og:url" content="https://celorastudio.qd.je/studio/" />
   <meta property="og:image" content="https://celorastudio.qd.je/static/celora-pro-hero.jpg" />
   <link rel="icon" type="image/png" href="/static/favicon.png" />
@@ -27,13 +27,12 @@
 </head>
 <body class="studio-locked">
   <input id="stPhotoInput" type="file" accept="image/*" multiple style="display:none" />
-  <input id="stVideoInput" type="file" accept="video/*,image/gif" style="display:none" />
 
   <div class="studio-shell">
     <!-- Pick #3: Contextual Sticky Banner (Free Tier Only) -->
     <div id="stStickyBanner" class="st-sticky-banner" style="display:none;">
       <div class="st-sticky-inner">
-        <span id="stStickyText">✨ Unlock Unlimited HD AI Styles, Video AI &amp; Batch Export with Celora PRO — or invite a friend for 3 free days.</span>
+        <span id="stStickyText">✨ Unlock Unlimited HD AI Styles, Full Web Darkroom &amp; Batch Export with Celora PRO — or invite a friend for 3 free days.</span>
         <button id="stStickyCta" class="st-sticky-cta" type="button">Explore PRO</button>
       </div>
       <button id="stStickyClose" class="st-sticky-close" type="button" aria-label="Dismiss banner">✕</button>
@@ -65,7 +64,7 @@
     <div class="st-body">
       <!-- Pick #1: Hover-Expanding Slim Left Rail -->
       <aside class="st-left-rail celora-expand-rail" aria-label="Studio Navigation">
-        <button class="rail-plus" id="stPlusBtn" title="Add photos or create AI video">
+        <button class="rail-plus" id="stPlusBtn" title="Add photos">
           <span class="rail-plus-sym">+</span>
           <span class="rail-lbl">Add Media</span>
         </button>
@@ -158,7 +157,6 @@
               <button class="album-btn active" data-alb="All Photos"><span>All Photos</span><span id="albCntAll">0</span></button>
               <button class="album-btn" data-alb="Edited"><span>Edited</span><span id="albCntEd">0</span></button>
               <button class="album-btn" data-alb="AI Stylized"><span>AI Stylized</span><span id="albCntAi">0</span></button>
-              <button class="album-btn" data-alb="Videos & GIFs"><span>Videos &amp; GIFs</span><span id="albCntVid">0</span></button>
             </div>
             <div class="photos-content">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
@@ -173,8 +171,6 @@
                 <button class="celora-filter-chip active" data-mf="all">All</button>
                 <button class="celora-filter-chip" data-mf="favorites">★ Favorites</button>
                 <button class="celora-filter-chip" data-mf="photos">Photos</button>
-                <button class="celora-filter-chip" data-mf="videos">Videos</button>
-                <button class="celora-filter-chip" data-mf="gifs">GIFs</button>
               </div>
               <div class="recent-grid" id="stPhotosGrid"></div>
             </div>
@@ -265,8 +261,6 @@
   <!-- Popovers -->
   <div class="st-pop" id="stPlusPop" style="top:60px;left:64px;">
     <button class="st-pop-item" id="popUploadPhoto"><span>Upload photos from computer</span></button>
-    <button class="st-pop-item" id="popNewAiVideo"><span>Create AI Video</span></button>
-    <button class="st-pop-item" id="popNewAiGif"><span>Create AI GIF</span></button>
   </div>
 
   <div class="st-pop" id="stAccPop" style="top:58px;right:14px;width:250px;padding:10px;">
@@ -367,7 +361,7 @@
             <span id="stProMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
             <span>CeloraPRO</span>
           </div>
-          <div style="font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.15;margin-bottom:6px;">Unlock the Full Darkroom &amp; AI Video.</div>
+          <div style="font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.15;margin-bottom:6px;">Unlock the Full Darkroom &amp; Pro AI.</div>
           <div style="font-size:12px;color:#C7C7D1;">Free accounts include Celora AI Photo Styles on Web and full Darkroom editing on CeloraPRO Mobile.</div>
         </div>
       </div>
@@ -377,10 +371,10 @@
           <button id="stProCloseBtn" style="color:var(--muted);font-size:16px;">✕</button>
         </div>
         <h3 style="margin:6px 0 4px;font-family:var(--font-display);font-size:20px;" id="stProTitle">Upgrade to CeloraPRO</h3>
-        <p style="margin:0;font-size:12.5px;color:var(--muted);" id="stProSubtitle">Web Photo Darkroom, Presets, Crop, and AI Video / GIF Studio are reserved for CeloraPRO members.</p>
+        <p style="margin:0;font-size:12.5px;color:var(--muted);" id="stProSubtitle">Web Photo Darkroom, Presets, Crop, and Unlimited HD AI Styles are reserved for CeloraPRO members.</p>
         <ul class="pro-feature-list">
           <li>Full Web Darkroom (Light, Curves, 8-Color HSL, 3-Wheel Grading)</li>
-          <li>AI Video Generation &amp; Cinematic AI GIF Studio</li>
+          <li>Unlimited HD AI Photo Styles &amp; Priority Queue</li>
           <li>Custom Presets, Split Wipe, &amp; Lossless Full-Res Export</li>
           <li>7-Day High-Speed Cloud Gallery Sync across Web &amp; Mobile</li>
         </ul>
@@ -423,22 +417,6 @@
         <span>Paste Photo from Clipboard</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+V</code>
         <span>Smart Export / Redo</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+E / Ctrl+Y</code>
         <span>Reset Any Slider</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Double-Click</code>
-      </div>
-    </div>
-  </div>
-
-  <!-- Video / GIF Viewer Modal -->
-  <div class="modal-bg" id="stMediaModal">
-    <div class="modal-card" style="max-width:640px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <strong id="stMediaTitle">AI Creation</strong>
-        <button id="stMediaClose" style="color:var(--muted);">✕</button>
-      </div>
-      <video id="stMediaVid" controls playsinline loop style="width:100%;max-height:62vh;border-radius:12px;background:#000;display:none;"></video>
-      <img id="stMediaImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="AI Media" style="width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#000;display:none;" />
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
-        <button class="pill-btn ghost" id="stMediaShareBtn" type="button">Share Link</button>
-        <a class="pill-btn" id="stMediaDlBtn" download>Download</a>
       </div>
     </div>
   </div>

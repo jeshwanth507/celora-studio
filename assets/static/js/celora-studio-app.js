@@ -126,8 +126,6 @@
     { id: 'wf_light', label: 'Fix Lighting', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'edit', auto: true }) : openProGate('Web Darkroom Editor') },
     { id: 'wf_color', label: 'Color Grade', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'edit', openSec: 'color' }) : openProGate('Color Grading Studio') },
     { id: 'wf_bw', label: 'B&W Noir', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'presets', presetId: 'pr_noir_bw' }) : openProGate('Pro Presets') },
-    { id: 'wf_video', label: 'AI Video', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'ai', aiTab: 'video' }) : openProGate('AI Video Studio') },
-    { id: 'wf_gif', label: 'AI GIF', pro: true, action: () => isProUser() ? openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }) : openProGate('AI GIF Studio') },
   ];
 
   const CHECKLIST_ITEMS = [
@@ -532,18 +530,19 @@
         const url = item.output_url || item.url || item.result_url || '';
         const isVid = /\.mp4(\?|$)/i.test(url) || (item.kind || '').includes('video') || (item.mode || '').includes('video');
         const isGif = /\.gif(\?|$)/i.test(url) || (item.kind || '').includes('gif');
+        if (isVid || isGif) return null;
         return {
           id: 'cloud_' + (item.job_id || item.id || Math.random().toString(36).slice(2, 8)),
           jobId: item.job_id || item.id,
-          title: item.style_name || item.style || (isVid ? 'AI Video' : isGif ? 'AI GIF' : 'Cloud Creation'),
+          title: item.style_name || item.style || 'Cloud Creation',
           styleId: item.style || '',
           url,
           kind: (item.kind === 'edit' || item.style === 'CeloraPRO Edit') ? 'edited' : 'ai',
-          mediaType: isVid ? 'video' : (isGif ? 'gif' : 'image'),
+          mediaType: 'image',
           expiresInDays: typeof item.expires_in_days === 'number' ? item.expires_in_days : null,
           cloud: true,
         };
-      }).filter((x) => x.url);
+      }).filter((x) => x && x.url);
       mergePhotos(items);
       if (!silent) showToast('Synced ' + items.length + ' cloud items');
     } catch (_) {
@@ -1188,8 +1187,7 @@
         renderPhotosGrid();
         return;
       }
-      if (photo.mediaType === 'video' || photo.mediaType === 'gif') openMediaModal(photo);
-      else openEditor(photo);
+      openEditor(photo);
     });
     return tile;
   }
@@ -1246,23 +1244,17 @@
     const q = app.search.trim().toLowerCase();
     const all = app.photos;
     const edited = all.filter((p) => p.kind === 'edited');
-    const ai = all.filter((p) => p.kind === 'ai' && p.mediaType === 'image');
-    const vids = all.filter((p) => p.mediaType === 'video' || p.mediaType === 'gif');
+    const ai = all.filter((p) => p.kind === 'ai');
 
     $('albCntAll').textContent = all.length;
     $('albCntEd').textContent = edited.length;
     $('albCntAi').textContent = ai.length;
-    $('albCntVid').textContent = vids.length;
 
     let list = all;
     if (app.album === 'Edited') list = edited;
     else if (app.album === 'AI Stylized') list = ai;
-    else if (app.album === 'Videos & GIFs') list = vids;
     const mf = app.mediaFilter || 'all';
     if (mf === 'favorites') list = list.filter((p) => favIds.has(getPhotoFavKey(p)));
-    else if (mf === 'photos') list = list.filter((p) => p.mediaType !== 'video' && p.mediaType !== 'gif');
-    else if (mf === 'videos') list = list.filter((p) => p.mediaType === 'video');
-    else if (mf === 'gifs') list = list.filter((p) => p.mediaType === 'gif');
     if (q) list = list.filter((p) => (p.title || '').toLowerCase().includes(q));
 
     $('stPhotosHeading').textContent = app.album;
@@ -3098,49 +3090,18 @@
   }
 
   function renderAiInspector(root) {
-    const tabs = document.createElement('div');
-    tabs.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:14px;';
-    [
-      { id: 'photo', label: 'AI Photo' },
-      { id: 'video', label: 'AI Video' },
-      { id: 'gif', label: 'AI GIF' },
-    ].forEach((t) => {
-      const b = document.createElement('button');
-      b.className = 'pill-btn ' + (app.aiTab === t.id ? '' : 'ghost');
-      b.style.justifyContent = 'center';
-      b.textContent = t.label;
-      b.addEventListener('click', () => { if ((t.id === 'video' || t.id === 'gif') && !isProUser()) { openProGate(t.label + ' Studio'); return; } app.aiTab = t.id; renderInspector(); });
-      tabs.appendChild(b);
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;';
+    AI_STYLES.forEach((st) => {
+      const card = document.createElement('button');
+      card.style.cssText = 'border-radius:10px;overflow:hidden;border:2px solid ' +
+        (app.aiStyle === st.id ? 'var(--blue-hi)' : 'var(--border)') + ';background:var(--panel-2);text-align:left;';
+      card.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(st.thumb)) + '" alt="' + escapeHtml(st.name) + '" style="width:100%;height:72px;object-fit:cover;display:block;" />' +
+        '<div style="padding:6px 8px;font-size:12px;font-weight:500;">' + escapeHtml(st.name) + '</div>';
+      card.addEventListener('click', () => { app.aiStyle = st.id; renderInspector(); });
+      grid.appendChild(card);
     });
-    root.appendChild(tabs);
-
-    if (app.aiTab === 'photo') {
-      const grid = document.createElement('div');
-      grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;';
-      AI_STYLES.forEach((st) => {
-        const card = document.createElement('button');
-        card.style.cssText = 'border-radius:10px;overflow:hidden;border:2px solid ' +
-          (app.aiStyle === st.id ? 'var(--blue-hi)' : 'var(--border)') + ';background:var(--panel-2);text-align:left;';
-        card.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(st.thumb)) + '" alt="' + escapeHtml(st.name) + '" style="width:100%;height:72px;object-fit:cover;display:block;" />' +
-          '<div style="padding:6px 8px;font-size:12px;font-weight:500;">' + escapeHtml(st.name) + '</div>';
-        card.addEventListener('click', () => { app.aiStyle = st.id; renderInspector(); });
-        grid.appendChild(card);
-      });
-      root.appendChild(grid);
-    } else {
-      const p = document.createElement('div');
-      p.style.cssText = 'font-size:12px;color:var(--muted);margin-bottom:8px;';
-      p.textContent = app.aiTab === 'video'
-        ? 'Describe motion or camera movement for your AI Video.'
-        : 'Describe the looping motion for your AI GIF.';
-      root.appendChild(p);
-      const inp = document.createElement('input');
-      inp.className = 'field';
-      inp.placeholder = 'e.g. Gentle camera pan, cinematic breeze...';
-      inp.value = app.aiPrompt;
-      inp.addEventListener('input', () => { app.aiPrompt = inp.value; });
-      root.appendChild(inp);
-    }
+    root.appendChild(grid);
 
     if (app.aiBusy) {
       // Fix-3 (H13) web parity: a real cancel that hits the server job.
@@ -3193,9 +3154,7 @@
     runBtn.className = 'pill-btn';
     runBtn.style.cssText = 'width:100%;justify-content:center;padding:11px;';
     runBtn.disabled = app.aiBusy;
-    runBtn.textContent = app.aiBusy ? (app.aiStatus || 'Generating...') : (
-      app.aiTab === 'photo' ? 'Generate AI Style' : (app.aiTab === 'video' ? 'Generate AI Video' : 'Generate AI GIF')
-    );
+    runBtn.textContent = app.aiBusy ? (app.aiStatus || 'Generating...') : 'Generate AI Style';
     runBtn.addEventListener('click', runAiGeneration);
     root.appendChild(runBtn);
 
@@ -4209,7 +4168,7 @@
   }
 
   // =========================================================================
-  // AI GENERATION & POLLING (/api/image, /api/video, /api/gif, /api/job/<id>)
+  // AI GENERATION & POLLING (/api/image, /api/job/<id>)
   // =========================================================================
   async function requestServerJobCancel(jobId) {
     if (!jobId) return 0;
@@ -4250,28 +4209,16 @@
     app.aiStatus = 'Uploading photo...';
     renderInspector();
     try {
-      const blendOriginalImg = app.aiTab === 'photo' ? app.sourceImg : null;
+      const blendOriginalImg = app.sourceImg;
       const dataUrl = E.exportImage(app.sourceImg, app.state, { format: 'image/jpeg', quality: 0.9, maxDim: 1280, blendOriginal: app.blendOriginal });
       const blob = dataUrlToBlob(dataUrl);
       const fd = new FormData();
       fd.append('image', blob, 'studio_input.jpg');
       fd.append('file', blob, 'studio_input.jpg');
-      if (app.aiTab === 'photo') {
-        fd.append('filter', app.aiStyle);
-        fd.append('async', '1');
-      } else if (app.aiTab === 'video') {
-        fd.append('mode', 'image_to_video');
-        if (app.aiPrompt.trim()) fd.append('prompt', app.aiPrompt.trim());
-      } else {
-        // Fix-1: /api/gif reads media_file + a local (non-cloud) filter.
-        fd.append('media_file', blob, 'studio_input.jpg');
-        fd.append('filter', String(app.aiStyle || '').startsWith('cloud_') ? 'AnimeGANv3_Hayao_36' : app.aiStyle);
-        fd.append('async', '1');
-        if (app.aiPrompt.trim()) fd.append('prompt', app.aiPrompt.trim());
-      }
-
+      fd.append('filter', app.aiStyle);
+      fd.append('async', '1');
       fd.append('use_pro_token', getProEngineFlag());
-      const endpoint = app.aiTab === 'photo' ? '/api/image' : (app.aiTab === 'video' ? '/api/video/generate' : '/api/gif');
+      const endpoint = '/api/image';
       const res = await celoraFetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
@@ -4291,17 +4238,16 @@
 
       completeCheck('ai');
       if (window.CeloraMotion && window.CeloraMotion.haptic) window.CeloraMotion.haptic('SUCCESS');
-      const mediaType = app.aiTab === 'video' ? 'video' : (app.aiTab === 'gif' ? 'gif' : 'image');
       const remixKey = String(data.job_id || resultUrl);
-      if (app.aiTab === 'photo') saveRemixMeta(remixKey, { styleId: app.aiStyle, styleBlend: 100 });
+      saveRemixMeta(remixKey, { styleId: app.aiStyle, styleBlend: 100 });
       const created = {
         id: 'ai_' + Date.now(),
         jobId: data.job_id || '',
-        styleId: app.aiTab === 'photo' ? app.aiStyle : '',
-        title: app.aiTab === 'photo' ? ('AI · ' + app.aiStyle) : (app.aiTab === 'video' ? 'AI Video' : 'AI GIF'),
+        styleId: app.aiStyle,
+        title: 'AI · ' + app.aiStyle,
         url: resultUrl,
         kind: 'ai',
-        mediaType,
+        mediaType: 'image',
         cloud: true,
       };
       app.photos.unshift(created);
@@ -4309,8 +4255,7 @@
       renderPhotosGrid();
       app.aiStatus = 'Done!';
       showToast('AI creation ready!');
-      if (mediaType === 'image') openEditor(created, { tool: 'ai', aiTab: 'photo', blendOriginal: blendOriginalImg, remixKey });
-      else openMediaModal(created);
+      openEditor(created, { tool: 'ai', aiTab: 'photo', blendOriginal: blendOriginalImg, remixKey });
     } catch (err) {
       app.aiStatus = err.message || 'Generation failed';
       showToast(app.aiStatus);
@@ -4497,8 +4442,6 @@
     });
     $('stPlusBtn').addEventListener('click', (ev) => { ev.stopPropagation(); togglePopover('stPlusPop'); });
     $('popUploadPhoto').addEventListener('click', () => { closeAllPopovers(); $('stPhotoInput').click(); });
-    $('popNewAiVideo').addEventListener('click', () => { closeAllPopovers(); if (!isProUser()) { openProGate('AI Video Studio'); return; } openSampleOrLatest({ tool: 'ai', aiTab: 'video' }); });
-    $('popNewAiGif').addEventListener('click', () => { closeAllPopovers(); if (!isProUser()) { openProGate('AI GIF Studio'); return; } openSampleOrLatest({ tool: 'ai', aiTab: 'gif' }); });
 
     // Top bar
     $('stSyncBtn').addEventListener('click', () => syncCloudGallery(false));
@@ -5055,10 +4998,6 @@
       }
     });
 
-    $('stMediaClose').addEventListener('click', () => {
-      $('stMediaVid').pause();
-      $('stMediaModal').classList.remove('open');
-    });
 
     // Global click to dismiss popovers
     document.addEventListener('click', (ev) => {
@@ -5080,7 +5019,6 @@
         closeAllPopovers();
         $('stShortcutsModal').classList.remove('open');
         $('stAuthModal').classList.remove('open');
-        $('stMediaModal').classList.remove('open');
         return;
       }
       if (!app.editorOpen) return;
@@ -5552,7 +5490,6 @@
 
     const actions = [
       { label: 'Upload Photos to Studio', kbd: 'U', run: () => { const p = document.getElementById('stPhotoInput'); if (p) p.click(); } },
-      { label: 'Upload Video or GIF for AI', kbd: 'V', run: () => { const v = document.getElementById('stVideoInput'); if (v) v.click(); } },
       { label: 'Go to Studio Home', kbd: '1', run: () => { const b = document.querySelector('.rail-btn[data-view="home"]'); if (b) b.click(); } },
       { label: 'Go to My Library', kbd: '2', run: () => { const b = document.querySelector('.rail-btn[data-view="photos"]'); if (b) b.click(); } },
       { label: 'Go to AI Styles & Presets', kbd: '3', run: () => { const b = document.querySelector('.rail-btn[data-view="styles"]'); if (b) b.click(); } },

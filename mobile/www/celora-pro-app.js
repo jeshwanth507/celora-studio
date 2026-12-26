@@ -540,13 +540,11 @@
     startGrid.innerHTML = '';
     const tiles = [
       { type: 'icon', label: 'Open photo', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>', act: () => $('filePhotoInput').click() },
-      { type: 'icon', label: 'Create video', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/></svg>', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'video'; setEditorTier1('ai'); }) },
       { type: 'split', label: 'Colour grade', a: 'samples/sample_orig.jpg', b: 'samples/sample_shinkai.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('color'); }) },
       { type: 'split', label: 'Fix lighting', a: 'samples/sample_orig.jpg', b: 'samples/home-hero.jpg', act: () => pickOrOpenUserPhoto(() => { setEditorTier1('edit'); setEditorTier2('light'); }) },
       { type: 'split', label: 'AI Anime', a: 'samples/sample_orig.jpg', b: 'samples/sample_anime_cinema.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_anime_hd'; setEditorTier1('ai'); }) },
       { type: 'split', label: '3D Cinema', a: 'samples/sample_orig.jpg', b: 'samples/sample_stylized_3d.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_pixar'; setEditorTier1('ai'); }) },
       { type: 'split', label: 'Watercolour', a: 'samples/sample_orig.jpg', b: 'samples/sample_painted_anime.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'image'; ed.aiSelectedStyle = 'cloud_ghibli'; setEditorTier1('ai'); }) },
-      { type: 'split', label: 'Create GIF', a: 'samples/sample_orig.jpg', b: 'samples/sample_comic.jpg', act: () => pickOrOpenUserPhoto(() => { ed.aiMode = 'gif'; setEditorTier1('ai'); }) },
     ];
     tiles.forEach((t) => {
       const btn = document.createElement('button');
@@ -1118,14 +1116,10 @@
     let list = app.cloudItems.concat(app.devicePhotos.filter((p) => p.isEdit));
     if (app.cloudAlbum === 'Your edits') list = list.filter((i) => i.isEdit);
     else if (app.cloudAlbum === 'AI Stylized') list = list.filter((i) => i.kind === 'ai');
-    else if (app.cloudAlbum === 'Videos & GIFs') list = list.filter((i) => i.kind === 'video' || i.kind === 'gif');
     else if (app.cloudAlbum === 'Imports') list = app.devicePhotos;
 
     const mf = app.cloudMediaFilter || 'all';
     if (mf === 'favorites') list = list.filter((i) => mobFavIds.has(getMobFavKey(i)));
-    else if (mf === 'photos') list = list.filter((i) => !isVideoItem(i) && !isGifItem(i));
-    else if (mf === 'videos') list = list.filter((i) => isVideoItem(i));
-    else if (mf === 'gifs') list = list.filter((i) => isGifItem(i));
     return list;
   }
 
@@ -3837,16 +3831,6 @@
   // AI STYLES PANEL (PHOTO / VIDEO / GIF BACKEND INTEGRATION)
   // =========================================================
   function renderAiStylesPanel(body) {
-    const modes = document.createElement('div');
-    modes.className = 'ai-mode-pills';
-    [['image', 'Photo AI'], ['video', 'Video AI'], ['gif', 'GIF AI']].forEach(([m, lbl]) => {
-      const b = document.createElement('button');
-      b.className = 'ai-mode-pill' + (ed.aiMode === m ? ' active' : '');
-      b.textContent = lbl;
-      b.addEventListener('click', () => { ed.aiMode = m; renderEditorDrawer(); });
-      modes.appendChild(b);
-    });
-    body.appendChild(modes);
 
     const strip = document.createElement('div');
     strip.className = 'thumb-strip';
@@ -3890,7 +3874,7 @@
     const goBtn = document.createElement('button');
     goBtn.className = 'btn-blue';
     goBtn.style.marginTop = '8px';
-    goBtn.textContent = ed.aiMode === 'image' ? 'Apply AI Style to Photo' : (ed.aiMode === 'video' ? 'Pick Video & Stylize' : 'Pick Clip & Create AI GIF');
+    goBtn.textContent = 'Apply AI Style to Photo';
     goBtn.addEventListener('click', () => runAiStylizeJob());
     body.appendChild(goBtn);
   }
@@ -3901,16 +3885,7 @@
       openAuthScreen('login');
       return;
     }
-    if (ed.aiMode !== 'image') {
-      $('fileVideoInput').onchange = async (e) => {
-        const f = e.target.files && e.target.files[0];
-        if (!f) return;
-        if (!isProUser()) { openProGate(ed.aiMode === 'video' ? 'AI Video Studio' : 'AI GIF Studio'); return; }
-      await submitAiJob(ed.aiMode === 'video' ? '/api/video' : '/api/gif', f, ed.aiMode === 'video' ? 'video' : 'media_file');
-      };
-      $('fileVideoInput').click();
-      return;
-    }
+
     // Convert current edited canvas to JPEG blob for AI stylization
     const dataUrl = Engine.exportImage(ed.img, ed.state, { maxDim: 1280, quality: 0.9, blendOriginal: ed.blendOriginal });
     const blob = dataUrlToBlob(dataUrl);
@@ -3973,14 +3948,7 @@
       fd.append('filter', styleId);
       fd.append('async', '1');
       fd.append(fieldName, file);
-      if (endpoint === '/api/image') {
-        fd.append('use_pro_token', getProEngineFlag());
-      } else if (endpoint === '/api/video') {
-        fd.append('preserve_audio', '1');
-      } else {
-        fd.append('fps', '10');
-        fd.append('max_width', '480');
-      }
+      fd.append('use_pro_token', getProEngineFlag());
       const r = await fetch(app.serverUrl + endpoint, {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + app.token, 'X-Pro-Engine': getProEngineFlag() },
@@ -4477,7 +4445,7 @@
             kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
             badge: 'CLOUD',
           };
-        }).filter((x) => x.src).filter((x,i,a)=>a.findIndex(y=>(y.jobId&&y.jobId===x.jobId)||y.src===x.src)===i); // Fix-4 dedupe
+        }).filter((x) => x.src && x.kind !== 'video' && x.kind !== 'gif').filter((x,i,a)=>a.findIndex(y=>(y.jobId&&y.jobId===x.jobId)||y.src===x.src)===i); // Fix-4 dedupe
         renderAllLibraries();
       }
     } catch (_) {}
@@ -5031,7 +4999,7 @@
     // Albums modal
     // Fix-4: Device Album/Filter/Sort were dead controls — wire cycles with toast.
     if ($('deviceAlbumBtn')) $('deviceAlbumBtn').addEventListener('click', () => { const opts=['Recents','Edits','Imports']; app.deviceAlbum=opts[(opts.indexOf(app.deviceAlbum)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Album: '+app.deviceAlbum); });
-    if ($('deviceFilterBtn')) $('deviceFilterBtn').addEventListener('click', () => { const opts=['all','photos','videos','favorites']; app.deviceFilter=opts[(opts.indexOf(app.deviceFilter)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Filter: '+app.deviceFilter); });
+    if ($('deviceFilterBtn')) $('deviceFilterBtn').addEventListener('click', () => { const opts=['all','photos','favorites']; app.deviceFilter=opts[(opts.indexOf(app.deviceFilter)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Filter: '+app.deviceFilter); });
     if ($('deviceSortBtn')) $('deviceSortBtn').addEventListener('click', () => { const opts=['newest','oldest','name']; app.deviceSort=opts[(opts.indexOf(app.deviceSort)+1)%opts.length]; haptic('LIGHT'); renderAllLibraries(); showToast('Sort: '+app.deviceSort); });
     $('cloudAlbumBtn').addEventListener('click', () => {
       const mount = $('albumsListMount');
@@ -5041,7 +5009,6 @@
         ['All photos', allCount],
         ['Your edits', app.devicePhotos.filter((p) => p.isEdit).length],
         ['AI Stylized', app.cloudItems.filter((i) => i.kind === 'ai').length],
-        ['Videos & GIFs', app.cloudItems.filter((i) => i.kind === 'video' || i.kind === 'gif').length],
         ['Imports', app.devicePhotos.length],
       ].forEach(([name, cnt]) => {
         const row = document.createElement('button');
@@ -5517,7 +5484,7 @@
     // Settings Actions
     $('setCheckUpdateBtn').addEventListener('click', () => { showToast('Checking for updates...'); checkForUpdates(true); });
     $('setAboutBtn').addEventListener('click', () => showToast(`CeloraPRO v${APP_VERSION} · celorastudio.qd.je`));
-    $('setProBtn').addEventListener('click', () => showToast('Pro AI Photo/Video/GIF + 7-day Cloud Gallery'));
+    $('setProBtn').addEventListener('click', () => showToast('Pro Unlimited AI Photo Styles + 7-day Cloud Gallery'));
     $('setCloudBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Cloud Gallery synced'); });
     $('setSignInOutBtn').addEventListener('click', () => {
       if (app.token) {

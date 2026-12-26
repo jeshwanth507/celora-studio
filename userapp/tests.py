@@ -530,38 +530,10 @@ class CeloraApiSecurityTests(TestCase):
         self.assertEqual(data["user"]["fullname"], "Google Creator")
         self.assertTrue(MyUser.objects.filter(email="googleuser@example.com").exists())
 
-    def test_pro_video_endpoints_require_pro_tier(self):
-        # Free signed-in user must receive 403 pro_required on both /api/video/generate and /api/video
-        r_gen = self.client.post(
-            "/api/video/generate",
-            {"mode": "text_to_video", "prompt": "Cinematic neon rain street at night"},
-            **self.auth_headers,
-        )
-        self.assertEqual(r_gen.status_code, 403)
-        self.assertEqual(r_gen.json().get("error"), "pro_required")
-
-        r_vid = self.client.post(
-            "/api/video",
-            {"filter": "opencv_comic"},
-            **self.auth_headers,
-        )
-        self.assertEqual(r_vid.status_code, 403)
-        self.assertEqual(r_vid.json().get("error"), "pro_required")
-
-        # Grant Pro to user -> /api/video/generate queues job cleanly (worker mocked)
-        self.user.is_pro = True
-        self.user.save(update_fields=["is_pro"])
-        with patch("userapp.views.threading.Thread") as mock_thread:
-            r_ok = self.client.post(
-                "/api/video/generate",
-                {"mode": "text_to_video", "prompt": "A golden retriever surfing at sunset", "aspect_ratio": "16:9", "duration": "4"},
-                **self.auth_headers,
-            )
-            self.assertEqual(r_ok.status_code, 200)
-            body = r_ok.json()
-            self.assertTrue(body.get("ok"))
-            self.assertTrue(body.get("job_id"))
-            mock_thread.assert_called_once()
+    def test_retired_video_and_gif_endpoints_return_404(self):
+        for ep in ("/api/video/generate", "/api/video", "/api/gif"):
+            r = self.client.post(ep, {}, **self.auth_headers)
+            self.assertEqual(r.status_code, 404, f"Expected 404 for retired endpoint {ep}")
 
     def test_creations_save_history_and_delete(self):
         from io import BytesIO
@@ -639,28 +611,6 @@ class CeloraApiSecurityTests(TestCase):
             HTTP_ORIGIN="https://evil-site.example",
         )
         self.assertEqual(evil_post.status_code, 403)
-
-    def test_pro_video_rate_limit_enforced(self):
-        views._SLIDING_RATE_HITS.clear()
-        self.user.is_pro = True
-        self.user.save(update_fields=["is_pro"])
-        with patch("userapp.views.threading.Thread"):
-            for i in range(5):
-                # Cancel previous running job so concurrency limit doesn't fire before rate limit
-                ConversionJob.objects.filter(owner=self.user, status="running").update(status="done")
-                r = self.client.post(
-                    "/api/video/generate",
-                    {"mode": "text_to_video", "prompt": f"Ocean sunset clip {i}"},
-                    **self.auth_headers,
-                )
-                self.assertEqual(r.status_code, 200)
-            ConversionJob.objects.filter(owner=self.user, status="running").update(status="done")
-            blocked = self.client.post(
-                "/api/video/generate",
-                {"mode": "text_to_video", "prompt": "One too many"},
-                **self.auth_headers,
-            )
-            self.assertEqual(blocked.status_code, 429)
 
     def test_feedback_endpoint_validation_and_rate_limit(self):
         views._SLIDING_RATE_HITS.clear()
