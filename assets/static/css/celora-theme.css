@@ -1,0 +1,374 @@
+/* Celora C-2: Dark/Light theme switch — WEBSITE ONLY.
+   Loaded FIRST in <head> (tokens before component CSS). Light rules use
+   html[data-theme="light"] specificity so they win over later component
+   stylesheets without !important except where the original used it.
+   Dark theme: no overrides — visually identical to charcoal-gold.
+   Android/mobile/www never loads this file. */
+
+/* ---- Tokens (dark = current identity, unchanged values) ---- */
+:root {
+  color-scheme: dark;
+  --ct-canvas: #0B0C0F;
+  --ct-gold-fill: #F4C95D;
+  --ct-gold-ink: #F4C95D;          /* gold as text/icon on dark */
+  --ct-on-gold: #17181C;
+  --ct-editor-stage: #141519;      /* dark-mode canvas backdrop */
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --ct-canvas: #F7F4EE;
+  --ct-gold-fill: #F4C95D;
+  --ct-gold-ink: #8F6206;          /* 4.88:1 on ivory — AA text */
+  --ct-on-gold: #17181C;           /* 11.28:1 on gold fill */
+  /* Remap the shared component tokens (landing + studio names) */
+  --bg: #F7F4EE;
+  --surface: #FFFFFF;
+  --card: #FFFFFF;
+  --rail: #FFFFFF;
+  --panel: #FFFFFF;
+  --panel-2: #EFEAE0;
+  --border: rgba(24, 24, 28, 0.10);
+  --border-hi: rgba(24, 24, 28, 0.20);
+  --blue: #F4C95D;                 /* fill usage */
+  --blue-hi: #8F6206;              /* text/icon/border usage */
+  --blue-soft: rgba(244, 201, 93, 0.22);
+  --text: #17181C;
+  --muted: #575B66;                /* 6.18:1 on ivory */
+  --gold: #8F6206;
+  --danger: #B91C1C;
+  --success: #15803D;
+  /* Liquid Glass chrome, light (motion.css reads these vars) */
+  --glass-solid: #F7F4EE;
+  --glass-bg: rgba(252, 250, 245, 0.76);
+  --glass-bg-strong: rgba(252, 250, 245, 0.92);
+  --glass-rim: rgba(143, 98, 6, 0.35);
+  --glass-rim-soft: rgba(24, 24, 28, 0.10);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9),
+                    inset 0 -1px 0 rgba(143, 98, 6, 0.10);
+  --glass-shadow: 0 14px 38px rgba(20, 18, 14, 0.10);
+  --glass-blur: blur(18px) saturate(140%);
+}
+
+/* ---- Switch button (injected by celora-theme.js) ---- */
+.celora-theme-switch {
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  border-radius: 50%; flex: 0 0 auto; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-hi, rgba(255,255,255,0.18));
+  color: var(--ct-gold-ink);
+  position: relative; overflow: hidden;
+  transition: background 0.2s ease, transform 0.16s ease;
+}
+.celora-theme-switch:hover { background: rgba(244, 201, 93, 0.16); }
+.celora-theme-switch:active { transform: scale(0.94); }
+.celora-theme-switch:focus-visible {
+  outline: 2px solid var(--ct-gold-ink); outline-offset: 2px;
+}
+.celora-theme-switch .ct-ico {
+  position: absolute; width: 20px; height: 20px;
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              filter 0.32s ease;
+}
+.celora-theme-switch .ct-sun  { opacity: 0; transform: scale(0.75) rotate(-40deg); filter: blur(4px); }
+.celora-theme-switch .ct-moon { opacity: 1; transform: scale(1) rotate(0deg); filter: blur(0); }
+html[data-theme="light"] .celora-theme-switch .ct-sun  { opacity: 1; transform: scale(1) rotate(0deg); filter: blur(0); }
+html[data-theme="light"] .celora-theme-switch .ct-moon { opacity: 0; transform: scale(0.75) rotate(40deg); filter: blur(4px); }
+html[data-theme="light"] .celora-theme-switch {
+  background: rgba(24, 24, 28, 0.05);
+}
+.celora-theme-switch.ct-pulse { animation: ctPulse 0.46s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes ctPulse {
+  0% { box-shadow: 0 0 0 0 rgba(244, 201, 93, 0.55); }
+  100% { box-shadow: 0 0 0 16px rgba(244, 201, 93, 0); }
+}
+
+/* ---- Circular wipe (View Transitions) ---- */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation: none; mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+html.ct-fading body { transition: opacity 0.18s ease; }
+html.ct-fading.ct-fade-out body { opacity: 0.35; }
+
+/* =====================================================================
+   LIGHT THEME OVERRIDES — landing + studio + legal + share + auth
+   ===================================================================== */
+html[data-theme="light"] body { background: var(--ct-canvas); color: var(--text); }
+
+/* Chrome / nav / topbar */
+html[data-theme="light"] .nav { background: rgba(252, 250, 245, 0.82); }
+html[data-theme="light"] .nav.nav-scrolled,
+html[data-theme="light"] .nav.cm-scrolled {
+  background: rgba(252, 250, 245, 0.94);
+  border-bottom-color: rgba(24, 24, 28, 0.10);
+  box-shadow: 0 12px 36px rgba(20, 18, 14, 0.08);
+}
+html[data-theme="light"] .nav::after, html[data-theme="light"] .top-bar::after {
+  background: linear-gradient(to bottom, rgba(20,18,14,0.10), transparent);
+}
+html[data-theme="light"] .nav-links a { color: #3F434D; }
+html[data-theme="light"] .nav-links a:hover { color: var(--text); }
+html[data-theme="light"] .nav-menu-btn { background: rgba(24,24,28,0.05); color: var(--text); }
+html[data-theme="light"] .nav-mobile-drawer a:not(.btn-blue) { color: #2A2D35; }
+html[data-theme="light"] .nav-mobile-drawer a:not(.btn-blue):hover {
+  background: rgba(24,24,28,0.06); color: var(--text);
+}
+html[data-theme="light"] .st-topbar { background: #FFFFFF; }
+html[data-theme="light"] .brand-mascot, html[data-theme="light"] .st-mascot,
+html[data-theme="light"] .acc-btn { background: rgba(24,24,28,0.05); color: var(--text); }
+html[data-theme="light"] .celora-brand-wordmark { color: var(--text); }
+html[data-theme="light"] .celora-tier-free { color: var(--muted); }
+html[data-theme="light"] .celora-tier-pro {
+  background: linear-gradient(125deg, #8F6206, #B45309);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html[data-theme="light"] .acc-pop-row:hover,
+html[data-theme="light"] .st-pop-item:hover { background: rgba(24,24,28,0.06); }
+
+/* Buttons: primary gold fill + dark ink; ghost/outline on ivory */
+html[data-theme="light"] .btn-blue, html[data-theme="light"] .pill-btn:not(.ghost),
+html[data-theme="light"] .btn-primary, html[data-theme="light"] .helper-fab,
+html[data-theme="light"] .rail-plus, html[data-theme="light"] .icon-btn.active,
+html[data-theme="light"] .celora-select-btn {
+  background: var(--ct-gold-fill); color: var(--ct-on-gold) !important;
+}
+html[data-theme="light"] .btn-blue:hover, html[data-theme="light"] .pill-btn:not(.ghost):hover {
+  background: #E9B94A;
+}
+html[data-theme="light"] .btn-outline {
+  background: rgba(24,24,28,0.04); color: var(--text); border-color: var(--border-hi);
+}
+html[data-theme="light"] .btn-outline:hover {
+  background: rgba(24,24,28,0.08); border-color: rgba(24,24,28,0.32);
+}
+html[data-theme="light"] .pill-btn.ghost {
+  background: #FFFFFF; color: var(--text) !important; border-color: var(--border-hi);
+}
+html[data-theme="light"] .pill-btn.ghost:hover { background: #EFEAE0; }
+html[data-theme="light"] .icon-btn { color: #3F434D; }
+html[data-theme="light"] .icon-btn:hover { background: rgba(24,24,28,0.07); color: var(--text); }
+html[data-theme="light"] .icon-btn.active { color: var(--ct-on-gold); }
+html[data-theme="light"] button:disabled, html[data-theme="light"] .btn-blue:disabled,
+html[data-theme="light"] .pill-btn:disabled {
+  background: #E7E1D4; color: #6B6F78 !important; cursor: not-allowed;
+}
+html[data-theme="light"] :focus-visible,
+html[data-theme="light"] [tabindex]:focus-visible {
+  outline: 2px solid var(--ct-gold-ink) !important; outline-offset: 2px;
+}
+html[data-theme="light"] .skip-link { background: var(--ct-gold-fill); color: var(--ct-on-gold); }
+html[data-theme="light"] .skip-link:focus { outline-color: var(--ct-gold-ink); }
+
+/* Inputs / fields / autofill */
+html[data-theme="light"] .land-field, html[data-theme="light"] .field,
+html[data-theme="light"] .st-search input, html[data-theme="light"] #waitlistEmail {
+  background: #EFEAE0 !important; color: var(--text) !important;
+  border-color: var(--border-hi);
+}
+html[data-theme="light"] .st-search input:focus { background: #FFFFFF; }
+html[data-theme="light"] input:-webkit-autofill,
+html[data-theme="light"] input:-webkit-autofill:focus,
+html[data-theme="light"] input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #EFEAE0 inset !important;
+  -webkit-text-fill-color: #17181C !important; caret-color: #17181C !important;
+}
+html[data-theme="light"] ::placeholder { color: #6B6F78; }
+
+/* Landing surfaces */
+html[data-theme="light"] .hero-kicker { background: rgba(24,24,28,0.04); color: #3F434D; }
+html[data-theme="light"] .p-list li, html[data-theme="light"] .pro-feature-list li { color: #2A2D35; }
+html[data-theme="light"] .p-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBF8F1 100%) !important;
+  box-shadow: 0 18px 44px rgba(20,18,14,0.08);
+}
+html[data-theme="light"] .p-card:hover { box-shadow: 0 24px 60px rgba(20,18,14,0.12); }
+html[data-theme="light"] .p-tier-pill { background: rgba(24,24,28,0.06); color: #2A2D35; }
+html[data-theme="light"] .p-card.pro .p-tier-pill {
+  background: rgba(244,201,93,0.30); border-color: rgba(143,98,6,0.55); color: #6E4B04;
+}
+html[data-theme="light"] .footer { background: #EFEAE0; }
+html[data-theme="light"] .footer-col h4 { color: var(--muted); }
+html[data-theme="light"] .footer-col a { color: #3F434D; }
+html[data-theme="light"] .footer-col a:hover { color: var(--text); }
+html[data-theme="light"] .helper-chip { background: rgba(24,24,28,0.04); color: var(--text); }
+html[data-theme="light"] .helper-reply { color: #2A2D35; }
+html[data-theme="light"] .compare-frame {
+  background: linear-gradient(145deg, rgba(255,255,255,0.85), rgba(244,201,93,0.16));
+  box-shadow: 0 24px 56px rgba(20,18,14,0.10);
+}
+html[data-theme="light"] .compare-style-btn { background: rgba(24,24,28,0.04); color: #3F434D; }
+html[data-theme="light"] .compare-style-btn:hover { color: var(--text); }
+html[data-theme="light"] .compare-style-btn.active {
+  background: rgba(244,201,93,0.30); border-color: var(--ct-gold-ink); color: #6E4B04;
+}
+html[data-theme="light"] .celora-mq-pill { background: rgba(24,24,28,0.04); color: #2A2D35; }
+html[data-theme="light"] .bento-tag.gold { color: #6E4B04; background: rgba(244,201,93,0.22); }
+html[data-theme="light"] .bento-style-pills span { color: #6E4B04; }
+html[data-theme="light"] .beam-title { color: var(--text); }
+html[data-theme="light"] .beam-ico, html[data-theme="light"] .beam-node.core .beam-ico { color: var(--ct-gold-ink); }
+html[data-theme="light"] .compare-kicker { color: var(--ct-gold-ink); }
+html[data-theme="light"] .celora-skeleton-card, html[data-theme="light"] .cm-skeleton {
+  background: linear-gradient(90deg, rgba(24,24,28,0.05) 25%, rgba(24,24,28,0.11) 50%, rgba(24,24,28,0.05) 75%);
+}
+html[data-theme="light"] .celora-share-tt-btn {
+  background: rgba(24,24,28,0.05) !important; color: var(--text) !important;
+  border-color: var(--border-hi) !important;
+}
+html[data-theme="light"] .celora-share-tt-link { background: #EFEAE0; }
+html[data-theme="light"] .celora-share-tt-link svg { fill: #3F434D; }
+html[data-theme="light"] .celora-share-tt-link:hover svg { fill: #FFFFFF; }
+html[data-theme="light"] .hero-visual, html[data-theme="light"] .f-card picture {
+  border-color: var(--border); box-shadow: 0 28px 80px rgba(20,18,14,0.14);
+}
+html[data-theme="light"] .f-card picture { background: #EFEAE0; }
+html[data-theme="light"] .faq-item { border-color: var(--border); }
+
+/* Photo overlays keep dark scrim in both themes (legible over imagery);
+   only the gold pill text is darkened where it sits on light chrome. */
+html[data-theme="light"] .celora-compare-pill.right { color: #F4C95D; }
+
+/* Auth / card modal */
+html[data-theme="light"] .celora-card-modal {
+  background: #FFFFFF; border-color: var(--border);
+  box-shadow: 0 32px 90px rgba(20,18,14,0.18);
+}
+html[data-theme="light"] .legal-nav a { color: var(--ct-gold-ink); }
+
+/* Usage pill / PRO accents on light */
+html[data-theme="light"] .celora-usage-pill {
+  background: rgba(24,24,28,0.04); color: #2A2D35; border-color: var(--border-hi);
+}
+html[data-theme="light"] .celora-usage-pill.is-pro { color: #6E4B04; }
+html[data-theme="light"] .celora-free-upgrade-cta { color: #6E4B04; }
+html[data-theme="light"] .celora-pro-gold-card .cpg-title {
+  background: linear-gradient(120deg, #8F6206, #B45309);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html[data-theme="light"] .celora-ref-code { color: #6E4B04; }
+html[data-theme="light"] .celora-ref-code-row { background: rgba(24,24,28,0.04); }
+
+/* Studio chrome */
+html[data-theme="light"] .st-left-rail, html[data-theme="light"] .photos-sidebar {
+  background: #FFFFFF;
+}
+html[data-theme="light"] .rail-btn { color: #3F434D; }
+html[data-theme="light"] .rail-btn:hover { background: rgba(24,24,28,0.06); color: var(--text); }
+html[data-theme="light"] .rail-btn.active {
+  background: rgba(244,201,93,0.26); color: #6E4B04;
+}
+html[data-theme="light"] .album-btn, html[data-theme="light"] .d-slider-head { color: #2A2D35; }
+html[data-theme="light"] .album-btn:hover { background: rgba(24,24,28,0.06); color: var(--text); }
+html[data-theme="light"] .tab-chip { background: rgba(24,24,28,0.05); color: #3F434D; }
+html[data-theme="light"] .tab-chip.active, html[data-theme="light"] .album-btn.active {
+  background: var(--ct-gold-fill); color: var(--ct-on-gold);
+}
+html[data-theme="light"] .check-item { background: rgba(24,24,28,0.03); }
+html[data-theme="light"] .check-item:hover { background: rgba(24,24,28,0.06); }
+html[data-theme="light"] .prog-track { background: rgba(24,24,28,0.12); }
+html[data-theme="light"] .prog-bar-fill { background: var(--ct-gold-fill); }
+html[data-theme="light"] .drop-card { border-color: rgba(24,24,28,0.20); }
+html[data-theme="light"] .wf-btn { border-color: var(--border); }
+html[data-theme="light"] .wf-btn:hover { background: #FBF8F1; box-shadow: 0 10px 26px rgba(20,18,14,0.10); }
+html[data-theme="light"] .wf-btn svg { color: var(--ct-gold-ink); }
+html[data-theme="light"] .wf-btn:hover svg { color: #6E4B04; }
+html[data-theme="light"] .media-tile { border-color: var(--border); }
+html[data-theme="light"] .celora-filter-chip {
+  background: rgba(24,24,28,0.04); color: #2A2D35; border-color: var(--border-hi);
+}
+html[data-theme="light"] .celora-filter-chip.active {
+  background: rgba(244,201,93,0.30); border-color: var(--ct-gold-ink); color: #6E4B04;
+}
+html[data-theme="light"] .celora-empty-title { color: var(--text); }
+html[data-theme="light"] .celora-empty-sub { color: var(--muted); }
+html[data-theme="light"] .st-cmd-item { color: #2A2D35; }
+html[data-theme="light"] .st-cmd-item:hover { color: var(--text); }
+html[data-theme="light"] .st-cmd-kbd, html[data-theme="light"] .st-kbd-hint {
+  background: rgba(24,24,28,0.06); color: var(--muted);
+}
+html[data-theme="light"] .st-kbd-hint:hover { color: var(--text); }
+html[data-theme="light"] [data-shortcut-tip]::after {
+  background: #17181C; color: #F7F4EE;
+}
+html[data-theme="light"] .st-toast { background: #17181C; color: #F7F4EE; }
+html[data-theme="light"] .toast-pill, html[data-theme="light"] #toastPill { color: var(--text) !important; }
+
+/* Sliders (gradient tracks stay: temp/tint/vibrance/saturation) */
+html[data-theme="light"] .d-slider input[type="range"],
+html[data-theme="light"] input[type="range"] { background: rgba(24,24,28,0.18); }
+html[data-theme="light"] .d-slider input[type="range"]::-webkit-slider-thumb,
+html[data-theme="light"] input[type="range"]::-webkit-slider-thumb {
+  background: #FFFFFF; border-color: var(--ct-gold-ink);
+}
+html[data-theme="light"] input[type="range"]::-moz-range-thumb {
+  background: #FFFFFF; border-color: var(--ct-gold-ink);
+}
+html[data-theme="light"] * { scrollbar-color: rgba(24,24,28,0.22) transparent; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(24,24,28,0.22); }
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(24,24,28,0.36); }
+
+/* Editor canvas: user decision 26 Dec 2026 — light everywhere, no
+   darkroom exception. Light neutral stage + hairline/shadow so photo
+   edges read; overlays below stay visible on light. Dark unchanged. */
+html[data-theme="light"] { --ct-editor-stage: #EFEAE0; }
+html[data-theme="light"] .editor-view { background: var(--ct-canvas); }
+html[data-theme="light"] .ed-stage {
+  background: var(--ct-editor-stage);
+  box-shadow: inset 0 0 0 1px rgba(24,24,28,0.10),
+              inset 0 18px 44px rgba(20,18,14,0.06);
+}
+html[data-theme="light"] .ed-canvas-wrap {
+  box-shadow: 0 18px 48px rgba(20,18,14,0.18);
+  outline: 1px solid rgba(24,24,28,0.14);
+}
+html[data-theme="light"] .ed-header, html[data-theme="light"] .ed-zoom-rail {
+  background: #FFFFFF;
+}
+html[data-theme="light"] #stHistogram { background: #EFEAE0; }
+/* Before/after + split overlays: dark pill/knob reads on light stage
+   and over photos; split line gains a dark edge for light photos. */
+html[data-theme="light"] .before-badge {
+  background: rgba(23,24,28,0.88); color: #F7F5EF;
+  border-color: rgba(255,255,255,0.25);
+}
+html[data-theme="light"] .split-line {
+  background: #FFFFFF; box-shadow: 0 0 0 1px rgba(23,24,28,0.45);
+}
+html[data-theme="light"] .split-knob {
+  background: rgba(23,24,28,0.88); border-color: #FFFFFF; color: #F7F5EF;
+}
+html[data-theme="light"] .ba-line { box-shadow: 0 0 0 1px rgba(23,24,28,0.35); }
+
+/* Share page (inline styles use vars; brand/btn hardcoded white) */
+html[data-theme="light"] .card { box-shadow: 0 24px 60px rgba(20,18,14,0.12); }
+html[data-theme="light"] .brand { color: var(--text); }
+html[data-theme="light"] .badge { background: rgba(24,24,28,0.05); }
+html[data-theme="light"] .btn {
+  color: var(--text); background: rgba(24,24,28,0.04); border-color: var(--border-hi);
+}
+html[data-theme="light"] .btn:hover { background: rgba(24,24,28,0.08); }
+html[data-theme="light"] .btn-primary, html[data-theme="light"] .btn-primary:hover {
+  background: var(--ct-gold-fill); color: var(--ct-on-gold);
+}
+
+/* Sticky banners keep gold gradient; ink switches to dark for contrast */
+html[data-theme="light"] .celora-sticky-banner a { color: var(--ct-on-gold); }
+html[data-theme="light"] .st-sticky-cta {
+  background: rgba(23,24,28,0.14); border-color: rgba(23,24,28,0.35); color: var(--ct-on-gold);
+}
+html[data-theme="light"] .st-sticky-close { color: rgba(23,24,28,0.8); }
+
+/* Reduced motion: no pulse, no icon morph, instant theme change */
+@media (prefers-reduced-motion: reduce) {
+  .celora-theme-switch .ct-ico { transition: none; filter: none !important; }
+  .celora-theme-switch.ct-pulse { animation: none; }
+  html.ct-fading body { transition: none; }
+}
+
+/* Inline-style leftovers in templates (auth/legal copy) */
+html[data-theme="light"] [style*="color:#C7C7D1"],
+html[data-theme="light"] [style*="color:#CBD5E1"] { color: var(--muted) !important; }
+html[data-theme="light"] [style*="color:#F87171"] { color: #B91C1C !important; }
+html[data-theme="light"] [style*="color:#FDE68A"] { color: #6E4B04 !important; }

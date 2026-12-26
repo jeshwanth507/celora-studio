@@ -1848,7 +1848,7 @@
     profRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:4px;';
     profRow.innerHTML = '<span style="font-size:12px;color:var(--muted);">Profile</span>';
     const sel = document.createElement('select');
-    sel.style.cssText = 'background:#101014;border:1px solid var(--border-hi);border-radius:8px;padding:5px 8px;font-size:12.5px;color:#fff;flex:1;max-width:190px;';
+    sel.style.cssText = 'background:var(--panel-2);border:1px solid var(--border-hi);border-radius:8px;padding:5px 8px;font-size:12.5px;color:var(--text);flex:1;max-width:190px;';
     E.PROFILES.forEach((p) => {
       const opt = document.createElement('option');
       opt.value = p.id;
@@ -2103,7 +2103,7 @@
 
   function buildPointCurveWidget() {
     const box = document.createElement('div');
-    box.style.cssText = 'margin-top:10px;background:#101014;border:1px solid var(--border);border-radius:10px;padding:8px;';
+    box.style.cssText = 'margin-top:10px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:8px;';
     const tabs = document.createElement('div');
     tabs.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
     const chs = [
@@ -2793,7 +2793,7 @@
       AI_STYLES.forEach((st) => {
         const card = document.createElement('button');
         card.style.cssText = 'border-radius:10px;overflow:hidden;border:2px solid ' +
-          (app.aiStyle === st.id ? 'var(--blue-hi)' : 'var(--border)') + ';background:#101014;text-align:left;';
+          (app.aiStyle === st.id ? 'var(--blue-hi)' : 'var(--border)') + ';background:var(--panel-2);text-align:left;';
         card.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(st.thumb)) + '" alt="' + escapeHtml(st.name) + '" style="width:100%;height:72px;object-fit:cover;display:block;" />' +
           '<div style="padding:6px 8px;font-size:12px;font-weight:500;">' + escapeHtml(st.name) + '</div>';
         card.addEventListener('click', () => { app.aiStyle = st.id; renderInspector(); });
@@ -3764,7 +3764,7 @@
     modal.id = 'stSmartExportModal';
     modal.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(4,6,12,0.78);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;';
     modal.innerHTML = `
-      <div style="width:100%;max-width:440px;background:#11131a;border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:22px;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,0.65);">
+      <div style="width:100%;max-width:440px;background:var(--panel);border:1px solid var(--border-hi);border-radius:18px;padding:22px;color:var(--text);box-shadow:0 24px 70px rgba(0,0,0,0.65);">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <div>
             <div style="font-size:16px;font-weight:700;">Celora Smart Export</div>

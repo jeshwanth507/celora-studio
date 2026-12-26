@@ -7,6 +7,9 @@
   <meta name="description" content="Edit photos non-destructively and apply Celora AI Styles to photos, videos, and GIFs directly in your browser." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#0A0A0C" />
+  <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
+  (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#F7F4EE':'#0E1015');}catch(e){document.documentElement.dataset.theme='dark';}})();
+  </script>
   <link rel="canonical" href="https://celorastudio.qd.je/studio/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Celora" />
@@ -16,6 +19,7 @@
   <meta property="og:image" content="https://celorastudio.qd.je/static/celora-pro-hero.jpg" />
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
+  <link rel="stylesheet" href="/static/css/celora-theme.css" />
   <link rel="stylesheet" href="/static/css/celora-studio.css" />
   <link rel="stylesheet" href="/static/css/celora-motion.css" />
   <link rel="stylesheet" href="/static/css/celora-shared-fx.css" />
@@ -548,5 +552,6 @@
     </div>
   </div>
   <script src="/static/js/celora-shared-fx.js" defer></script>
+  <script src="/static/js/celora-theme.js" defer></script>
 </body>
 </html>

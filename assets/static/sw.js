@@ -1,10 +1,12 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v8"; // Fix-4 shell-only precache
+const CACHE_NAME = "celora-studio-v9"; // Fix-4 shell-only precache
 const STATIC_ASSETS = [
   "/studio/",
+  "/static/css/celora-theme.css",
   "/static/css/celora-studio.css",
   "/static/css/celora-motion.css",
   "/static/css/celora-shared-fx.css",
+  "/static/js/celora-theme.js",
   "/static/js/celora-ui-kit.js",
   "/static/js/celora-pro-engine.js",
   "/static/js/celora-motion.js",
