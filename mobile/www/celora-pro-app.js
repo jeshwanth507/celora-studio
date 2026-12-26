@@ -460,6 +460,7 @@
     const delBtn = $('mobDeleteSelectedBtn');
     const saveBtn = $('mobSaveSelectedBtn');
     const pasteBtn = $('mobPasteSelectedBtn');
+    const colBtn = $('mobCollageSelectedBtn');
     let hasCopied = Boolean(app.copiedSettings);
     if (!hasCopied) {
       try { hasCopied = Boolean(localStorage.getItem('celora_copied_recipe')); } catch (_) {}
@@ -468,6 +469,7 @@
     if (delBtn) delBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
     if (saveBtn) saveBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0;
     if (pasteBtn) pasteBtn.disabled = mobBatchSaveBusy || app.selectedIds.size === 0 || !hasCopied;
+    if (colBtn) colBtn.disabled = mobBatchSaveBusy || app.selectedIds.size < 2 || app.selectedIds.size > 4;
     if (bar) bar.classList.toggle('open', Boolean(app.selectMode));
   }
 
@@ -626,7 +628,11 @@
     try {
       const slim = Engine.cloneState(app.copiedSettings);
       if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
-      if (slim.mask) slim.mask.alphaData = null;
+      if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
+      slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+      slim.textOverlays = [];
+      slim.lutId = '';
+      slim.lutTitle = '';
       localStorage.setItem('celora_copied_recipe', JSON.stringify(slim));
     } catch (_) {}
   }
@@ -661,7 +667,11 @@
     cleanRecipe.flipH = false;
     cleanRecipe.flipV = false;
     cleanRecipe.masks = []; // Batch J fix: source-photo masks must not paste onto other photos
-    cleanRecipe.mask = Engine.createDefaultState().mask; // guard: legacy single-mask fallback must not trigger
+    cleanRecipe.mask = Engine.createDefaultState().mask;
+    cleanRecipe.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+    cleanRecipe.textOverlays = [];
+    cleanRecipe.lutId = ''; // Batch K fix: match persistCopiedRecipe (LUT registry is session-local)
+    cleanRecipe.lutTitle = '';
     cleanRecipe.activeMaskIndex = 0;
 
     mobBatchSaveBusy = true;
@@ -707,6 +717,57 @@
     } else {
       updateMobSelectBar();
       showToast('Could not apply edits to selected photos');
+    }
+  }
+
+  async function executeMobCollage() {
+    if (mobBatchSaveBusy) return;
+    const seen = new Set();
+    const items = [];
+    app.cloudItems.concat(app.devicePhotos).forEach((it) => {
+      if (app.selectedIds.has(it.id) && !seen.has(it.id) && !isVideoItem(it) && !isGifItem(it)) {
+        seen.add(it.id);
+        items.push(it);
+      }
+    });
+    if (items.length < 2 || items.length > 4) {
+      showToast('Select 2 to 4 photos for a collage');
+      return;
+    }
+    mobBatchSaveBusy = true;
+    updateMobSelectBar();
+    try {
+      const imgs = [];
+      for (let i = 0; i < items.length; i++) {
+        const src = items[i].src || items[i].url || items[i].image_url;
+        const im = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.crossOrigin = 'anonymous';
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('load'));
+          el.src = src;
+        });
+        imgs.push(im);
+      }
+      const dataUrl = Engine.renderCollageDataUrl(imgs, { size: 1400, aspect: 1, gap: 16, radius: 18, bg: '#0B0C10' });
+      const entry = {
+        id: 'col_' + Date.now(),
+        src: dataUrl,
+        name: 'Collage (' + imgs.length + ' photos)',
+        date: new Date().toLocaleDateString(),
+        isEdit: true,
+        kind: 'photo',
+      };
+      app.devicePhotos.unshift(entry);
+      haptic('MEDIUM');
+      exitMobSelectMode();
+      showToast('Collage created — opening in Editor');
+      openEditorWithSrc(dataUrl, entry.name, null);
+    } catch (_) {
+      showToast('Could not build collage from selected photos');
+    } finally {
+      mobBatchSaveBusy = false;
+      updateMobSelectBar();
     }
   }
 
@@ -1827,7 +1888,7 @@
     row.className = 'slider-row';
     row.innerHTML = `
       <div class="slider-head">
-        <span class="slider-lbl">${cfg.label}</span>
+        <span class="slider-lbl"></span>
         <span class="slider-val"></span>
       </div>
       <div class="cp-slider-box">
@@ -1836,6 +1897,7 @@
           <div class="cp-slider-thumb"></div>
         </div>
       </div>`;
+    row.querySelector('.slider-lbl').textContent = cfg.label; // labels may carry untrusted LUT titles
 
     const valEl = row.querySelector('.slider-val');
     const box = row.querySelector('.cp-slider-box');
@@ -2144,7 +2206,7 @@
     if (ed.tier2 === 'effects') {
       const tabs = document.createElement('div');
       tabs.className = 'ed-subtabs';
-      [['effects', 'Effects'], ['vignette', 'Vignette'], ['grain', 'Grain'], ['glow', 'Glow']].forEach(([id, lbl]) => {
+      [['effects', 'Effects'], ['vignette', 'Vignette'], ['grain', 'Grain'], ['glow', 'Glow'], ['text', 'Text'], ['blend', 'Blend']].forEach(([id, lbl]) => {
         const b = document.createElement('button');
         b.className = 'ed-subtab' + (ed.effectsTab === id ? ' active' : '');
         b.textContent = lbl;
@@ -2208,6 +2270,94 @@
           body.appendChild(buildSlider({ label: 'Range',  min: 0,    max: 100, step: 1, def: 50, get: () => ed.state.glowRange,  set: (v) => { ed.state.glowRange = v; } }));
           body.appendChild(buildSlider({ label: 'Spread', min: 0,    max: 100, step: 1, def: 50, get: () => ed.state.glowSpread, set: (v) => { ed.state.glowSpread = v; } }));
           body.appendChild(buildSlider({ label: 'Warmth', min: -100, max: 100, step: 1, def: 0,  get: () => ed.state.glowWarmth, set: (v) => { ed.state.glowWarmth = v; } }));
+        }
+      } else if (ed.effectsTab === 'text') {
+        if (!Array.isArray(ed.state.textOverlays)) ed.state.textOverlays = [];
+        const addRow = document.createElement('div');
+        addRow.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
+        addRow.innerHTML = `<input type="text" id="mobTxtInp" maxlength="120" placeholder="Add caption or title…" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:7px 10px;color:#fff;font-size:13px;" /><button type="button" class="ed-chip-btn" id="mobTxtAddBtn">Add</button>`;
+        body.appendChild(addRow);
+        addRow.querySelector('#mobTxtAddBtn').addEventListener('click', () => {
+          const val = (addRow.querySelector('#mobTxtInp').value || '').trim();
+          if (!val) return showToast('Enter text first');
+          if (ed.state.textOverlays.length >= 8) return showToast('Maximum 8 text layers');
+          pushUndo();
+          ed.state.textOverlays.push({ id: 't_' + Date.now(), text: val, x: 0.5, y: 0.84, size: 46, color: '#FFFFFF', font: 'display', shadow: true, bgPill: false, opacity: 100 });
+          scheduleRender();
+          renderEditorDrawer();
+        });
+        const active = ed.state.textOverlays[ed.state.textOverlays.length - 1];
+        if (active) {
+          body.appendChild(buildSlider({ label: 'Size', min: 16, max: 120, step: 1, def: 46, get: () => active.size, set: (v) => { active.size = v; } }));
+          body.appendChild(buildSlider({ label: 'Pos Y', min: 8, max: 94, step: 1, def: 84, get: () => Math.round(active.y * 100), set: (v) => { active.y = v / 100; } }));
+          const cRow = document.createElement('div');
+          cRow.className = 'ed-aux-row';
+          ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
+            const sw = document.createElement('button');
+            sw.type = 'button';
+            sw.style.cssText = `width:26px;height:26px;border-radius:999px;border:2px solid ${active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.28)'};background:${hex};`;
+            sw.addEventListener('click', () => { pushUndo(); active.color = hex; scheduleRender(); renderEditorDrawer(); });
+            cRow.appendChild(sw);
+          });
+          const pillB = document.createElement('button');
+          pillB.className = 'ed-chip-btn' + (active.bgPill ? ' active' : '');
+          pillB.textContent = 'Pill';
+          pillB.addEventListener('click', () => { pushUndo(); active.bgPill = !active.bgPill; scheduleRender(); renderEditorDrawer(); });
+          cRow.appendChild(pillB);
+          const delB = document.createElement('button');
+          delB.className = 'ed-chip-btn';
+          delB.style.color = '#F87171';
+          delB.textContent = 'Delete';
+          delB.addEventListener('click', () => { pushUndo(); ed.state.textOverlays.pop(); scheduleRender(); renderEditorDrawer(); });
+          cRow.appendChild(delB);
+          body.appendChild(cRow);
+        }
+      } else if (ed.effectsTab === 'blend') {
+        const de = ed.state.doubleExp || (ed.state.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' });
+        const bRow = document.createElement('div');
+        bRow.className = 'ed-aux-row';
+        bRow.innerHTML = `<button type="button" class="ed-chip-btn" id="mobPickBlendBtn">${de.enabled ? 'Change Overlay' : 'Pick 2nd Photo'}</button>${de.enabled ? '<button type="button" class="ed-chip-btn" id="mobClearBlendBtn" style="color:#F87171;">Clear</button>' : ''}`;
+        body.appendChild(bRow);
+        bRow.querySelector('#mobPickBlendBtn').addEventListener('click', () => {
+          const inp = document.createElement('input');
+          inp.type = 'file'; inp.accept = 'image/*';
+          inp.onchange = () => {
+            const f = inp.files && inp.files[0];
+            if (!f) return;
+            if (f.size > 25 * 1024 * 1024) return showToast('Overlay photo too large (max 25 MB)');
+            const url = URL.createObjectURL(f);
+            const im = new Image();
+            im.onload = () => {
+              URL.revokeObjectURL(url); // register copies/downscales to canvas
+              pushUndo();
+              de.imgId = Engine.registerOverlayImage(im);
+              de.enabled = true;
+              scheduleRender();
+              renderEditorDrawer();
+              showToast('Double Exposure added');
+            };
+            im.onerror = () => { URL.revokeObjectURL(url); showToast('Could not load overlay photo'); };
+            im.src = url;
+          };
+          inp.click();
+        });
+        if (de.enabled && bRow.querySelector('#mobClearBlendBtn')) {
+          bRow.querySelector('#mobClearBlendBtn').addEventListener('click', () => {
+            pushUndo(); de.enabled = false; de.imgId = ''; scheduleRender(); renderEditorDrawer();
+          });
+        }
+        if (de.enabled) {
+          const mRow = document.createElement('div');
+          mRow.className = 'ed-aux-row';
+          [['screen', 'Screen'], ['multiply', 'Multiply'], ['overlay', 'Overlay'], ['lighten', 'Lighten']].forEach(([m, lbl]) => {
+            const mb = document.createElement('button');
+            mb.className = 'ed-chip-btn' + (de.mode === m ? ' active' : '');
+            mb.textContent = lbl;
+            mb.addEventListener('click', () => { pushUndo(); de.mode = m; scheduleRender(); renderEditorDrawer(); });
+            mRow.appendChild(mb);
+          });
+          body.appendChild(mRow);
+          body.appendChild(buildSlider({ label: 'Opacity', min: 0, max: 100, step: 1, def: 50, get: () => de.opacity, set: (v) => { de.opacity = v; } }));
         }
       }
       return;
@@ -2499,6 +2649,69 @@
       haptic('LIGHT');
       showToast('Edit recipe pasted');
     });
+
+    const kBar = document.createElement('div');
+    kBar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;';
+    kBar.innerHTML = `
+      <button class="ed-chip-btn" id="mobCubeLutBtn">.cube LUT</button>
+      <button class="ed-chip-btn" id="mobShareLookBtn">Share Look</button>
+      <button class="ed-chip-btn" id="mobImportLookBtn">Import Look</button>`;
+    body.appendChild(kBar);
+    kBar.querySelector('#mobCubeLutBtn').addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.cube,text/plain';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        if (f.size > 8 * 1024 * 1024) return showToast('.cube file too large (max 8 MB)');
+        const rd = new FileReader();
+        rd.onload = () => {
+          try {
+            const lut = Engine.parseCubeLut(String(rd.result || ''));
+            pushUndo();
+            ed.state.lutId = Engine.registerLut(lut);
+            ed.state.lutTitle = lut.title || f.name.replace(/\.cube$/i, '');
+            ed.state.lutIntensity = 100;
+            scheduleRender(true);
+            renderEditorDrawer();
+            showToast('Applied 3D LUT: ' + ed.state.lutTitle);
+          } catch (err) {
+            showToast('Invalid .cube LUT: ' + (err && err.message ? err.message : 'error'));
+          }
+        };
+        rd.readAsText(f);
+      };
+      inp.click();
+    });
+    kBar.querySelector('#mobShareLookBtn').addEventListener('click', () => {
+      try {
+        const code = Engine.encodeLookRecipe(ed.state);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => showToast('Look code copied')).catch(() => window.prompt('Copy Look Code:', code));
+        } else {
+          window.prompt('Copy Look Code:', code);
+        }
+      } catch (_) { showToast('Could not generate Look Code'); }
+    });
+    kBar.querySelector('#mobImportLookBtn').addEventListener('click', () => {
+      const code = window.prompt('Paste Celora Look Code (CELORA1:...):');
+      if (!code) return;
+      try {
+        const next = Engine.decodeLookRecipe(code);
+        pushUndo();
+        ed.state = next;
+        scheduleRender(true);
+        renderEditorDrawer();
+        showToast('Look Code applied');
+      } catch (err) { showToast(err && err.message ? err.message : 'Invalid Look Code'); }
+    });
+    if (ed.state.lutId) {
+      body.appendChild(buildSlider({
+        label: 'LUT · ' + (ed.state.lutTitle || 'Custom'), min: 0, max: 100, step: 1, def: 100,
+        get: () => ed.state.lutIntensity != null ? ed.state.lutIntensity : 100,
+        set: (v) => { ed.state.lutIntensity = v; }
+      }));
+    }
 
     const d2Bar = document.createElement('div');
     d2Bar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;';
@@ -4103,6 +4316,9 @@
     }
     if ($('mobPasteSelectedBtn')) {
       $('mobPasteSelectedBtn').addEventListener('click', () => { executeMobBatchPaste(); });
+    }
+    if ($('mobCollageSelectedBtn')) {
+      $('mobCollageSelectedBtn').addEventListener('click', () => { executeMobCollage(); });
     }
     if ($('mobDeleteSelectedBtn')) {
       $('mobDeleteSelectedBtn').addEventListener('click', () => {

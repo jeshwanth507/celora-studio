@@ -53,6 +53,147 @@
 
 
   const _alphaMaskCache = new Map();
+  const _lutRegistry = new Map();       // Batch K: bounded LRU (max 8 parsed .cube LUTs)
+  const _overlayImgRegistry = new Map(); // Batch K: bounded LRU (max 6 double-exposure images)
+
+  function registerLut(parsedLut) {
+    if (!parsedLut || !parsedLut.data || !parsedLut.size) return '';
+    const id = 'lut_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    if (_lutRegistry.size >= 8) {
+      const oldest = _lutRegistry.keys().next().value;
+      if (oldest) _lutRegistry.delete(oldest);
+    }
+    _lutRegistry.set(id, parsedLut);
+    return id;
+  }
+
+  function getLut(id) {
+    return id ? (_lutRegistry.get(id) || null) : null;
+  }
+
+  function registerOverlayImage(img) {
+    if (!img) return '';
+    // Batch K fix: cap stored overlay at 2048px (registry holds up to 6);
+    // always copy to canvas so callers can revoke the ObjectURL safely.
+    try {
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      if (iw && ih && typeof document !== 'undefined') {
+        const scale = Math.min(1, 2048 / Math.max(iw, ih));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(iw * scale));
+        c.height = Math.max(1, Math.round(ih * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        img = c;
+      }
+    } catch (_) {}
+    const id = 'ov_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    if (_overlayImgRegistry.size >= 6) {
+      const oldest = _overlayImgRegistry.keys().next().value;
+      if (oldest) _overlayImgRegistry.delete(oldest);
+    }
+    _overlayImgRegistry.set(id, img);
+    return id;
+  }
+
+  function getOverlayImage(id) {
+    return id ? (_overlayImgRegistry.get(id) || null) : null;
+  }
+
+  // Batch K: Parse Adobe .cube 3D LUT file (supports LUT_3D_SIZE 2..65)
+  function parseCubeLut(text) {
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Empty .cube file');
+    if (text.length > 8 * 1024 * 1024) throw new Error('.cube file too large (max 8 MB)');
+    const lines = text.split(/\r?\n/);
+    let size = 0;
+    let title = 'Custom LUT';
+    let min = [0, 0, 0];
+    let max = [1, 1, 1];
+    const triplets = [];
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i].trim();
+      if (!ln || ln.startsWith('#')) continue;
+      if (ln.startsWith('TITLE')) {
+        title = ln.replace(/^TITLE\s+/, '').replace(/^"|"$/g, '').trim() || 'Custom LUT';
+        continue;
+      }
+      if (ln.startsWith('LUT_3D_SIZE')) {
+        size = parseInt(ln.split(/\s+/)[1], 10) || 0;
+        if (size < 2 || size > 65) throw new Error('Unsupported LUT_3D_SIZE (must be 2..65)');
+        continue;
+      }
+      if (ln.startsWith('DOMAIN_MIN')) {
+        const parts = ln.split(/\s+/).slice(1).map(Number);
+        if (parts.length === 3 && parts.every(Number.isFinite)) min = parts;
+        continue;
+      }
+      if (ln.startsWith('DOMAIN_MAX')) {
+        const parts = ln.split(/\s+/).slice(1).map(Number);
+        if (parts.length === 3 && parts.every(Number.isFinite)) max = parts;
+        continue;
+      }
+      if (/^[A-Z_]+/.test(ln)) continue;
+      const p = ln.split(/\s+/);
+      if (p.length >= 3) {
+        const r = parseFloat(p[0]), g = parseFloat(p[1]), b = parseFloat(p[2]);
+        if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+          triplets.push(r, g, b);
+        }
+      }
+    }
+    if (!size) throw new Error('Missing LUT_3D_SIZE in .cube file');
+    const expected = size * size * size * 3;
+    if (triplets.length < expected) throw new Error('Incomplete .cube LUT data');
+    return { title: title.slice(0, 48), size, min, max, data: new Float32Array(triplets.slice(0, expected)) };
+  }
+
+  // Batch K: Trilinear 3D LUT interpolation on ImageData
+  function applyCubeLutToImageData(imgData, lut, intensityPct) {
+    if (!lut || !lut.data || !lut.size) return;
+    const amt = clamp((intensityPct != null ? intensityPct : 100) / 100, 0, 1);
+    if (amt <= 0.005) return;
+    const d = imgData.data;
+    const sz = lut.size;
+    const maxIdx = sz - 1;
+    const data = lut.data;
+    const rMin = lut.min[0], gMin = lut.min[1], bMin = lut.min[2];
+    const rInv = 1 / Math.max(1e-5, lut.max[0] - rMin);
+    const gInv = 1 / Math.max(1e-5, lut.max[1] - gMin);
+    const bInv = 1 / Math.max(1e-5, lut.max[2] - bMin);
+    const sz2 = sz * sz;
+
+    for (let i = 0; i < d.length; i += 4) {
+      const rn = clamp((d[i] / 255 - rMin) * rInv, 0, 1) * maxIdx;
+      const gn = clamp((d[i + 1] / 255 - gMin) * gInv, 0, 1) * maxIdx;
+      const bn = clamp((d[i + 2] / 255 - bMin) * bInv, 0, 1) * maxIdx;
+
+      const r0 = Math.floor(rn), g0 = Math.floor(gn), b0 = Math.floor(bn);
+      const r1 = r0 < maxIdx ? r0 + 1 : maxIdx;
+      const g1 = g0 < maxIdx ? g0 + 1 : maxIdx;
+      const b1 = b0 < maxIdx ? b0 + 1 : maxIdx;
+      const dr = rn - r0, dg = gn - g0, db = bn - b0;
+
+      // Standard .cube layout: R varies fastest, then G, then B
+      const c000 = (b0 * sz2 + g0 * sz + r0) * 3;
+      const c100 = (b0 * sz2 + g0 * sz + r1) * 3;
+      const c010 = (b0 * sz2 + g1 * sz + r0) * 3;
+      const c110 = (b0 * sz2 + g1 * sz + r1) * 3;
+      const c001 = (b1 * sz2 + g0 * sz + r0) * 3;
+      const c101 = (b1 * sz2 + g0 * sz + r1) * 3;
+      const c011 = (b1 * sz2 + g1 * sz + r0) * 3;
+      const c111 = (b1 * sz2 + g1 * sz + r1) * 3;
+
+      for (let ch = 0; ch < 3; ch++) {
+        const c00 = data[c000 + ch] * (1 - dr) + data[c100 + ch] * dr;
+        const c10 = data[c010 + ch] * (1 - dr) + data[c110 + ch] * dr;
+        const c01 = data[c001 + ch] * (1 - dr) + data[c101 + ch] * dr;
+        const c11 = data[c011 + ch] * (1 - dr) + data[c111 + ch] * dr;
+        const c0 = c00 * (1 - dg) + c10 * dg;
+        const c1 = c01 * (1 - dg) + c11 * dg;
+        const outV = clamp((c0 * (1 - db) + c1 * db) * 255, 0, 255);
+        d[i + ch] = d[i + ch] * (1 - amt) + outV * amt;
+      }
+    }
+  }
 
   function createMaskLayer(type, name) {
     const t = type || 'radial';
@@ -201,6 +342,12 @@
       },
       masks: [],
       activeMaskIndex: 0,
+      // Batch K: Creative Layers (.cube 3D LUT, Double Exposure, Text Overlays)
+      lutId: '',
+      lutTitle: '',
+      lutIntensity: 100,
+      doubleExp: { enabled: false, mode: 'screen', opacity: 50, imgId: '' },
+      textOverlays: [],
     };
   }
 
@@ -800,6 +947,10 @@
 
     // Spatial pass (Sharpening, Texture, Clarity, Noise, Color Noise, CA)
     applySpatialPass(imgData, eff);
+    if (state && state.lutId) {
+      const activeLut = getLut(state.lutId);
+      if (activeLut) applyCubeLutToImageData(imgData, activeLut, state.lutIntensity);
+    }
     ctx.putImageData(imgData, 0, 0);
 
     // 12. Glow (Bloom / Diffusion / Halation / Motion / Streak)
@@ -1006,6 +1157,70 @@
         octx.globalCompositeOperation = 'destination-in';
         octx.drawImage(mCanvas, 0, 0);
         ctx.drawImage(ov, 0, 0);
+      }
+    }
+
+    // 15. Batch K: Double Exposure Blend Layer
+    if (state && state.doubleExp && state.doubleExp.enabled && state.doubleExp.imgId) {
+      const ovImg = getOverlayImage(state.doubleExp.imgId);
+      if (ovImg) {
+        const ow = ovImg.naturalWidth || ovImg.width || 0;
+        const oh = ovImg.naturalHeight || ovImg.height || 0;
+        if (ow > 0 && oh > 0) {
+          const validModes = ['screen', 'multiply', 'overlay', 'lighten', 'soft-light'];
+          const mode = validModes.indexOf(state.doubleExp.mode) >= 0 ? state.doubleExp.mode : 'screen';
+          const alpha = clamp((state.doubleExp.opacity != null ? state.doubleExp.opacity : 50) / 100, 0, 1);
+          const sc = Math.max(w / ow, h / oh);
+          const dw = ow * sc, dh = oh * sc;
+          ctx.save();
+          ctx.globalCompositeOperation = mode;
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(ovImg, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+          ctx.restore();
+        }
+      }
+    }
+
+    // 16. Batch K: Crisp Proportional Text Overlays (max 8)
+    if (state && Array.isArray(state.textOverlays) && state.textOverlays.length) {
+      const fontMap = {
+        display: '700 {px}px Georgia, "Times New Roman", serif',
+        sans: '800 {px}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        mono: '700 {px}px ui-monospace, SFMono-Regular, Menlo, monospace',
+        script: 'italic 600 {px}px Georgia, "Palatino Linotype", serif',
+      };
+      const items = state.textOverlays.slice(0, 8);
+      for (let ti = 0; ti < items.length; ti++) {
+        const t = items[ti];
+        const txt = String((t && t.text) || '').trim().slice(0, 120);
+        if (!txt) continue;
+        const fontPx = Math.max(14, Math.round((clamp(Number(t.size) || 44, 16, 140) / 1000) * Math.min(w, h) * 1.45));
+        const tx = clamp(Number(t.x != null ? t.x : 0.5), 0.05, 0.95) * w;
+        const ty = clamp(Number(t.y != null ? t.y : 0.84), 0.06, 0.95) * h;
+        const tmpl = fontMap[t.font] || fontMap.display;
+        ctx.save();
+        ctx.font = tmpl.replace('{px}', String(fontPx));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.globalAlpha = clamp((t.opacity != null ? t.opacity : 100) / 100, 0.1, 1);
+        if (t.bgPill) {
+          const metrics = ctx.measureText(txt);
+          const padX = Math.round(fontPx * 0.55);
+          const padY = Math.round(fontPx * 0.30);
+          const bw = metrics.width + padX * 2;
+          const bh = fontPx + padY * 2;
+          ctx.fillStyle = 'rgba(11, 12, 16, 0.72)';
+          _roundedPath(ctx, tx - bw * 0.5, ty - bh * 0.5, bw, bh, bh * 0.45);
+          ctx.fill();
+        }
+        if (t.shadow !== false) {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+          ctx.shadowBlur = Math.max(4, Math.round(fontPx * 0.22));
+          ctx.shadowOffsetY = Math.max(2, Math.round(fontPx * 0.06));
+        }
+        ctx.fillStyle = t.color || '#FFFFFF';
+        ctx.fillText(txt, tx, ty, w * 0.92);
+        ctx.restore();
       }
     }
   }
@@ -1661,6 +1876,151 @@
     }
   }
 
+  // Batch K: Compact Shareable Look Code (CELORA1:...)
+  const LOOK_SAFE_KEYS = [
+    'hdr', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks',
+    'bw', 'temp', 'tint', 'vibrance', 'saturation', 'blur', 'blurFeather',
+    'texture', 'clarity', 'dehaze', 'vignette', 'vigMidpoint', 'vigFeather',
+    'grain', 'grainSize', 'grainRoughness', 'glow', 'glowStyle', 'glowRange',
+    'glowSpread', 'glowWarmth', 'sharpening', 'sharpRadius', 'sharpDetail',
+    'sharpMasking', 'noiseLum', 'noiseDetail', 'noiseContrast', 'colorNoise',
+    'colorNoiseDetail', 'colorNoiseSmooth', 'profile', 'styleBlend',
+  ];
+
+  function encodeLookRecipe(state) {
+    const def = createDefaultState();
+    const diff = {};
+    LOOK_SAFE_KEYS.forEach((k) => {
+      if (state && state[k] !== undefined && state[k] !== def[k]) diff[k] = state[k];
+    });
+    if (state && state.grading) {
+      const gDiff = {};
+      Object.keys(state.grading).forEach((w) => {
+        const cur = state.grading[w];
+        if (cur && (cur.h || cur.s || cur.l)) gDiff[w] = { h: cur.h || 0, s: cur.s || 0, l: cur.l || 0 };
+      });
+      if (Object.keys(gDiff).length) diff.grading = gDiff;
+    }
+    const json = JSON.stringify(diff);
+    const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return 'CELORA1:' + b64;
+  }
+
+  // Batch K fix: shared Look Codes are untrusted input — coerce + clamp
+  // every field to its slider range, whitelist string enums, validate grading.
+  const LOOK_RANGES = {
+    hdr: [0, 100], exposure: [-3, 3],
+    contrast: [-100, 100], highlights: [-100, 100], shadows: [-100, 100],
+    whites: [-100, 100], blacks: [-100, 100], bw: [0, 1],
+    temp: [-100, 100], tint: [-100, 100], vibrance: [-100, 100], saturation: [-100, 100],
+    blur: [0, 100], blurFeather: [0, 100], texture: [-100, 100], clarity: [-100, 100],
+    dehaze: [-100, 100], vignette: [-100, 100], vigMidpoint: [0, 100], vigFeather: [0, 100],
+    grain: [0, 100], grainSize: [0, 100], grainRoughness: [0, 100],
+    glow: [0, 100], glowRange: [0, 100], glowSpread: [0, 100], glowWarmth: [-100, 100],
+    sharpening: [0, 100], sharpRadius: [0.5, 3], sharpDetail: [0, 100], sharpMasking: [0, 100],
+    noiseLum: [0, 100], noiseDetail: [0, 100], noiseContrast: [0, 100],
+    colorNoise: [0, 100], colorNoiseDetail: [0, 100], colorNoiseSmooth: [0, 100],
+    styleBlend: [0, 100],
+  };
+  const LOOK_GLOW_STYLES = ['Bloom', 'Diffusion', 'Halation', 'Motion', 'Streak'];
+
+  function decodeLookRecipe(code) {
+    const raw = String(code || '').trim();
+    if (raw.length > 20000) throw new Error('Look Code too large');
+    if (!raw.startsWith('CELORA1:')) throw new Error('Invalid Look Code (must start with CELORA1:)');
+    let b64 = raw.slice(8).replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const parsed = JSON.parse(decodeURIComponent(escape(atob(b64))));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Malformed Look Code');
+    const clean = {};
+    LOOK_SAFE_KEYS.forEach((k) => {
+      if (parsed[k] === undefined) return;
+      if (k === 'glowStyle') {
+        if (LOOK_GLOW_STYLES.indexOf(parsed[k]) >= 0) clean[k] = parsed[k];
+      } else if (k === 'profile') {
+        if (PROFILES.some((p) => p.id === parsed[k])) clean[k] = parsed[k];
+      } else if (LOOK_RANGES[k]) {
+        const v = Number(parsed[k]);
+        if (Number.isFinite(v)) clean[k] = clamp(v, LOOK_RANGES[k][0], LOOK_RANGES[k][1]);
+      }
+    });
+    if (parsed.grading && typeof parsed.grading === 'object' && !Array.isArray(parsed.grading)) {
+      const g = {};
+      ['shadows', 'midtones', 'highlights', 'global'].forEach((w) => {
+        const cur = parsed.grading[w];
+        if (!cur || typeof cur !== 'object') return;
+        const h = Number(cur.h), s = Number(cur.s), l = Number(cur.l);
+        g[w] = {
+          h: Number.isFinite(h) ? ((h % 360) + 360) % 360 : 0,
+          s: Number.isFinite(s) ? clamp(s, 0, 100) : 0,
+          l: Number.isFinite(l) ? clamp(l, -100, 100) : 0,
+        };
+      });
+      if (Object.keys(g).length) clean.grading = g;
+    }
+    return mergePreset(createDefaultState(), clean);
+  }
+
+  // Batch K: 2-4 Photo Smart Collage Renderer (client-side, zero quota)
+  function renderCollageDataUrl(images, opts) {
+    const list = (images || []).filter(Boolean).slice(0, 4);
+    if (list.length < 2) throw new Error('Select 2 to 4 photos for a collage');
+    const o = opts || {};
+    const size = Math.min(1600, Math.max(640, Number(o.size) || 1400));
+    const aspect = Number(o.aspect) || 1; // 1 = 1:1 square
+    const cw = aspect >= 1 ? size : Math.round(size * aspect);
+    const ch = aspect >= 1 ? Math.round(size / aspect) : size;
+    const gap = clamp(Number(o.gap != null ? o.gap : 16), 0, 48);
+    const rad = clamp(Number(o.radius != null ? o.radius : 18), 0, 40);
+    const bg = o.bg || '#0B0C10';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+
+    const innerW = cw - gap * 2;
+    const innerH = ch - gap * 2;
+    const slots = [];
+    if (list.length === 2) {
+      const hw = (innerW - gap) * 0.5;
+      slots.push({ x: gap, y: gap, w: hw, h: innerH });
+      slots.push({ x: gap + hw + gap, y: gap, w: hw, h: innerH });
+    } else if (list.length === 3) {
+      const lw = (innerW - gap) * 0.55;
+      const rw = innerW - gap - lw;
+      const rh = (innerH - gap) * 0.5;
+      slots.push({ x: gap, y: gap, w: lw, h: innerH });
+      slots.push({ x: gap + lw + gap, y: gap, w: rw, h: rh });
+      slots.push({ x: gap + lw + gap, y: gap + rh + gap, w: rw, h: rh });
+    } else {
+      const hw = (innerW - gap) * 0.5;
+      const hh = (innerH - gap) * 0.5;
+      slots.push({ x: gap, y: gap, w: hw, h: hh });
+      slots.push({ x: gap + hw + gap, y: gap, w: hw, h: hh });
+      slots.push({ x: gap, y: gap + hh + gap, w: hw, h: hh });
+      slots.push({ x: gap + hw + gap, y: gap + hh + gap, w: hw, h: hh });
+    }
+
+    for (let i = 0; i < slots.length; i++) {
+      const im = list[i];
+      const sl = slots[i];
+      const sw = im.naturalWidth || im.width;
+      const sh = im.naturalHeight || im.height;
+      if (!sw || !sh) continue;
+      const rect = computeSmartCropRect(sw, sh, sl.w / sl.h, { cx: 0.5, cy: 0.35 });
+      ctx.save();
+      _roundedPath(ctx, sl.x, sl.y, sl.w, sl.h, rad);
+      ctx.clip();
+      ctx.drawImage(im, rect.sx, rect.sy, rect.sw, rect.sh, sl.x, sl.y, sl.w, sl.h);
+      ctx.restore();
+    }
+
+    return canvas.toDataURL('image/jpeg', 0.93);
+  }
+
   global.CeloraProEngine = {
     HSL_CHANNELS,
     PROFILES,
@@ -1682,5 +2042,13 @@
     buildZipBlob,
     buildCurveLUT,
     analyzePhotoQuality,
+    parseCubeLut,
+    registerLut,
+    getLut,
+    registerOverlayImage,
+    getOverlayImage,
+    encodeLookRecipe,
+    decodeLookRecipe,
+    renderCollageDataUrl,
   };
 })(window);

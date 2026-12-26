@@ -619,6 +619,7 @@
     const delBtn = $('stDeleteSelectedBtn');
     const saveBtn = $('stSaveSelectedBtn');
     const pasteBtn = $('stPasteSelectedBtn');
+    const colBtn = $('stCollageSelectedBtn');
     const togBtn = $('stSelectToggleBtn');
     const grid = $('stPhotosGrid');
     const recGrid = $('stRecentGrid');
@@ -633,6 +634,7 @@
     if (delBtn) delBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0;
     if (saveBtn) saveBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0;
     if (pasteBtn) pasteBtn.disabled = webBatchSaveBusy || webSelectedKeys.size === 0 || !hasCopiedRecipe;
+    if (colBtn) colBtn.disabled = webBatchSaveBusy || webSelectedKeys.size < 2 || webSelectedKeys.size > 4;
     if (bar) bar.classList.toggle('open', webSelectMode);
   }
 
@@ -745,7 +747,11 @@
     try {
       const slim = E.cloneState(app.copiedState);
       if (Array.isArray(slim.masks)) slim.masks = slim.masks.map((m) => Object.assign({}, m, { alphaData: null }));
-      if (slim.mask) slim.mask.alphaData = null;
+      if (slim.mask) slim.mask = Object.assign({}, slim.mask, { alphaData: null });
+      slim.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+      slim.textOverlays = [];
+      slim.lutId = '';
+      slim.lutTitle = '';
       localStorage.setItem('celora_copied_recipe', JSON.stringify(slim));
     } catch (_) {}
   }
@@ -774,7 +780,11 @@
     cleanRecipe.flipH = false;
     cleanRecipe.flipV = false;
     cleanRecipe.masks = []; // Batch J fix: source-photo masks must not paste onto other photos
-    cleanRecipe.mask = E.createDefaultState().mask; // guard: legacy single-mask fallback must not trigger
+    cleanRecipe.mask = E.createDefaultState().mask;
+    cleanRecipe.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+    cleanRecipe.textOverlays = [];
+    cleanRecipe.lutId = ''; // Batch K fix: match persistCopiedRecipe (LUT registry is session-local)
+    cleanRecipe.lutTitle = '';
     cleanRecipe.activeMaskIndex = 0;
 
     webBatchSaveBusy = true;
@@ -820,6 +830,50 @@
     } else {
       updateWebSelectBar();
       showToast('Could not apply edits to selected photos');
+    }
+  }
+
+  async function executeWebCollage() {
+    if (webBatchSaveBusy) return;
+    const items = app.photos.filter((ph) => webSelectedKeys.has(getPhotoFavKey(ph)) && ph.mediaType !== 'video' && ph.mediaType !== 'gif');
+    if (items.length < 2 || items.length > 4) {
+      showToast('Select 2 to 4 photos to build a collage');
+      return;
+    }
+    webBatchSaveBusy = true;
+    updateWebSelectBar();
+    try {
+      const imgs = [];
+      for (let i = 0; i < items.length; i++) {
+        const im = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.crossOrigin = 'anonymous';
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('load'));
+          el.src = items[i].url;
+        });
+        imgs.push(im);
+      }
+      const dataUrl = E.renderCollageDataUrl(imgs, { size: 1400, aspect: 1, gap: 16, radius: 18, bg: '#0B0C10' });
+      const entry = {
+        id: 'col_' + Date.now(),
+        title: 'Collage (' + imgs.length + ' photos)',
+        url: dataUrl,
+        kind: 'local',
+        mediaType: 'image',
+        createdAt: new Date().toISOString(),
+      };
+      app.photos.unshift(entry);
+      renderRecentGrid();
+      renderPhotosGrid();
+      setWebSelectMode(false);
+      showToast('Collage created — opening in Editor');
+      openEditor(entry);
+    } catch (_) {
+      showToast('Could not build collage from selected photos');
+    } finally {
+      webBatchSaveBusy = false;
+      updateWebSelectBar();
     }
   }
 
@@ -1514,8 +1568,9 @@
     const wrap = document.createElement('div');
     wrap.className = 'd-slider';
     const fmt = (v) => (step < 1 ? (v > 0 ? '+' : '') + Number(v).toFixed(2) : (v > 0 && min < 0 ? '+' : '') + Math.round(v));
-    wrap.innerHTML = '<div class="d-slider-head"><span>' + label + '</span><span class="d-slider-val">' + fmt(value) + '</span></div>' +
+    wrap.innerHTML = '<div class="d-slider-head"><span class="d-slider-lbl"></span><span class="d-slider-val">' + fmt(value) + '</span></div>' +
       '<input type="range" class="' + (extraClass || '') + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" />';
+    wrap.querySelector('.d-slider-lbl').textContent = label; // Batch K fix: labels may carry untrusted LUT titles
     const valEl = qs('.d-slider-val', wrap);
     const inp = qs('input', wrap);
 
@@ -1725,6 +1780,107 @@
       if (app.state.glow > 0) {
         body.appendChild(makeSlider('Glow Spread', app.state.glowSpread, 0, 100, 1, 50, '', (v, f) => { app.state.glowSpread = v; scheduleRender(f); }));
         body.appendChild(makeSlider('Glow Warmth', app.state.glowWarmth, -100, 100, 1, 0, '', (v, f) => { app.state.glowWarmth = v; scheduleRender(f); }));
+      }
+    }));
+
+    // 3B. Batch K: TEXT OVERLAYS & DOUBLE EXPOSURE
+    root.appendChild(makeAccordion('creative_text', 'Text Overlays', () => {
+      app.state.textOverlays = [];
+    }, (body) => {
+      if (!Array.isArray(app.state.textOverlays)) app.state.textOverlays = [];
+      const addRow = document.createElement('div');
+      addRow.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
+      addRow.innerHTML = '<input type="text" id="stTxtInput" maxlength="120" placeholder="Type caption or title…" style="flex:1;background:rgba(255,255,255,0.06);border:1px solid var(--border);border-radius:8px;padding:6px 8px;color:#fff;font-size:12px;" />' +
+        '<button type="button" class="pill-btn" id="stTxtAddBtn" style="padding:6px 10px;font-size:12px;">Add</button>';
+      body.appendChild(addRow);
+      addRow.querySelector('#stTxtAddBtn').addEventListener('click', () => {
+        const val = (addRow.querySelector('#stTxtInput').value || '').trim();
+        if (!val) return showToast('Enter text first');
+        if (app.state.textOverlays.length >= 8) return showToast('Maximum 8 text layers');
+        pushUndo();
+        app.state.textOverlays.push({ id: 't_' + Date.now(), text: val, x: 0.5, y: 0.84, size: 46, color: '#FFFFFF', font: 'display', shadow: true, bgPill: false, opacity: 100 });
+        renderInspector();
+        scheduleRender(true);
+      });
+      const active = app.state.textOverlays[app.state.textOverlays.length - 1];
+      if (active) {
+        body.appendChild(makeSlider('Size', active.size, 16, 120, 1, 46, '', (v, f) => { active.size = v; scheduleRender(f); }));
+        body.appendChild(makeSlider('Position Y', Math.round(active.y * 100), 8, 94, 1, 84, '%', (v, f) => { active.y = v / 100; scheduleRender(f); }));
+        body.appendChild(makeSlider('Position X', Math.round(active.x * 100), 10, 90, 1, 50, '%', (v, f) => { active.x = v / 100; scheduleRender(f); }));
+        const cRow = document.createElement('div');
+        cRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap;';
+        ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.style.cssText = 'width:22px;height:22px;border-radius:999px;border:2px solid ' + (active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.25)') + ';background:' + hex + ';cursor:pointer;';
+          sw.addEventListener('click', () => { pushUndo(); active.color = hex; renderInspector(); scheduleRender(true); });
+          cRow.appendChild(sw);
+        });
+        const pillBtn = document.createElement('button');
+        pillBtn.type = 'button';
+        pillBtn.className = 'pill-btn ' + (active.bgPill ? '' : 'ghost');
+        pillBtn.style.cssText = 'font-size:11px;padding:4px 8px;';
+        pillBtn.textContent = 'Pill BG';
+        pillBtn.addEventListener('click', () => { pushUndo(); active.bgPill = !active.bgPill; renderInspector(); scheduleRender(true); });
+        cRow.appendChild(pillBtn);
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'pill-btn ghost';
+        rmBtn.style.cssText = 'font-size:11px;padding:4px 8px;color:#F87171;';
+        rmBtn.textContent = 'Remove';
+        rmBtn.addEventListener('click', () => { pushUndo(); app.state.textOverlays.pop(); renderInspector(); scheduleRender(true); });
+        cRow.appendChild(rmBtn);
+        body.appendChild(cRow);
+      }
+    }));
+
+    root.appendChild(makeAccordion('creative_blend', 'Double Exposure', () => {
+      app.state.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' };
+    }, (body) => {
+      const de = app.state.doubleExp || (app.state.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' });
+      const pickBtn = document.createElement('button');
+      pickBtn.type = 'button';
+      pickBtn.className = 'pill-btn ghost';
+      pickBtn.style.cssText = 'width:100%;justify-content:center;font-size:12px;margin-bottom:8px;';
+      pickBtn.textContent = de.enabled ? 'Change Overlay Photo' : 'Pick Second Photo to Blend';
+      pickBtn.addEventListener('click', () => {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = 'image/*';
+        inp.onchange = () => {
+          const f = inp.files && inp.files[0];
+          if (!f) return;
+          if (f.size > 25 * 1024 * 1024) return showToast('Overlay photo too large (max 25 MB)');
+          const url = URL.createObjectURL(f);
+          const im = new Image();
+          im.onload = () => {
+            URL.revokeObjectURL(url); // register copies/downscales to canvas
+            pushUndo();
+            de.imgId = E.registerOverlayImage(im);
+            de.enabled = true;
+            renderInspector();
+            scheduleRender(true);
+            showToast('Double Exposure layer added');
+          };
+          im.onerror = () => { URL.revokeObjectURL(url); showToast('Could not load overlay photo'); };
+          im.src = url;
+        };
+        inp.click();
+      });
+      body.appendChild(pickBtn);
+      if (de.enabled) {
+        const modes = document.createElement('div');
+        modes.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;';
+        [['screen', 'Screen'], ['multiply', 'Multiply'], ['overlay', 'Overlay'], ['lighten', 'Lighten'], ['soft-light', 'Soft']].forEach(([m, lbl]) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pill-btn ' + (de.mode === m ? '' : 'ghost');
+          b.style.cssText = 'font-size:11px;padding:4px 8px;';
+          b.textContent = lbl;
+          b.addEventListener('click', () => { pushUndo(); de.mode = m; renderInspector(); scheduleRender(true); });
+          modes.appendChild(b);
+        });
+        body.appendChild(modes);
+        body.appendChild(makeSlider('Blend Opacity', de.opacity, 0, 100, 1, 50, '%', (v, f) => { de.opacity = v; scheduleRender(f); }));
       }
     }));
 
@@ -1974,6 +2130,58 @@
       document.body.appendChild(a); a.click(); a.remove();
       showToast('Exported ' + (app.userPresets || []).length + ' custom preset(s)');
     }));
+    recipeBar.appendChild(mkRBtn('Import .cube LUT', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.cube,text/plain';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        if (f.size > 8 * 1024 * 1024) return showToast('.cube file too large (max 8 MB)');
+        const rd = new FileReader();
+        rd.onload = () => {
+          try {
+            const lut = E.parseCubeLut(String(rd.result || ''));
+            pushUndo();
+            app.state.lutId = E.registerLut(lut);
+            app.state.lutTitle = lut.title || f.name.replace(/\.cube$/i, '');
+            app.state.lutIntensity = 100;
+            renderInspector();
+            scheduleRender(true);
+            showToast('Applied 3D LUT: ' + app.state.lutTitle);
+          } catch (err) {
+            showToast('Invalid .cube LUT: ' + (err && err.message ? err.message : 'parse error'));
+          }
+        };
+        rd.readAsText(f);
+      };
+      inp.click();
+    }));
+    recipeBar.appendChild(mkRBtn('Share Look Code', () => {
+      try {
+        const code = E.encodeLookRecipe(app.state);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => showToast('Look code copied to clipboard')).catch(() => window.prompt('Copy your Celora Look Code:', code));
+        } else {
+          window.prompt('Copy your Celora Look Code:', code);
+        }
+      } catch (_) {
+        showToast('Could not generate Look Code');
+      }
+    }));
+    recipeBar.appendChild(mkRBtn('Import Look Code', () => {
+      const code = window.prompt('Paste a Celora Look Code (CELORA1:...):');
+      if (!code) return;
+      try {
+        const next = E.decodeLookRecipe(code);
+        pushUndo();
+        app.state = next;
+        renderInspector();
+        scheduleRender(true);
+        showToast('Look Code applied');
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Invalid Look Code');
+      }
+    }));
     recipeBar.appendChild(mkRBtn('Import Presets', () => {
       const inp = document.createElement('input');
       inp.type = 'file'; inp.accept = '.json,application/json';
@@ -2005,6 +2213,27 @@
       inp.click();
     }));
     root.appendChild(recipeBar);
+    if (app.state.lutId) {
+      const lutBox = document.createElement('div');
+      lutBox.style.cssText = 'padding:8px 10px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;background:rgba(244,201,93,0.06);';
+      const lutHead = document.createElement('div');
+      lutHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px;';
+      const lutName = document.createElement('strong');
+      lutName.textContent = '3D LUT: ' + (app.state.lutTitle || 'Custom'); // Batch K fix: untrusted .cube TITLE/filename, never innerHTML
+      const lutClear = document.createElement('button');
+      lutClear.type = 'button'; lutClear.id = 'stClearLutBtn';
+      lutClear.style.cssText = 'color:#F87171;font-size:11px;cursor:pointer;';
+      lutClear.textContent = 'Clear';
+      lutHead.appendChild(lutName); lutHead.appendChild(lutClear);
+      lutBox.appendChild(lutHead);
+      lutBox.querySelector('#stClearLutBtn').addEventListener('click', () => {
+        pushUndo(); app.state.lutId = ''; app.state.lutTitle = ''; renderInspector(); scheduleRender(true);
+      });
+      lutBox.appendChild(makeSlider('LUT Intensity', app.state.lutIntensity != null ? app.state.lutIntensity : 100, 0, 100, 1, 100, '%', (v, f) => {
+        app.state.lutIntensity = v; scheduleRender(f);
+      }));
+      root.appendChild(lutBox);
+    }
 
     // Drop 2: One-Tap Match Look Color Transfer + Batch Apply (.zip)
     const d2Bar = document.createElement('div');
@@ -3434,6 +3663,9 @@
     }
     if ($('stPasteSelectedBtn')) {
       $('stPasteSelectedBtn').addEventListener('click', () => { executeWebBatchPaste(); });
+    }
+    if ($('stCollageSelectedBtn')) {
+      $('stCollageSelectedBtn').addEventListener('click', () => { executeWebCollage(); });
     }
     const sfBar = $('stStylesFilterBar');
     if (sfBar) {
