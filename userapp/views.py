@@ -1113,6 +1113,12 @@ def _update_job(job_id: str, **kwargs):
     ConversionJob.objects.filter(job_id=job_id).exclude(status="cancelled").update(**kwargs)
     final_status = kwargs.get("status")
     if final_status in ("done", "error", "failed", "cancelled"):
+        # Fix-3 (C1): job completion is a write path that can safely kick
+        # the throttled retention purge (no Render cron on the free tier).
+        try:
+            _maybe_trigger_background_purge()
+        except Exception:
+            pass
         AiUsageEvent.objects.filter(job_id=job_id, status="reserved").update(
             status="completed" if final_status == "done" else "failed",
             completed_at=timezone.now(),
@@ -1145,6 +1151,9 @@ def api_job_status(request, job_id):
             payload["result"] = json.loads(job.result_json)
         except (ValueError, TypeError):
             payload["result"] = None
+    # Fix-3 (C1): polling a job also opportunistically triggers the
+    # throttled background retention purge.
+    _maybe_trigger_background_purge()
     return _cors(JsonResponse(payload))
 
 
@@ -1649,62 +1658,93 @@ def _safe_unlink_under(base_dir: Path, rel_path: str) -> None:
         pass
 
 
+def _recorded_output_relpaths(res: dict) -> list:
+    """Exact recorded output paths for a job result (never prefix scans).
+
+    Fix-3 (C9): account/creation deletion must only ever unlink paths that
+    are recorded on the owner's own job. The recorded ``filename`` fallback
+    mirrors history/trash (``<media_type>/<filename>``) and is still an
+    exact path, sanitised to a bare filename.
+    """
+    rels = []
+    for key in ("out_rel", "gif_rel"):
+        rel = str(res.get(key) or "").strip()
+        if rel:
+            rels.append(rel)
+    if not rels:
+        filename = Path(str(res.get("filename") or "")).name
+        media_type = _infer_media_type(filename, str(res.get("media_type") or ""))
+        if filename:
+            rels.append(f"{media_type}/{filename}")
+    return rels
+
+
 def _delete_user_files(user: MyUser) -> dict:
-    """Remove all uploaded media and generated output files belonging to a user."""
+    """Remove all uploaded media and generated output files belonging to a user.
+
+    Fix-3 (C9/H2): only exact paths recorded on the user's own upload/job
+    records are deleted (the old filename-stem prefix scan of the shared
+    output dirs could delete another user's files on a stem collision).
+    Cloud objects are attempted first; if any cloud delete fails, local
+    files are left untouched so the whole deletion can be retried intact.
+    """
     cloud_deleted = 0
     cloud_failed = []
     media_root = Path(settings.MEDIA_ROOT)
     output_root = Path(settings.OUTPUT_DIRS)
 
+    media_rels = []
     if user.image:
-        _safe_unlink_under(media_root, str(user.image))
-
-    stems = set()
+        media_rels.append(str(user.image))
     for rec in Image_c.objects.filter(owner=user):
         if rec.image:
-            stems.add(Path(str(rec.image)).stem)
-            _safe_unlink_under(media_root, str(rec.image))
+            media_rels.append(str(rec.image))
     for rec in Video_c.objects.filter(owner=user):
         if rec.video:
-            stems.add(Path(str(rec.video)).stem)
-            _safe_unlink_under(media_root, str(rec.video))
+            media_rels.append(str(rec.video))
     for rec in Gif_c.objects.filter(owner=user):
         if rec.source_file:
-            stems.add(Path(str(rec.source_file)).stem)
-            _safe_unlink_under(media_root, str(rec.source_file))
+            media_rels.append(str(rec.source_file))
 
+    output_rels = []
+    cloud_paths = []
     for job in ConversionJob.objects.filter(owner=user):
         if not job.result_json:
             continue
         try:
             res = json.loads(job.result_json)
-            _safe_unlink_under(output_root, res.get("out_rel", ""))
-            _safe_unlink_under(output_root, res.get("gif_rel", ""))
-            cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
-            if cloud_path:
-                deleted_ok = cloud_storage.delete_object(cloud_path)
-                if not deleted_ok:
-                    # P0 #11: Retry once on transient cloud storage failure
-                    deleted_ok = cloud_storage.delete_object(cloud_path)
-                if deleted_ok:
-                    cloud_deleted += 1
-                else:
-                    cloud_failed.append(cloud_path)
         except Exception:
-            pass
+            continue
+        if not isinstance(res, dict):
+            continue
+        output_rels.extend(_recorded_output_relpaths(res))
+        cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
+        if cloud_path and cloud_path not in cloud_paths:
+            cloud_paths.append(cloud_path)
 
-    if stems and output_root.exists():
-        for sub in ("image", "video", "gif"):
-            sub_dir = output_root / sub
-            if not sub_dir.exists():
-                continue
-            for p in sub_dir.iterdir():
-                if p.is_file() and any(p.name.startswith(f"{s}_") for s in stems):
-                    try:
-                        p.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-    return {"cloud_deleted": cloud_deleted, "cloud_failed": cloud_failed}
+    for cloud_path in cloud_paths:
+        deleted_ok = cloud_storage.delete_object(cloud_path)
+        if not deleted_ok:
+            # Retry once on transient cloud storage failure
+            deleted_ok = cloud_storage.delete_object(cloud_path)
+        if deleted_ok:
+            cloud_deleted += 1
+        else:
+            cloud_failed.append(cloud_path)
+
+    if cloud_failed:
+        # H2: keep local files + DB records so a retry starts from the
+        # same state instead of a half-deleted account.
+        return {"cloud_deleted": cloud_deleted, "cloud_failed": cloud_failed, "local_deleted": 0}
+
+    local_deleted = 0
+    for rel in dict.fromkeys(media_rels):
+        _safe_unlink_under(media_root, rel)
+        local_deleted += 1
+    for rel in dict.fromkeys(output_rels):
+        _safe_unlink_under(output_root, rel)
+        local_deleted += 1
+    return {"cloud_deleted": cloud_deleted, "cloud_failed": cloud_failed, "local_deleted": local_deleted}
 
 
 @csrf_exempt
@@ -1731,6 +1771,7 @@ def api_auth_delete_account(request):
                 status=400,
             )
         )
+    pending_otp_rec = None
     if user.has_usable_password():
         pw = str(body.get("password") or "")
         if not pw or not user.check_password(pw):
@@ -1758,7 +1799,10 @@ def api_auth_delete_account(request):
             otp_rec.attempts += 1
             otp_rec.save(update_fields=["attempts"])
             return _cors(JsonResponse({"ok": False, "error": "Incorrect 6-digit verification code."}, status=400))
-        otp_rec.delete()
+        # Fix-3 (H2): do NOT consume the OTP yet. If the cloud deletion
+        # below fails, the same code must still work for the retry the
+        # error message invites. It is deleted only on success (below).
+        pending_otp_rec = otp_rec
 
     user_email = user.email
     user_pk = user.pk
@@ -1780,6 +1824,8 @@ def api_auth_delete_account(request):
             "cloud_failed_count": len(failed_cloud),
         }, status=502))
     outcome = "success"
+    if pending_otp_rec is not None:
+        pending_otp_rec.delete()
     with transaction.atomic():
         MobileAuthToken.objects.filter(user=user).delete()
         user.delete()
@@ -2080,7 +2126,10 @@ def api_history(request):
         if len(items) >= req_limit:
             break
 
-    # #2: Pure read-only GET — never delete DB rows during a GET request; scheduled purge handles cleanup.
+    # #2: Pure read-only GET — never delete DB rows synchronously during a
+    # GET request. Fix-3 (C1): instead kick the throttled (6h) background
+    # retention purge; deletion happens off-request in that thread.
+    _maybe_trigger_background_purge()
 
     next_offset = req_offset + len(items)
     return _cors(JsonResponse({
@@ -2506,26 +2555,37 @@ def api_creations_save(request):
     }))
 
 
-def _hard_delete_job_files(job, output_root: Path) -> None:
+def _hard_delete_job_files(job, output_root: Path) -> dict:
+    """Delete a job's cloud object + exact recorded local outputs.
+
+    Fix-3 (H2): returns {"cloud_ok": bool, "cloud_failed": [path]}. On a
+    cloud-delete failure the local files are kept and the caller must keep
+    the DB row as the retry record instead of losing track of the object.
+    """
     try:
         res = json.loads(job.result_json or "{}")
     except Exception:
         res = {}
+    if not isinstance(res, dict):
+        res = {}
     storage_path = (res.get("storage_path") or res.get("cloud_storage_path") or "").strip()
     if storage_path:
         try:
-            cloud_storage.delete_object(storage_path)
+            deleted_ok = cloud_storage.delete_object(storage_path)
+            if not deleted_ok:
+                deleted_ok = cloud_storage.delete_object(storage_path)
         except Exception:
-            pass
-    for key in ("out_rel", "gif_rel"):
-        rel = res.get(key)
-        if rel:
-            target = (output_root / str(rel).lstrip("/")).resolve()
-            if _is_path_within(output_root, target):
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            deleted_ok = False
+        if not deleted_ok:
+            return {"cloud_ok": False, "cloud_failed": [storage_path]}
+    for rel in _recorded_output_relpaths(res):
+        target = (output_root / str(rel).lstrip("/")).resolve()
+        if _is_path_within(output_root, target):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return {"cloud_ok": True, "cloud_failed": []}
 
 
 @csrf_exempt
@@ -2551,7 +2611,20 @@ def api_creation_delete(request, job_id):
     permanent = _is_truthy(request.GET.get("permanent")) or _is_truthy(body.get("permanent")) or (job.deleted_at is not None)
 
     if permanent:
-        _hard_delete_job_files(job, Path(settings.OUTPUT_DIRS).resolve())
+        result = _hard_delete_job_files(job, Path(settings.OUTPUT_DIRS).resolve())
+        if not result.get("cloud_ok"):
+            # H2: keep the row (in Trash) as the retry record.
+            if job.deleted_at is None:
+                job.deleted_at = timezone.now()
+                job.save(update_fields=["deleted_at"])
+            _audit("delete_creation_cloud_failed", request, user=user, detail=f"Cloud delete failed for creation {job_id}; kept in Trash for retry")
+            return _cors(JsonResponse({
+                "ok": False,
+                "code": "cloud_delete_incomplete",
+                "error": "The cloud file could not be deleted yet, so this item was kept in Trash. Please try again shortly.",
+                "deleted": None,
+                "permanent": False,
+            }, status=502))
         with transaction.atomic():
             job.delete()
         _audit("delete_creation_permanent", request, user=user, detail=f"Permanently deleted creation {job_id} (outcome=success)")
@@ -2607,12 +2680,24 @@ def api_creations_batch_delete(request):
     deleted_ids = [j.job_id for j in jobs]
     sample_ids = ",".join(deleted_ids[:8]) + ("..." if len(deleted_ids) > 8 else "")
 
+    failed_ids = []
     if permanent:
         output_root = Path(settings.OUTPUT_DIRS).resolve()
+        ok_ids = []
         for job in jobs:
-            _hard_delete_job_files(job, output_root)
+            result = _hard_delete_job_files(job, output_root)
+            if result.get("cloud_ok"):
+                ok_ids.append(job.job_id)
+            else:
+                failed_ids.append(job.job_id)
         with transaction.atomic():
-            ConversionJob.objects.filter(job_id__in=deleted_ids, owner=user).delete()
+            ConversionJob.objects.filter(job_id__in=ok_ids, owner=user).delete()
+            if failed_ids:
+                # H2: failed items stay as retry records, hidden in Trash.
+                ConversionJob.objects.filter(
+                    job_id__in=failed_ids, owner=user, deleted_at__isnull=True
+                ).update(deleted_at=timezone.now())
+        deleted_ids = ok_ids
         if deleted_ids:
             _audit(
                 "batch_delete_permanent",
@@ -2632,10 +2717,24 @@ def api_creations_batch_delete(request):
                 detail=f"Moved {len(deleted_ids)} creation(s) to Trash [{sample_ids}] (outcome=success)",
             )
 
+    if failed_ids:
+        return _cors(JsonResponse({
+            "ok": False,
+            "code": "cloud_delete_incomplete",
+            "error": "Some cloud files could not be deleted yet, so those items were kept in Trash. Please try again shortly.",
+            "deleted_ids": deleted_ids,
+            "deleted_count": len(deleted_ids),
+            "failed_ids": failed_ids,
+            "failed_count": len(failed_ids),
+            "trashed": False,
+            "restorable": False,
+        }, status=502))
     return _cors(JsonResponse({
         "ok": True,
         "deleted_ids": deleted_ids,
         "deleted_count": len(deleted_ids),
+        "failed_ids": [],
+        "failed_count": 0,
         "trashed": not permanent,
         "restorable": not permanent,
     }))
@@ -2722,14 +2821,27 @@ def api_creations_trash_empty(request):
 
     trashed = list(ConversionJob.objects.filter(owner=user, deleted_at__isnull=False))
     output_root = Path(settings.OUTPUT_DIRS).resolve()
-    ids = [j.job_id for j in trashed]
+    ok_ids = []
+    failed_ids = []
     for job in trashed:
-        _hard_delete_job_files(job, output_root)
+        result = _hard_delete_job_files(job, output_root)
+        (ok_ids if result.get("cloud_ok") else failed_ids).append(job.job_id)
     with transaction.atomic():
-        ConversionJob.objects.filter(job_id__in=ids, owner=user).delete()
-    if ids:
-        _audit("empty_trash", request, user=user, detail=f"Emptied Trash ({len(ids)} creation(s) permanently deleted)")
-    return _cors(JsonResponse({"ok": True, "purged_count": len(ids)}))
+        ConversionJob.objects.filter(job_id__in=ok_ids, owner=user).delete()
+    if ok_ids:
+        _audit("empty_trash", request, user=user, detail=f"Emptied Trash ({len(ok_ids)} creation(s) permanently deleted)")
+    if failed_ids:
+        # H2: rows for failed cloud deletes remain in Trash for retry.
+        _audit("empty_trash_cloud_failed", request, user=user, detail=f"{len(failed_ids)} Trash item(s) kept because cloud deletion failed")
+        return _cors(JsonResponse({
+            "ok": False,
+            "code": "cloud_delete_incomplete",
+            "error": "Some cloud files could not be deleted yet, so those items were kept in Trash. Please try again shortly.",
+            "purged_count": len(ok_ids),
+            "failed_count": len(failed_ids),
+            "failed_ids": failed_ids,
+        }, status=502))
+    return _cors(JsonResponse({"ok": True, "purged_count": len(ok_ids), "failed_count": 0}))
 
 @csrf_exempt
 def api_video_generate(request):
@@ -3536,52 +3648,129 @@ def api_referral_redeem(request):
 
 _LAST_GLOBAL_PURGE_TS = 0.0
 _GLOBAL_PURGE_INTERVAL_S = 6 * 3600
+_PURGE_LOCK = threading.Lock()
+_PURGE_RUNNING = False
+_LAST_PURGE_ATTEMPT_TS = 0.0
+_LAST_PURGE_SUCCESS_TS = 0.0
+_LAST_PURGE_DELETED = 0
+_LAST_PURGE_FAILED = 0
+
+
+def get_retention_purge_status() -> dict:
+    """Last-purge visibility for /health (Fix-3 C1). Per-process state:
+    on Render's single free-tier web process this is the process that
+    also runs the background purge thread."""
+    def _iso(ts):
+        if not ts:
+            return None
+        from datetime import datetime, timezone as _dt_tz
+        return datetime.fromtimestamp(ts, tz=_dt_tz.utc).isoformat()
+    now = time.time()
+    return {
+        "interval_hours": _GLOBAL_PURGE_INTERVAL_S // 3600,
+        "running": _PURGE_RUNNING,
+        "last_attempt_at": _iso(_LAST_PURGE_ATTEMPT_TS),
+        "last_success_at": _iso(_LAST_PURGE_SUCCESS_TS),
+        "last_deleted_count": _LAST_PURGE_DELETED,
+        "last_failed_count": _LAST_PURGE_FAILED,
+        # Stale = no successful purge within two intervals of process
+        # life / last success, so an operator can spot a broken trigger.
+        "stale": bool(_LAST_PURGE_SUCCESS_TS and (now - _LAST_PURGE_SUCCESS_TS) > 2 * _GLOBAL_PURGE_INTERVAL_S),
+    }
 
 
 def purge_expired_cloud_creations(days: int = None) -> int:
-    """Purge all ConversionJobs older than retention_days, including Supabase Storage objects."""
+    """Purge all ConversionJobs older than retention_days, including Supabase Storage objects.
+
+    Fix-3 (H2): a job whose cloud object cannot be deleted keeps its DB
+    row (and local file) as the retry record for the next purge run,
+    instead of being dropped while the cloud object is orphaned.
+    """
+    global _LAST_PURGE_ATTEMPT_TS, _LAST_PURGE_SUCCESS_TS
+    global _LAST_PURGE_DELETED, _LAST_PURGE_FAILED
+    _LAST_PURGE_ATTEMPT_TS = time.time()
     retention_days = int(days if days is not None else cloud_storage.RETENTION_DAYS)
     cutoff = timezone.now() - timedelta(days=retention_days)
     output_root = Path(settings.OUTPUT_DIRS)
     expired = ConversionJob.objects.filter(Q(created_at__lt=cutoff) | Q(deleted_at__lt=cutoff))
-    deleted_count = 0
     ids_to_delete = []
+    failed_count = 0
     for job in expired:
+        res = {}
         if job.result_json:
             try:
-                res = json.loads(job.result_json)
-                _safe_unlink_under(output_root, res.get("out_rel", ""))
-                _safe_unlink_under(output_root, res.get("gif_rel", ""))
-                cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
-                if cloud_path:
-                    cloud_storage.delete_object(cloud_path)
+                parsed = json.loads(job.result_json)
+                res = parsed if isinstance(parsed, dict) else {}
             except Exception:
-                pass
+                res = {}
+        cloud_path = res.get("cloud_storage_path") or res.get("storage_path") or ""
+        if cloud_path:
+            try:
+                deleted_ok = cloud_storage.delete_object(cloud_path)
+                if not deleted_ok:
+                    deleted_ok = cloud_storage.delete_object(cloud_path)
+            except Exception:
+                deleted_ok = False
+            if not deleted_ok:
+                failed_count += 1
+                continue
+        for rel in _recorded_output_relpaths(res):
+            _safe_unlink_under(output_root, rel)
         ids_to_delete.append(job.job_id)
+    deleted_count = 0
     if ids_to_delete:
         deleted_count = ConversionJob.objects.filter(job_id__in=ids_to_delete).delete()[0]
+    _LAST_PURGE_SUCCESS_TS = time.time()
+    _LAST_PURGE_DELETED = deleted_count
+    _LAST_PURGE_FAILED = failed_count
+    if failed_count:
+        logger.warning(
+            "Retention purge kept %s job(s) for retry (cloud delete failed); deleted %s",
+            failed_count, deleted_count,
+        )
     return deleted_count
 
 
-def _maybe_trigger_background_purge() -> None:
-    """Run a non-blocking global 7-day purge at most once every 6 hours."""
-    global _LAST_GLOBAL_PURGE_TS
+def _maybe_trigger_background_purge() -> bool:
+    """Run a non-blocking global 7-day purge at most once every 6 hours.
+
+    Fix-3 (C1): this was defined but never called, so the 7-day retention
+    promise relied on a manual management command. It is now wired into
+    history reads, job-status polls, job completion and /health — all
+    through this single throttled, lock-guarded gate (no Render cron is
+    assumed on the free tier). Returns True if a purge thread was started.
+    """
+    global _LAST_GLOBAL_PURGE_TS, _PURGE_RUNNING
+    if os.getenv("CELORA_BACKGROUND_PURGE", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    if getattr(settings, "CELORA_DISABLE_BACKGROUND_PURGE", False):
+        return False
     now = time.time()
-    if now - _LAST_GLOBAL_PURGE_TS < _GLOBAL_PURGE_INTERVAL_S:
-        return
-    _LAST_GLOBAL_PURGE_TS = now
+    with _PURGE_LOCK:
+        if _PURGE_RUNNING or now - _LAST_GLOBAL_PURGE_TS < _GLOBAL_PURGE_INTERVAL_S:
+            return False
+        _LAST_GLOBAL_PURGE_TS = now
+        _PURGE_RUNNING = True
 
     def _safe_purge():
+        global _PURGE_RUNNING
         from django.db import close_old_connections
         try:
             purge_expired_cloud_creations()
         except Exception as exc:
             logger.debug("Background 7-day purge skipped: %s", exc)
         finally:
+            with _PURGE_LOCK:
+                _PURGE_RUNNING = False
             close_old_connections()
 
-    threading.Thread(target=_safe_purge, daemon=True).start()
-
+    try:
+        threading.Thread(target=_safe_purge, daemon=True, name="celora-retention-purge").start()
+    except Exception:
+        with _PURGE_LOCK:
+            _PURGE_RUNNING = False
+        return False
+    return True
 
 def download_android_apk(request):
     """Server-side 302 redirect to the latest Celora Android APK release."""

@@ -165,11 +165,35 @@ def _start_neural_prewarm() -> None:
     threading.Thread(target=_prewarm_neural_models, name="celora-neural-prewarm", daemon=True).start()
 
 
+def _validate_style_id(style_id: str) -> str:
+    """Fix-3 (C8): style IDs are an allowlist, never a path.
+
+    Only a bare model stem that actually exists under MODEL_DIR is
+    accepted; separators / traversal / unknown styles are rejected even
+    when the models directory is empty (fail closed, no fallback).
+    """
+    clean = str(style_id or "").strip()
+    if not clean or clean in (".", "..") or "/" in clean or "\\" in clean or "\x00" in clean:
+        raise ValueError(f"Unsupported style_id: {clean!r}")
+    if Path(clean).name != clean or Path(clean).stem != clean:
+        raise ValueError(f"Unsupported style_id: {clean!r}")
+    allowed = set(_list_models())
+    if clean not in allowed:
+        raise ValueError(f"Unsupported style_id: {clean!r}. Available: {sorted(allowed)}")
+    # Resolved-path containment under MODEL_DIR (symlink-safe).
+    model_root = MODEL_DIR.resolve()
+    model_path = (model_root / f"{clean}.onnx").resolve()
+    if model_path.parent != model_root:
+        raise ValueError(f"Unsupported style_id: {clean!r}")
+    return clean
+
+
 def _get_session(style_id: str):
+    style_id = _validate_style_id(style_id)
     if style_id in _SESSION_CACHE:
         return _SESSION_CACHE[style_id]
-    model_path = MODEL_DIR / f"{style_id}.onnx"
-    if not model_path.exists():
+    model_path = (MODEL_DIR.resolve() / f"{style_id}.onnx").resolve()
+    if model_path.parent != MODEL_DIR.resolve() or not model_path.exists():
         available = _list_models()
         raise ValueError(f"Model '{style_id}.onnx' not found in models/. Available: {available}")
     opts = ort.SessionOptions()
@@ -241,7 +265,15 @@ def run_onnx_bgr(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> np.
 
 MAX_B64_CHARS = 16 * 1024 * 1024  # ~12 MB raw image limit
 WORKER_SECRET = os.getenv('CELORA_WORKER_SECRET', '').strip()
-WORKER_REQUIRE_SECRET = os.getenv('CELORA_WORKER_REQUIRE_SECRET', 'False').strip().lower() in ('true', '1', 'yes')
+# Fix-3 (C8/H19): fail closed by default when running as a public HF
+# Space (SPACE_ID/SPACE_HOST are injected by the HF runtime). Local runs
+# keep the old opt-in behaviour. An explicit CELORA_WORKER_REQUIRE_SECRET
+# always wins, so operators can still force either mode.
+_require_env = os.getenv("CELORA_WORKER_REQUIRE_SECRET", "").strip().lower()
+if _require_env:
+    WORKER_REQUIRE_SECRET = _require_env in ("true", "1", "yes")
+else:
+    WORKER_REQUIRE_SECRET = bool(os.getenv("SPACE_ID", "").strip() or os.getenv("SPACE_HOST", "").strip())
 _RATE_LOCK = threading.Lock()
 _RATE_HITS = defaultdict(deque)
 _RATE_LIMIT = max(1, int(os.getenv("CELORA_WORKER_RATE_LIMIT", "60")))
@@ -540,10 +572,7 @@ def _restore_faces_neural_bgr(img_bgr: np.ndarray, fidelity: float = 0.65) -> np
 def stylize_b64(image_b64: str, style_id: str, max_dim: int = 1024, request: gr.Request = None) -> str:
     _verify_worker_auth(request)
     bgr = _decode_validated_b64(image_b64)
-    clean_style = str(style_id or "").strip()
-    allowed_models = set(_list_models())
-    if allowed_models and clean_style not in allowed_models:
-        raise ValueError(f"Unsupported style_id: {clean_style}")
+    clean_style = _validate_style_id(style_id)
     safe_dim = max(256, min(1280, int(max_dim or 1024)))
     res = run_onnx_bgr(bgr, style_id=clean_style, max_dim=safe_dim)
     ok, enc = cv2.imencode(".jpg", res, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
@@ -880,11 +909,19 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
 
 
 @spaces.GPU(duration=15)
-def stylize_ui(img_rgb, style_id: str):
+def stylize_ui(img_rgb, style_id: str, request: gr.Request = None):
+    # Fix-3 (C8): the public Gradio UI must not bypass worker auth or the
+    # rate limit. Browser UI calls carry no x-celora-secret header, so
+    # when a secret is configured/required they are rejected here exactly
+    # like an unauthenticated API call; the Render backend (which sends
+    # the header) is unaffected. Style IDs are allowlisted in
+    # _get_session via run_onnx_bgr.
+    _verify_worker_auth(request)
     if img_rgb is None:
         return None
+    clean_style = _validate_style_id(style_id)
     bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
-    out_bgr = run_onnx_bgr(bgr, style_id=style_id, max_dim=1024)
+    out_bgr = run_onnx_bgr(bgr, style_id=clean_style, max_dim=1024)
     return cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)
 
 

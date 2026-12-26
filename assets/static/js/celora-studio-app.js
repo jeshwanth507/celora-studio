@@ -76,6 +76,28 @@
   };
   if (!E) return;
 
+  // Fix-3 (C-02/C-03): safe-scheme media URLs for innerHTML/attributes,
+  // and an allowlist for server-supplied APK download URLs.
+  function safeMediaUrl(url) {
+    const u = String(url == null ? '' : url).trim();
+    if (!u) return '';
+    if (/^(https:|blob:)/i.test(u)) return u;
+    if (/^data:(image|video)\//i.test(u)) return u;
+    if (/^\//.test(u) && !/^\/\//.test(u)) return u;
+    return '';
+  }
+  function validateUpdateUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      if (u.protocol !== 'https:' || u.username || u.password) return '';
+      if (!/\.apk$/i.test(u.pathname)) return '';
+      if (u.host === 'github.com' &&
+          u.pathname.indexOf('/jeshwanth507/celora-studio/releases/') === 0) return u.href;
+      if (u.host === 'celorastudio.qd.je' || u.host === 'www.celorastudio.qd.je') return u.href;
+    } catch (_) {}
+    return '';
+  }
+
   const $ = (id) => document.getElementById(id);
   const qs = (sel, root) => (root || document).querySelector(sel);
   const qsa = (sel, root) => Array.from((root || document).querySelectorAll(sel));
@@ -322,7 +344,7 @@
         proSlot.innerHTML = '';
       } else if (pro) {
         const sub = app.user.is_owner ? 'Owner · Lifetime Priority' : (app.user.pro_expires_at ? ('Active until ' + app.user.pro_expires_at) : 'Priority AI Active');
-        proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + sub + '</div></div><span style="font-size:15px;">👑</span></div>';
+        proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + escapeHtml(sub) + '</div></div><span style="font-size:15px;">👑</span></div>';
       } else {
         proSlot.innerHTML = '<button class="celora-free-upgrade-cta" id="stAccUpgradeBtn" type="button"><span>Upgrade to Gold PRO</span><span>→</span></button>';
         const upBtn = $('stAccUpgradeBtn');
@@ -403,24 +425,32 @@
       const res = await celoraFetch('/api/app/version');
       if (!res.ok) return;
       const data = await safeJson(res);
-      if (data && data.download_url) {
+      const safeApkUrl = data ? validateUpdateUrl(data.download_url) : '';
+      if (safeApkUrl) {
         const topLink = $('stApkLink');
         if (topLink) {
-          topLink.href = data.download_url;
+          topLink.href = safeApkUrl;
           const ver = data.latest_version || data.version_name;
           if (ver) topLink.textContent = 'Mobile v' + ver;
         }
         const promoLink = qs('.promo-card a');
-        if (promoLink) promoLink.href = data.download_url;
+        if (promoLink) promoLink.href = safeApkUrl;
       }
     } catch (_) {}
   }
 
   async function fetchAuthAndCloud() {
+    let prevEmail = '';
+    try {
+      prevEmail = String((app.user && app.user.email) ||
+        (JSON.parse(localStorage.getItem('celora_user') || 'null') || {}).email || '').toLowerCase();
+    } catch (_) {}
     try {
       const res = await celoraFetch('/api/auth/me', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       const data = await safeJson(res);
       if (res.ok && data && (data.authenticated || data.ok) && data.user) {
+        const nextEmail = String(data.user.email || '').toLowerCase();
+        if (prevEmail && nextEmail && prevEmail !== nextEmail) clearWebUserState();
         app.user = data.user;
         try { localStorage.setItem('celora_user', JSON.stringify(data.user)); } catch (_) {}
         document.body.classList.remove('studio-locked');
@@ -445,10 +475,7 @@
         await pullWorkspaceFromCloud();
         await syncCloudGallery(true);
       } else {
-        app.user = null;
-        app.token = '';
-        localStorage.removeItem('celora_token');
-        localStorage.removeItem('cs_auth_token');
+        clearWebUserState();
         if ($('stAccInitial')) $('stAccInitial').textContent = 'U';
         else $('stAccBtn').textContent = 'U';
         $('stAccName').textContent = 'Guest';
@@ -460,12 +487,13 @@
         syncDrop1BrandUI();
         mountMascots();
         document.body.classList.add('studio-locked');
-        mergePhotos([]);
         openAuthModal('login', true);
       }
     } catch (_) {
+      // Network failure: hide the previous library in-memory, but keep
+      // local stores/drafts until we know the session is really gone.
+      clearWebUserState({ localStores: false });
       document.body.classList.add('studio-locked');
-      mergePhotos([]);
       openAuthModal('login', true);
     }
   }
@@ -531,6 +559,63 @@
     renderPhotosGrid();
   }
 
+  // Fix-3 (H12): one clearing path for sign-out, account deletion,
+  // expired session and account switch. The previous user's cloud +
+  // local edits, presets, favourites and drafts must not stay visible
+  // (mergePhotos([]) used to keep local edits) for the next user.
+  const WEB_PER_USER_KEYS = [
+    'celora_token', 'cs_auth_token', 'celora_user', 'cs_user',
+    'celora_st_presets', 'celora_st_checklist', 'celora_fav_ids_v1',
+    'celora_remix_meta_v1', 'celora_fav_styles_v1',
+    'celora_recent_styles_v1', 'celora_fav_profiles_v1',
+    'celora_copied_recipe',
+  ];
+  function clearWebUserState(opts) {
+    const o = opts || {};
+    app.token = '';
+    app.user = null;
+    (app.photos || []).forEach((ph) => {
+      if (ph && typeof ph.url === 'string' && ph.url.indexOf('blob:') === 0) {
+        try { URL.revokeObjectURL(ph.url); } catch (_) {}
+      }
+    });
+    app.photos = [];
+    app.userPresets = [];
+    app.checklist = { upload: true };
+    app.copiedState = null;
+    app.search = '';
+    if ($('stSearchInput')) $('stSearchInput').value = '';
+    try { favIds = new Set(); } catch (_) {}
+    try { webSelectedKeys.clear(); webSelectMode = false; } catch (_) {}
+    if (o.localStores !== false) {
+      WEB_PER_USER_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+      if (E.offlineStore && E.offlineStore.clearAllDrafts) {
+        E.offlineStore.clearAllDrafts().catch(() => {});
+      }
+    }
+    clearTimeout(app._draftTimer);
+    app.aiCancelRequested = true;
+    app.aiJobId = '';
+    app.activePhoto = null;
+    app.activeMediaPhoto = null;
+    app.sourceImg = null;
+    app.state = E.createDefaultState();
+    app.undoStack = [];
+    app.redoStack = [];
+    app.healUndoStack = [];
+    app.removeStrokes = [];
+    app.blendOriginal = null;
+    app.remixKey = '';
+    if (app.editorOpen) closeEditor();
+    if ($('stTrashList')) $('stTrashList').innerHTML = '';
+    if ($('stTrashBadge')) $('stTrashBadge').textContent = '0';
+    renderChecklist();
+    renderRecentGrid();
+    renderPhotosGrid();
+    renderStylesView();
+    updateWebSelectBar();
+  }
+
   // =========================================================================
   // VIEWS & GRIDS
   // =========================================================================
@@ -558,7 +643,7 @@
       const done = !!app.checklist[item.key];
       const btn = document.createElement('button');
       btn.className = 'check-item' + (done ? ' done' : '');
-      btn.innerHTML = '<span class="check-dot">' + (done ? '✓' : '') + '</span><span>' + item.label + '</span>';
+      btn.innerHTML = '<span class="check-dot">' + (done ? '✓' : '') + '</span><span>' + escapeHtml(item.label) + '</span>';
       btn.addEventListener('click', () => {
         if (item.key === 'upload') $('stPhotoInput').click();
         else if (item.key === 'edit') openSampleOrLatest({ tool: 'edit', auto: true });
@@ -588,7 +673,7 @@
       btn.className = 'wf-btn';
       const badge = (wf.pro && !isProUser()) ? '<span class="pro-pill-tag" style="margin-top:2px;">PRO</span>' : '';
       const iconSvg = WORKFLOW_ICONS[wf.id] || WORKFLOW_ICONS.wf_anime;
-      btn.innerHTML = iconSvg + '<span>' + wf.label + '</span>' + badge;
+      btn.innerHTML = iconSvg + '<span>' + escapeHtml(wf.label) + '</span>' + badge;
       btn.addEventListener('click', wf.action);
       row.appendChild(btn);
     });
@@ -1241,9 +1326,9 @@
       const tile = document.createElement('div');
       tile.className = 'media-tile';
       const isFav = favSet.has(c.key);
-      tile.innerHTML = '<img src="' + c.thumb + '" alt="' + c.name + '" />' +
-        '<button type="button" class="style-fav-btn" aria-label="Favorite ' + c.name + '" aria-pressed="' + isFav + '" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.68);color:' + (isFav ? '#F4C95D' : '#D1D1D6') + ';font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">' + (isFav ? '★' : '☆') + '</button>' +
-        '<span class="tile-badge">' + c.badge + '</span>';
+      tile.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(c.thumb)) + '" alt="' + escapeHtml(c.name) + '" />' +
+        '<button type="button" class="style-fav-btn" aria-label="Favorite ' + escapeHtml(c.name) + '" aria-pressed="' + isFav + '" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.68);color:' + (isFav ? '#F4C95D' : '#D1D1D6') + ';font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">' + (isFav ? '★' : '☆') + '</button>' +
+        '<span class="tile-badge">' + escapeHtml(c.badge) + '</span>';
       tile.querySelector('.style-fav-btn').addEventListener('click', (ev) => {
         ev.stopPropagation();
         toggleFavStyle(c.key, c.name);
@@ -1260,7 +1345,7 @@
     const vid = $('stMediaVid');
     const img = $('stMediaImg');
     const dl = $('stMediaDlBtn');
-    dl.href = photo.url;
+    dl.href = safeMediaUrl(photo.url) || '#';
     dl.download = (photo.title || 'celorapro').replace(/\s+/g, '_') + (photo.mediaType === 'video' ? '.mp4' : '.gif');
     if (photo.mediaType === 'video') {
       img.style.display = 'none';
@@ -1651,7 +1736,7 @@
     const head = document.createElement('div');
     head.className = 'acc-head';
     head.style.cursor = 'pointer';
-    head.innerHTML = '<span>' + title + '</span>' +
+    head.innerHTML = '<span>' + escapeHtml(title) + '</span>' +
       (onReset ? '<button class="acc-reset" type="button">Reset</button>' : '') +
       '<span style="color:var(--muted);font-size:11px;">' + (app.openSections[id] ? '▾' : '▸') + '</span>';
 
@@ -1959,7 +2044,7 @@
       const mkCheck = (label, key) => {
         const row = document.createElement('label');
         row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:6px 0;font-size:12.5px;cursor:pointer;';
-        row.innerHTML = '<span>' + label + '</span><input type="checkbox" ' + (app.state[key] ? 'checked' : '') + ' />';
+        row.innerHTML = '<span>' + escapeHtml(label) + '</span><input type="checkbox" ' + (app.state[key] ? 'checked' : '') + ' />';
         qs('input', row).addEventListener('change', (ev) => {
           pushUndo(); app.state[key] = ev.target.checked ? 1 : 0; scheduleRender(true);
         });
@@ -2375,7 +2460,7 @@
       const btn = document.createElement('button');
       btn.className = 'st-pop-item';
       btn.style.cssText = 'border:1px solid var(--border);margin-bottom:6px;background:rgba(255,255,255,0.03);';
-      btn.innerHTML = '<span>' + pr.name + '</span><span style="font-size:11px;color:var(--muted);">' + (pr.cat || 'Custom') + '</span>';
+      btn.innerHTML = '<span>' + escapeHtml(pr.name) + '</span><span style="font-size:11px;color:var(--muted);">' + escapeHtml(pr.cat || 'Custom') + '</span>';
       btn.addEventListener('click', () => {
         pushUndo();
         app.state = E.applyPresetPreserving(app.state, pr.adj);
@@ -2543,8 +2628,8 @@
         const card = document.createElement('button');
         card.style.cssText = 'border-radius:10px;overflow:hidden;border:2px solid ' +
           (app.aiStyle === st.id ? 'var(--blue-hi)' : 'var(--border)') + ';background:#101014;text-align:left;';
-        card.innerHTML = '<img src="' + st.thumb + '" style="width:100%;height:72px;object-fit:cover;display:block;" />' +
-          '<div style="padding:6px 8px;font-size:12px;font-weight:500;">' + st.name + '</div>';
+        card.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(st.thumb)) + '" alt="' + escapeHtml(st.name) + '" style="width:100%;height:72px;object-fit:cover;display:block;" />' +
+          '<div style="padding:6px 8px;font-size:12px;font-weight:500;">' + escapeHtml(st.name) + '</div>';
         card.addEventListener('click', () => { app.aiStyle = st.id; renderInspector(); });
         grid.appendChild(card);
       });
@@ -2565,6 +2650,15 @@
     }
 
     if (app.aiBusy) {
+      // Fix-3 (H13) web parity: a real cancel that hits the server job.
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.id = 'stAiCancelBtn';
+      cancelBtn.className = 'pill-btn ghost';
+      cancelBtn.style.cssText = 'width:100%;justify-content:center;margin-bottom:10px;';
+      cancelBtn.textContent = 'Cancel AI job';
+      cancelBtn.addEventListener('click', () => cancelAiJob());
+      root.appendChild(cancelBtn);
       const lottieEl = document.createElement('div');
       lottieEl.className = 'celora-lottie celora-lottie-lg';
       lottieEl.setAttribute('data-celora-lottie', '');
@@ -2579,8 +2673,8 @@
       const wrap = document.createElement('div');
       wrap.className = 'celora-blend-row';
       const cur = app.state.styleBlend == null ? 100 : app.state.styleBlend;
-      wrap.innerHTML = '<div class="celora-blend-head"><span>Style intensity</span><span id="stBlendVal">' + cur + '%</span></div>' +
-        '<input type="range" id="stBlendSlider" min="0" max="100" step="1" value="' + cur + '" aria-label="Style intensity" />' +
+      wrap.innerHTML = '<div class="celora-blend-head"><span>Style intensity</span><span id="stBlendVal">' + escapeHtml(cur) + '%</span></div>' +
+        '<input type="range" id="stBlendSlider" min="0" max="100" step="1" value="' + escapeHtml(cur) + '" aria-label="Style intensity" />' +
         '<div class="celora-blend-scale"><span>Original</span><span>Full style</span></div>';
       root.appendChild(wrap);
       const slider = wrap.querySelector('#stBlendSlider');
@@ -3320,7 +3414,7 @@
         </div>
         <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">PLATFORM CROP PRESET</div>
         <div class="celora-export-presets" role="group" aria-label="Platform crop presets" style="margin-bottom:8px;">
-          ${(E.EXPORT_PRESETS || []).map((p) => { const on = (ex.preset || 'orig') === p.id; return `<button type="button" class="celora-preset-pill ${on ? 'active' : ''}" data-expreset="${p.id}" aria-pressed="${on ? 'true' : 'false'}">${p.label}</button>`; }).join('')}
+          ${(E.EXPORT_PRESETS || []).map((p) => { const on = (ex.preset || 'orig') === p.id; return `<button type="button" class="celora-preset-pill ${on ? 'active' : ''}" data-expreset="${escapeHtml(p.id)}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(p.label)}</button>`; }).join('')}
         </div>
         <label class="celora-face-safe-row" for="stExpFaceSafe" style="margin-bottom:12px;">
           <span>Face-safe auto-center crop</span>
@@ -3424,9 +3518,42 @@
   // =========================================================================
   // AI GENERATION & POLLING (/api/image, /api/video, /api/gif, /api/job/<id>)
   // =========================================================================
+  async function requestServerJobCancel(jobId) {
+    if (!jobId) return 0;
+    try {
+      const r = await celoraFetch('/api/job/' + encodeURIComponent(jobId) + '/cancel', {
+        method: 'POST', credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }),
+      });
+      return r.status;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  async function cancelAiJob() {
+    if (!app.aiBusy) return false;
+    app.aiCancelRequested = true;
+    app.aiStatus = 'Cancelling…';
+    renderInspector();
+    const jobId = app.aiJobId;
+    if (!jobId) return true; // upload in flight; cancelled on job_id
+    const status = await requestServerJobCancel(jobId);
+    if (status === 409) {
+      showToast('Job already finished — check your Library');
+      syncCloudGallery(true);
+    } else if (status >= 200 && status < 300) {
+      showToast('AI job cancelled');
+    } else {
+      showToast('Cancel requested — the job may still finish');
+    }
+    return true;
+  }
+
   async function runAiGeneration() {
     if (app.aiBusy || !app.sourceImg) return;
     app.aiBusy = true;
+    app.aiCancelRequested = false;
+    app.aiJobId = '';
     app.aiStatus = 'Uploading photo...';
     renderInspector();
     try {
@@ -3456,6 +3583,11 @@
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
 
+      if (data.job_id) app.aiJobId = String(data.job_id);
+      if (app.aiCancelRequested) {
+        if (data.job_id) await requestServerJobCancel(String(data.job_id));
+        throw new Error('AI job cancelled');
+      }
       let resultUrl = data.output_url || data.url || data.result_url || (data.result && (data.result.output_url || data.result.url)) || '';
       if (!resultUrl && data.job_id) {
         app.aiStatus = 'Rendering AI creation...';
@@ -3491,12 +3623,14 @@
       showToast(app.aiStatus);
     } finally {
       app.aiBusy = false;
+      app.aiJobId = '';
       renderInspector();
     }
   }
 
   async function pollAiJob(jobId) {
     for (let i = 0; i < 90; i++) {
+      if (app.aiCancelRequested) throw new Error('AI job cancelled');
       await new Promise((r) => setTimeout(r, 2000));
       const res = await celoraFetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) continue;
@@ -3803,8 +3937,11 @@
     $('stSignInOutBtn').addEventListener('click', async () => {
       closeAllPopovers();
       if (app.user) {
-        await celoraFetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
-        app.token = ''; localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
+        if (app.aiJobId) await requestServerJobCancel(app.aiJobId);
+        try {
+          await celoraFetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+        } catch (_) {}
+        clearWebUserState();
         await fetchAuthAndCloud();
         showToast('Signed out');
       } else {
@@ -4415,9 +4552,7 @@
             const errData = await r.json().catch(() => ({}));
             throw new Error(errData.error || 'Delete failed');
           }
-          localStorage.clear();
-          app.user = null;
-          app.token = '';
+          clearWebUserState();
           closeModalA11y('stDeleteAccModal');
           showToast('Account permanently deleted');
           setTimeout(() => window.location.href = '/', 900);
@@ -4447,9 +4582,9 @@
           const card = document.createElement('div');
           card.style.cssText = 'border:1px solid var(--border);border-radius:10px;overflow:hidden;background:rgba(255,255,255,0.03);display:flex;flex-direction:column;';
           card.innerHTML = `
-            <img src="${it.output_url}" alt="${it.style || 'Trashed item'}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;" />
+            <img src="${escapeHtml(safeMediaUrl(it.output_url))}" alt="${escapeHtml(it.style || 'Trashed item')}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;" />
             <div style="padding:7px;display:flex;flex-direction:column;gap:5px;">
-              <span style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.style || 'Creation'} · ${it.expires_in_days}d left</span>
+              <span style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.style || 'Creation')} · ${escapeHtml(it.expires_in_days)}d left</span>
               <button type="button" class="pill-btn ghost" style="padding:4px 8px;font-size:11px;justify-content:center;">Restore</button>
             </div>`;
           card.querySelector('button').addEventListener('click', async () => {
@@ -4493,6 +4628,10 @@
           });
           if (r.ok) {
             showToast('Trash emptied permanently');
+            renderWebTrash();
+          } else {
+            const d = await safeJson(r).catch(() => ({}));
+            showToast(d.error || 'Could not empty Trash');
             renderWebTrash();
           }
         } catch (_) { showToast('Could not empty Trash'); }

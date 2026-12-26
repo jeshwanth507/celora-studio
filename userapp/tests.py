@@ -1674,12 +1674,18 @@ class Batch3EngineeringHygieneTests(TestCase):
         self.auth = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
 
     def test_p1_27_health_endpoint_checks_database(self):
-        r = self.client.get("/health")
+        with patch("userapp.views._maybe_trigger_background_purge", return_value=False) as mock_purge:
+            r = self.client.get("/health")
         self.assertEqual(r.status_code, 200)
         data = r.json()
         self.assertTrue(data["ok"])
         self.assertEqual(data["db"], "ok")
         self.assertIn("cloud_storage_configured", data)
+        # Fix-3 (C1): health is the purge heartbeat + last-purge visibility
+        self.assertTrue(mock_purge.called)
+        self.assertIn("retention_purge", data)
+        self.assertIn("last_success_at", data["retention_purge"])
+        self.assertIn("stale", data["retention_purge"])
 
     def test_p1_28_history_get_is_read_only_and_management_command_purges(self):
         from datetime import timedelta
@@ -1694,9 +1700,13 @@ class Batch3EngineeringHygieneTests(TestCase):
         )
         ConversionJob.objects.filter(pk=old_job.pk).update(created_at=timezone.now() - timedelta(days=9))
 
-        # GET /api/history hides expired item without deleting DB row
-        r = self.client.get("/api/history", **self.auth)
+        # GET /api/history hides expired item without synchronously
+        # deleting the DB row; Fix-3 (C1) it kicks the throttled
+        # background purge instead of relying on a manual command.
+        with patch("userapp.views._maybe_trigger_background_purge", return_value=True) as mock_purge:
+            r = self.client.get("/api/history", **self.auth)
         self.assertEqual(r.status_code, 200)
+        self.assertTrue(mock_purge.called)
         self.assertEqual(len(r.json().get("items", [])), 0)
         self.assertTrue(ConversionJob.objects.filter(job_id="exp_8d_job").exists())
 
@@ -2012,3 +2022,189 @@ class BatchINeuralFallbackTests(TestCase):
         with patch("userapp.cartoon_engine._call_hf_space_fn", side_effect=RuntimeError("down")):
             out = generate_auto_mask_png(self._img(), target="sky")
         self.assertTrue(out.startswith(b"\x89PNG"))
+
+
+class Fix3TrustSecurityTests(TestCase):
+    """Fix-3: retention purge wiring, exact-path deletion, OTP/cloud
+    retry records, cancel + logout auth contracts."""
+
+    def setUp(self):
+        self.client = Client(HTTP_HOST="localhost")
+        self.pw = "Pass" + "word123!"
+        self.user = MyUser.objects.create_user(email="fix3@example.com", password=self.pw)
+        self.tok = views._issue_token(self.user, "Fix3 Device")
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
+
+    def test_fix3_purge_trigger_is_throttled_and_wired_to_job_status(self):
+        job = ConversionJob.objects.create(
+            job_id="fix3status000001", owner=self.user, status="done", percent=100,
+            result_json=json.dumps({"filename": "a.png"}),
+        )
+        with patch("userapp.views._maybe_trigger_background_purge", return_value=True) as mock_purge:
+            r = self.client.get(f"/api/job/{job.job_id}", **self.auth)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(mock_purge.called)
+
+        # Throttle: first trigger starts one thread, second is a no-op.
+        saved = (views._LAST_GLOBAL_PURGE_TS, views._PURGE_RUNNING)
+        started = []
+
+        class FakeThread:
+            def __init__(self, target=None, daemon=None, name=None):
+                self.target = target
+            def start(self):
+                started.append(self.target)
+
+        try:
+            views._LAST_GLOBAL_PURGE_TS = 0.0
+            views._PURGE_RUNNING = False
+            with patch("userapp.views.threading.Thread", FakeThread):
+                self.assertTrue(views._maybe_trigger_background_purge())
+                self.assertFalse(views._maybe_trigger_background_purge())
+            self.assertEqual(len(started), 1)
+        finally:
+            views._LAST_GLOBAL_PURGE_TS, views._PURGE_RUNNING = saved
+
+    def test_fix3_purge_keeps_retry_record_on_cloud_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "output"
+            (out_dir / "image").mkdir(parents=True)
+            local = out_dir / "image" / "old.png"
+            local.write_bytes(b"old")
+            with override_settings(OUTPUT_DIRS=str(out_dir)):
+                job = ConversionJob.objects.create(
+                    job_id="fix3purge0000001", owner=self.user, status="done",
+                    result_json=json.dumps({
+                        "out_rel": "image/old.png", "filename": "old.png",
+                        "storage_path": "u1/old.png",
+                    }),
+                )
+                ConversionJob.objects.filter(pk=job.pk).update(
+                    created_at=timezone.now() - timedelta(days=9))
+                with patch("userapp.views.cloud_storage.delete_object", return_value=False):
+                    self.assertEqual(views.purge_expired_cloud_creations(days=7), 0)
+                # Row + local file kept as the retry record (H2)
+                self.assertTrue(ConversionJob.objects.filter(job_id=job.job_id).exists())
+                self.assertTrue(local.exists())
+                self.assertEqual(views.get_retention_purge_status()["last_failed_count"], 1)
+                with patch("userapp.views.cloud_storage.delete_object", return_value=True):
+                    self.assertEqual(views.purge_expired_cloud_creations(days=7), 1)
+                self.assertFalse(ConversionJob.objects.filter(job_id=job.job_id).exists())
+                self.assertFalse(local.exists())
+
+    def test_fix3_account_deletion_exact_paths_no_prefix_collision(self):
+        other = MyUser.objects.create_user(email="fix3other@example.com", password=self.pw)
+        with tempfile.TemporaryDirectory() as tmp:
+            media_dir = Path(tmp) / "media"
+            out_dir = Path(tmp) / "output"
+            (media_dir / "image").mkdir(parents=True)
+            (out_dir / "image").mkdir(parents=True)
+            mine_up = media_dir / "image" / "a.png"
+            mine_out = out_dir / "image" / "a_opencv_comic.png"
+            other_out = out_dir / "image" / "a_b_style.png"      # prefix collision (C9)
+            unrecorded = out_dir / "image" / "a_unrecorded.png"  # same stem, not recorded
+            for f in (mine_up, mine_out, other_out, unrecorded):
+                f.write_bytes(b"x")
+            with override_settings(MEDIA_ROOT=str(media_dir), OUTPUT_DIRS=str(out_dir)):
+                Image_c.objects.create(owner=self.user, image="image/a.png")
+                ConversionJob.objects.create(
+                    job_id="fix3del000000001", owner=self.user, status="done",
+                    result_json=json.dumps({
+                        "out_rel": "image/a_opencv_comic.png",
+                        "filename": "a_opencv_comic.png",
+                    }),
+                )
+                ConversionJob.objects.create(
+                    job_id="fix3del000000002", owner=other, status="done",
+                    result_json=json.dumps({
+                        "out_rel": "image/a_b_style.png", "filename": "a_b_style.png",
+                    }),
+                )
+                r = self.client.post(
+                    "/api/auth/delete-account",
+                    data=json.dumps({"confirm_text": "DELETE", "password": self.pw}),
+                    content_type="application/json", **self.auth,
+                )
+                self.assertEqual(r.status_code, 200)
+            self.assertFalse(mine_up.exists())
+            self.assertFalse(mine_out.exists())
+            self.assertTrue(other_out.exists(), "other user's file deleted by prefix scan")
+            self.assertTrue(unrecorded.exists(), "unrecorded same-stem file deleted")
+
+    def test_fix3_delete_otp_not_consumed_on_cloud_failure(self):
+        from userapp.models import EmailOTP
+        guser = MyUser.objects.create_user(email="fix3google@example.com", password=self.pw)
+        guser.set_unusable_password()
+        guser.save()
+        gtok = views._issue_token(guser, "Fix3 Google")
+        gauth = {"HTTP_AUTHORIZATION": f"Bearer {gtok}"}
+        otp_key = f"delete:{guser.email.lower()}"
+        EmailOTP.objects.create(
+            email=otp_key,
+            code_hash=views._hash_token(f"{otp_key}:123456"),
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "output"
+            (out_dir / "image").mkdir(parents=True)
+            local = out_dir / "image" / "keep.png"
+            local.write_bytes(b"x")
+            with override_settings(OUTPUT_DIRS=str(out_dir)):
+                ConversionJob.objects.create(
+                    job_id="fix3otp000000001", owner=guser, status="done",
+                    result_json=json.dumps({
+                        "out_rel": "image/keep.png", "filename": "keep.png",
+                        "storage_path": "u9/keep.png",
+                    }),
+                )
+                body = json.dumps({"confirm_text": "DELETE", "otp_code": "123456"})
+                with patch("userapp.views.cloud_storage.delete_object", return_value=False):
+                    r = self.client.post("/api/auth/delete-account", data=body,
+                                         content_type="application/json", **gauth)
+                self.assertEqual(r.status_code, 502)
+                self.assertTrue(MyUser.objects.filter(pk=guser.pk).exists())
+                self.assertTrue(EmailOTP.objects.filter(email=otp_key).exists(),
+                                "OTP consumed before cloud attempt (H2)")
+                self.assertTrue(local.exists(), "local file deleted before cloud check (H2)")
+                # Same OTP still works for the retry
+                with patch("userapp.views.cloud_storage.delete_object", return_value=True):
+                    r2 = self.client.post("/api/auth/delete-account", data=body,
+                                          content_type="application/json", **gauth)
+                self.assertEqual(r2.status_code, 200)
+                self.assertFalse(MyUser.objects.filter(pk=guser.pk).exists())
+                self.assertFalse(local.exists())
+
+    def test_fix3_trash_empty_keeps_retry_record_on_cloud_failure(self):
+        job = ConversionJob.objects.create(
+            job_id="fix3trash0000001", owner=self.user, status="done",
+            deleted_at=timezone.now(),
+            result_json=json.dumps({"filename": "t.png", "storage_path": "u1/t.png"}),
+        )
+        with patch("userapp.views.cloud_storage.delete_object", return_value=False):
+            r = self.client.post("/api/creations/trash/empty", **self.auth)
+        self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.json().get("code"), "cloud_delete_incomplete")
+        self.assertTrue(ConversionJob.objects.filter(job_id=job.job_id).exists())
+        with patch("userapp.views.cloud_storage.delete_object", return_value=True):
+            r2 = self.client.post("/api/creations/trash/empty", **self.auth)
+        self.assertEqual(r2.status_code, 200)
+        self.assertFalse(ConversionJob.objects.filter(job_id=job.job_id).exists())
+
+    def test_fix3_cancel_requires_auth_and_status_reports_cancelled(self):
+        job = ConversionJob.objects.create(
+            job_id="fix3cancel000001", owner=self.user, status="running", percent=10,
+        )
+        r_anon = self.client.post(f"/api/job/{job.job_id}/cancel")
+        self.assertEqual(r_anon.status_code, 401)
+        r = self.client.post(f"/api/job/{job.job_id}/cancel", **self.auth)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json().get("status"), "cancelled")
+        with patch("userapp.views._maybe_trigger_background_purge", return_value=False):
+            r_status = self.client.get(f"/api/job/{job.job_id}", **self.auth)
+        self.assertEqual(r_status.json().get("status"), "cancelled")
+
+    def test_fix3_logout_revokes_bearer_token(self):
+        r = self.client.post("/api/auth/logout", **self.auth)
+        self.assertEqual(r.status_code, 200)
+        r_me = self.client.get("/api/auth/me", **self.auth)
+        self.assertEqual(r_me.status_code, 401)

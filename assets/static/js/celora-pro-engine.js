@@ -2599,7 +2599,26 @@ void main() {
       });
     }
 
-    return { sanitizeDraftState, isStateModified, saveDraft, loadDraft, deleteDraft, draftKey };
+    async function clearAllDrafts() {
+      // Fix-3 (H12): sign-out / account deletion / account switch must
+      // not leave the previous user's unsaved edits restorable by the
+      // next user of this browser/device. Draft keys are not namespaced
+      // per user, so clearing the whole store is the safe option.
+      const db = await _open();
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('drafts', 'readwrite');
+          tx.objectStore('drafts').clear();
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (_) {
+          resolve(false);
+        }
+      });
+    }
+
+    return { sanitizeDraftState, isStateModified, saveDraft, loadDraft, deleteDraft, draftKey, clearAllDrafts };
   })();
 
   // Fix-1: shared HTML escaping (Masking/Remove/Expand/Export drawers).

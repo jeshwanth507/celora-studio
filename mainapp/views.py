@@ -95,12 +95,25 @@ def health(request):
 
     import os
 
+    # Fix-3 (C1): /health doubles as the free-tier purge heartbeat
+    # (throttled to once per 6h inside the trigger) and exposes the
+    # last-purge state so a stale/broken purge is visible.
+    retention_purge = None
+    try:
+        from userapp.views import _maybe_trigger_background_purge, get_retention_purge_status
+        if db_ok:
+            _maybe_trigger_background_purge()
+        retention_purge = get_retention_purge_status()
+    except Exception:
+        retention_purge = None
+
     payload = {
         "ok": db_ok,
         "db": "ok" if db_ok else "error",
         "cloud_storage_configured": cloud_storage.is_configured(),
         "private_bucket": cloud_storage.is_private_bucket(),
         "worker_secret_configured": bool(os.getenv("CELORA_WORKER_SECRET", "").strip()),
+        "retention_purge": retention_purge,
     }
     return JsonResponse(payload, status=200 if db_ok else 503)
 

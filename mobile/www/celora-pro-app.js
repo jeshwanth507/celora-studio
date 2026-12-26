@@ -47,11 +47,55 @@
   };
   const $ = (id) => document.getElementById(id);
 
+  // Fix-3 (C-02/C-03): media URLs interpolated into innerHTML must use a
+  // safe scheme; names/titles are always escapeHtml'd at those sites.
+  function safeMediaUrl(url) {
+    const u = String(url == null ? '' : url).trim();
+    if (!u) return '';
+    if (/^(https:|blob:)/i.test(u)) return u;
+    if (/^data:(image|video)\//i.test(u)) return u;
+    if (/^(samples\/|\/)/.test(u) && !/^\/\//.test(u)) return u;
+    return '';
+  }
+
+  // Fix-3 (C-03): the stored server base carried the bearer token to any
+  // origin localStorage named. Only known Celora origins are honoured;
+  // anything else is dropped and the default is used.
+  const ALLOWED_SERVER_ORIGINS = [
+    'https://celorastudio.qd.je',
+    'https://www.celorastudio.qd.je',
+    'https://celora-studio.onrender.com',
+  ];
+  function validateServerUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      const origin = u.protocol + '//' + u.host;
+      if (ALLOWED_SERVER_ORIGINS.indexOf(origin) !== -1 && !u.username && !u.password) {
+        return origin;
+      }
+    } catch (_) {}
+    return DEFAULT_SERVER_URL;
+  }
+
+  // Fix-3 (C-03): an update/APK URL is only opened when it is an https
+  // .apk on the project's GitHub releases path or the Celora site.
+  function validateUpdateUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      if (u.protocol !== 'https:' || u.username || u.password) return '';
+      if (!/\.apk$/i.test(u.pathname)) return '';
+      if (u.host === 'github.com' &&
+          u.pathname.indexOf('/jeshwanth507/celora-studio/releases/') === 0) return u.href;
+      if (u.host === 'celorastudio.qd.je' || u.host === 'www.celorastudio.qd.je') return u.href;
+    } catch (_) {}
+    return '';
+  }
+
   // =========================================================
   // PERSISTENT APP STATE
   // =========================================================
   const app = {
-    serverUrl: (localStorage.getItem('celora_server_url') || localStorage.getItem('cs_server_url') || DEFAULT_SERVER_URL).replace(/\/+$/, ''),
+    serverUrl: validateServerUrl(localStorage.getItem('celora_server_url') || localStorage.getItem('cs_server_url') || DEFAULT_SERVER_URL),
     token: localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '',
     user: (() => {
       try { return JSON.parse(localStorage.getItem('celora_user') || localStorage.getItem('cs_user') || 'null'); } catch (_) { return null; }
@@ -84,6 +128,14 @@
     lastUpdateCheckAt: 0,
     authMode: 'login',
   };
+
+  // Fix-3 (C-03): forget any stored server override that is not allowlisted.
+  try {
+    ['celora_server_url', 'cs_server_url'].forEach((k) => {
+      const v = localStorage.getItem(k);
+      if (v && validateServerUrl(v) !== v.replace(/\/+$/, '')) localStorage.removeItem(k);
+    });
+  } catch (_) {}
 
   // Seed default sample photos so Home & Device are immediately rich even before first import
   const SEED_SAMPLES = [
@@ -138,6 +190,7 @@
     renderRaf: 0,
     isScrubbing: false,
     jobCancelled: false,
+    currentJobId: '',
     zoom: 1,
     panX: 0,
     panY: 0,
@@ -414,8 +467,8 @@
       const isVid = isVideoItem(item);
       const isGif = isGifItem(item);
       const mediaHtml = isVid
-        ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video><span class="media-play-badge">▶ VIDEO</span>`
-        : `<img src="${item.src}" alt="${item.name || 'Edit'}" loading="lazy" />${isGif ? '<span class="media-play-badge">GIF</span>' : ''}`;
+        ? `<video src="${escapeHtml(safeMediaUrl(item.src))}#t=0.1" muted playsinline preload="metadata"></video><span class="media-play-badge">▶ VIDEO</span>`
+        : `<img src="${escapeHtml(safeMediaUrl(item.src))}" alt="${escapeHtml(item.name || 'Edit')}" loading="lazy" />${isGif ? '<span class="media-play-badge">GIF</span>' : ''}`;
       card.innerHTML = `
         ${mediaHtml}
         <button class="edit-card-share" aria-label="Share">
@@ -465,7 +518,7 @@
       recentList.forEach((item) => {
         const card = document.createElement('div');
         card.className = 'recent-card';
-        card.innerHTML = `<img src="${item.src}" alt="${item.name || 'Photo'}" loading="lazy" />`;
+        card.innerHTML = `<img src="${escapeHtml(safeMediaUrl(item.src))}" alt="${escapeHtml(item.name || 'Photo')}" loading="lazy" />`;
         card.addEventListener('click', () => openEditorWithSrc(item.src, item.name || 'Photo', item.file || null));
         recentStrip.appendChild(card);
       });
@@ -487,9 +540,9 @@
       const btn = document.createElement('button');
       btn.className = 'start-tile';
       if (t.type === 'icon') {
-        btn.innerHTML = `<div class="start-box">${t.icon}</div><span class="start-label">${t.label}</span>`;
+        btn.innerHTML = `<div class="start-box">${t.icon}</div><span class="start-label">${escapeHtml(t.label)}</span>`;
       } else {
-        btn.innerHTML = `<div class="start-box"><div class="start-split"><img src="${t.a}" alt=""/><img src="${t.b}" alt=""/></div></div><span class="start-label">${t.label}</span>`;
+        btn.innerHTML = `<div class="start-box"><div class="start-split"><img src="${escapeHtml(safeMediaUrl(t.a))}" alt=""/><img src="${escapeHtml(safeMediaUrl(t.b))}" alt=""/></div></div><span class="start-label">${escapeHtml(t.label)}</span>`;
       }
       btn.addEventListener('click', t.act);
       startGrid.appendChild(btn);
@@ -951,8 +1004,8 @@
       const isVid = isVideoItem(item);
       const isGif = isGifItem(item);
       cell.innerHTML = `
-        ${isVid ? `<video src="${item.src}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${item.src}" alt="${item.name || ''}" loading="lazy" />`}
-        ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${item.badge}</span>` : '')}
+        ${isVid ? `<video src="${escapeHtml(safeMediaUrl(item.src))}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${escapeHtml(safeMediaUrl(item.src))}" alt="${escapeHtml(item.name || '')}" loading="lazy" />`}
+        ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${escapeHtml(item.badge)}</span>` : '')}
         ${(!isVid && item.kind === 'ai') ? '<span class="celora-ai-badge">AI Styled</span>' : ''}
         ${(typeof item.expiresInDays === 'number' && item.expiresInDays <= 2) ? `<span class="celora-exp-badge">${item.expiresInDays <= 1 ? 'Expires today' : item.expiresInDays + 'd left'}</span>` : ''}
         <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
@@ -1130,11 +1183,11 @@
       el.style.position = 'relative';
       const isFav = favSet.has(c.key);
       el.innerHTML = `
-        <img src="${c.img}" alt="${c.name}" loading="lazy" />
-        <button type="button" class="style-fav-btn" aria-label="Favorite ${c.name}" aria-pressed="${isFav}" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.7);color:${isFav ? '#F4C95D' : '#D1D1D6'};font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2;">${isFav ? '★' : '☆'}</button>
+        <img src="${escapeHtml(safeMediaUrl(c.img))}" alt="${escapeHtml(c.name)}" loading="lazy" />
+        <button type="button" class="style-fav-btn" aria-label="Favorite ${escapeHtml(c.name)}" aria-pressed="${isFav}" style="position:absolute;top:2px;right:2px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(11,12,16,0.7);color:${isFav ? '#F4C95D' : '#D1D1D6'};font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2;">${isFav ? '★' : '☆'}</button>
         <div class="style-card-meta">
-          <span class="style-card-name">${c.name}</span>
-          <span class="style-card-tag">${c.tag}</span>
+          <span class="style-card-name">${escapeHtml(c.name)}</span>
+          <span class="style-card-tag">${escapeHtml(c.tag)}</span>
         </div>`;
       el.querySelector('.style-fav-btn').addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -1606,7 +1659,7 @@
     const addSl = (lbl, val, min, max, step, onCh) => {
       const row = document.createElement('div');
       row.style.cssText = 'margin-bottom:10px;';
-      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${lbl}</span><span style="color:var(--muted);">${step < 1 ? Number(val).toFixed(2) : Math.round(val)}</span></div><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" style="width:100%;" />`;
+      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${escapeHtml(lbl)}</span><span style="color:var(--muted);">${step < 1 ? Number(val).toFixed(2) : Math.round(val)}</span></div><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" style="width:100%;" />`;
       const vEl = row.querySelector('span:last-child');
       const inp = row.querySelector('input');
       let undoArmed = false;
@@ -1765,7 +1818,7 @@
     ].forEach(([lbl, key]) => {
       const row = document.createElement('div');
       row.style.cssText = 'margin-bottom:9px;';
-      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${lbl}</span><span style="color:var(--muted);">${rt[key]}</span></div><input type="range" min="0" max="100" step="1" value="${rt[key]}" style="width:100%;" />`;
+      row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>${escapeHtml(lbl)}</span><span style="color:var(--muted);">${rt[key]}</span></div><input type="range" min="0" max="100" step="1" value="${rt[key]}" style="width:100%;" />`;
       const vEl = row.querySelector('span:last-child');
       const inp = row.querySelector('input');
       inp.addEventListener('input', () => { rt[key] = parseInt(inp.value, 10) || 0; vEl.textContent = rt[key]; });
@@ -2622,7 +2675,7 @@
         const isFav = app.favProfiles.includes(p.id);
         const item = document.createElement('button');
         item.className = 'thumb-item' + (ed.state.profile === p.id ? ' active' : '');
-        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas>${isFav ? '<span class="thumb-fav">★</span>' : ''}</div><span class="thumb-lbl">${p.name}</span>`;
+        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas>${isFav ? '<span class="thumb-fav">★</span>' : ''}</div><span class="thumb-lbl">${escapeHtml(p.name)}</span>`;
         const c = item.querySelector('canvas');
         const st = Engine.geometryOnlyState(ed.state);
         st.profile = p.id;
@@ -3012,7 +3065,7 @@
       list.forEach((p) => {
         const item = document.createElement('button');
         item.className = 'thumb-item';
-        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${p.name}</span>`;
+        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${escapeHtml(p.name)}</span>`;
         Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.applyPresetPreserving(ed.state, p.adj), { maxDim: 96 });
         item.addEventListener('click', () => {
           ed.state = Engine.applyPresetPreserving(ed.state, p.adj);
@@ -3032,7 +3085,7 @@
         const row = document.createElement('button');
         row.className = 'set-row';
         row.style.padding = '11px 2px';
-        row.innerHTML = `<span>${g}</span><span style="color:var(--muted)">${count} ›</span>`;
+        row.innerHTML = `<span>${escapeHtml(g)}</span><span style="color:var(--muted)">${count} ›</span>`;
         row.addEventListener('click', () => { ed.presetTab = 'Recommended'; ed.presetChip = (g === 'B&W' || g === 'Film') ? g : 'All'; renderEditorDrawer(); });
         body.appendChild(row);
       });
@@ -3048,7 +3101,7 @@
       app.customPresets.forEach((p) => {
         const item = document.createElement('button');
         item.className = 'thumb-item';
-        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${p.name}</span>`;
+        item.innerHTML = `<div class="thumb-box"><canvas width="74" height="74"></canvas></div><span class="thumb-lbl">${escapeHtml(p.name)}</span>`;
         Engine.renderToCanvas(ed.img, item.querySelector('canvas'), Engine.applyPresetPreserving(ed.state, p.adj), { maxDim: 96 });
         item.addEventListener('click', () => {
           ed.state = Engine.applyPresetPreserving(ed.state, p.adj);
@@ -3266,7 +3319,7 @@
     app.aiStyles.forEach((s) => {
       const item = document.createElement('button');
       item.className = 'thumb-item' + (ed.aiSelectedStyle === s.id ? ' active' : '');
-      item.innerHTML = `<div class="thumb-box"><img src="${s.img}" alt="${s.name}"/></div><span class="thumb-lbl">${s.name}</span>`;
+      item.innerHTML = `<div class="thumb-box"><img src="${escapeHtml(safeMediaUrl(s.img))}" alt="${escapeHtml(s.name)}"/></div><span class="thumb-lbl">${escapeHtml(s.name)}</span>`;
       item.addEventListener('click', () => { ed.aiSelectedStyle = s.id; renderEditorDrawer(); });
       strip.appendChild(item);
     });
@@ -3277,8 +3330,8 @@
       const wrap = document.createElement('div');
       wrap.className = 'celora-blend-row';
       const cur = ed.state.styleBlend == null ? 100 : ed.state.styleBlend;
-      wrap.innerHTML = '<div class="celora-blend-head"><span>Style intensity</span><span id="mobBlendVal">' + cur + '%</span></div>' +
-        '<input type="range" id="mobBlendSlider" min="0" max="100" step="1" value="' + cur + '" aria-label="Style intensity" />' +
+      wrap.innerHTML = '<div class="celora-blend-head"><span>Style intensity</span><span id="mobBlendVal">' + escapeHtml(cur) + '%</span></div>' +
+        '<input type="range" id="mobBlendSlider" min="0" max="100" step="1" value="' + escapeHtml(cur) + '" aria-label="Style intensity" />' +
         '<div class="celora-blend-scale"><span>Original</span><span>Full style</span></div>';
       body.appendChild(wrap);
       const slider = wrap.querySelector('#mobBlendSlider');
@@ -3331,8 +3384,48 @@
     await submitAiJob('/api/image', file, 'image');
   }
 
+  // Fix-3 (H13): cancelling progress must cancel the server job, not
+  // just hide the modal while quota keeps burning.
+  async function requestServerJobCancel(jobId) {
+    if (!jobId || !app.token) return 0;
+    try {
+      const r = await fetch(app.serverUrl + '/api/job/' + encodeURIComponent(jobId) + '/cancel', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + app.token },
+      });
+      return r.status;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  async function cancelAiJob() {
+    if (!ed._aiJobRunning) return false;
+    ed.jobCancelled = true;
+    hideProgress();
+    const jobId = ed.currentJobId;
+    if (!jobId) {
+      // Upload still in flight: submitAiJob cancels as soon as the
+      // server returns a job_id.
+      showToast('Cancelling…');
+      return true;
+    }
+    showToast('Cancelling…');
+    const status = await requestServerJobCancel(jobId);
+    if (status === 409) {
+      showToast('Job already finished — check your Library');
+      loadCloudHistory();
+    } else if (status >= 200 && status < 300) {
+      showToast('AI job cancelled');
+    } else {
+      showToast('Cancel requested — the job may still finish');
+    }
+    return true;
+  }
+
   async function submitAiJob(endpoint, file, fieldName) {
     ed.jobCancelled = false;
+    ed.currentJobId = '';
     ed._aiJobRunning = true;
     // Batch F: retain the true original so the result can be blended back.
     const blendOriginalImg = endpoint === '/api/image' ? ed.img : null;
@@ -3362,6 +3455,11 @@
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) throw new Error(d.error || d.message || 'Could not start AI job.');
 
+      if (d.job_id) ed.currentJobId = String(d.job_id);
+      if (ed.jobCancelled) {
+        if (d.job_id) await requestServerJobCancel(String(d.job_id));
+        throw new Error('Cancelled');
+      }
       // Handle direct synchronous response cleanly if server returned output_url immediately
       if (!d.job_id && d.output_url) {
         hideProgress();
@@ -3407,6 +3505,9 @@
           }
           return;
         }
+        if (pd.status === 'cancelled') {
+          throw new Error('Cancelled');
+        }
         if (pd.status === 'failed' || pd.status === 'error') {
           throw new Error(pd.error || 'AI render failed.');
         }
@@ -3415,6 +3516,9 @@
     } catch (err) {
       hideProgress();
       if (err.message !== 'Cancelled') showToast(err.message || 'AI error');
+    } finally {
+      ed.currentJobId = '';
+      ed._aiJobRunning = false;
     }
   }
 
@@ -3869,6 +3973,84 @@
     } catch (_) {}
   }
 
+  // Fix-3 (H12): one clearing path for sign-out, account deletion,
+  // expired-session (401) and account switch. Removes the token, the
+  // in-memory cloud/device libraries, per-user local stores (presets,
+  // favourites, remix meta, copied recipe) and editor drafts, then
+  // re-renders so the previous user's creations are never left on
+  // screen for the next user. Device-level prefs (mascot, pro-engine
+  // toggle, privacy-card dismissal, validated server origin) are kept.
+  const MOB_PER_USER_KEYS = [
+    'celora_token', 'cs_auth_token', 'celora_user', 'cs_user',
+    'celora_custom_presets_v1', 'celora_fav_profiles_v1',
+    'celora_fav_ids_v1', 'celora_remix_meta_v1',
+    'celora_fav_styles_v1', 'celora_recent_styles_v1',
+    'celora_copied_recipe',
+  ];
+  function clearMobUserState() {
+    app.token = '';
+    app.user = null;
+    app.cloudItems = [];
+    (app.devicePhotos || []).forEach((it) => {
+      if (it && typeof it.src === 'string' && it.src.indexOf('blob:') === 0) {
+        try { URL.revokeObjectURL(it.src); } catch (_) {}
+      }
+    });
+    app.devicePhotos = [];
+    app.customPresets = [];
+    app.favProfiles = ['color', 'monochrome'];
+    app.copiedSettings = null;
+    app.selectedIds = new Set();
+    app.selectMode = false;
+    app.cloudAlbum = 'All photos';
+    try { mobFavIds = new Set(); } catch (_) {}
+    MOB_PER_USER_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+    if (Engine && Engine.offlineStore && Engine.offlineStore.clearAllDrafts) {
+      Engine.offlineStore.clearAllDrafts().catch(() => {});
+    }
+    clearTimeout(ed._draftTimer);
+    ed.jobCancelled = true;
+    ed.currentJobId = '';
+    ed.activeMedia = null;
+    ed.img = null;
+    ed.srcUrl = '';
+    ed.sourceFile = null;
+    ed.name = 'Photo';
+    ed.state = Engine.createDefaultState();
+    ed.undoStack = [];
+    ed.redoStack = [];
+    ed.versions = [];
+    ed.healUndoStack = [];
+    ed.blendOriginal = null;
+    ed.remixKey = '';
+    if (ed.open) closeEditor();
+    closeMediaPlayer();
+    hideProgress();
+    if ($('mobTrashList')) $('mobTrashList').innerHTML = '';
+    if ($('setTrashBadge')) $('setTrashBadge').textContent = '›';
+    updateMobSelectBar();
+    updateSettingsUI();
+    renderAllLibraries();
+    renderStylesShowcase();
+  }
+
+  async function signOutMob() {
+    const token = app.token;
+    if (token && ed.currentJobId) await requestServerJobCancel(ed.currentJobId);
+    let serverOk = false;
+    if (token) {
+      try {
+        const r = await fetch(app.serverUrl + '/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        serverOk = r.ok;
+      } catch (_) {}
+    }
+    clearMobUserState();
+    showToast(serverOk || !token ? 'Signed out' : 'Signed out on this device');
+  }
+
   function buildRoyalCrownHtml(sizeCls) {
     return '<svg class="celora-royal-crown ' + (sizeCls || '') + '" viewBox="0 0 48 32" fill="none" aria-hidden="true">' +
       '<defs><linearGradient id="cgGoldM" x1="0" y1="0" x2="48" y2="32" gradientUnits="userSpaceOnUse">' +
@@ -3942,7 +4124,7 @@
       if (proSlot) {
         if (pro) {
           const sub = app.user.is_owner ? 'Owner · Lifetime Priority' : (app.user.pro_expires_at ? ('Active until ' + app.user.pro_expires_at) : 'Priority AI Active');
-          proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + sub + '</div></div><span style="font-size:16px;">👑</span></div>';
+          proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + escapeHtml(sub) + '</div></div><span style="font-size:16px;">👑</span></div>';
         } else {
           proSlot.innerHTML = '<button class="celora-free-upgrade-cta" id="mobSettingsUpgradeBtn" type="button"><span>Upgrade to Gold PRO</span><span>→</span></button>';
           const upBtn = $('mobSettingsUpgradeBtn');
@@ -4066,8 +4248,7 @@
     try {
       const r = await fetch(app.serverUrl + '/api/auth/me', { headers: { Authorization: 'Bearer ' + app.token } });
       if (r.status === 401) {
-        app.token = ''; app.user = null;
-        localStorage.removeItem('celora_token'); localStorage.removeItem('celora_user');
+        clearMobUserState();
         openAuthScreen('login');
         return;
       }
@@ -4125,6 +4306,14 @@
       }
       if (compareSemver(d.latest_version, APP_VERSION) > 0) {
         if (!manual && sessionStorage.getItem('celora_dismissed_ver') === d.latest_version) return;
+        // Fix-3 (C-03): never offer an update whose APK URL is not on
+        // the allowlisted release hosts/paths.
+        const safeUrl = validateUpdateUrl(d.download_url);
+        if (!safeUrl) {
+          if (manual) showToast('Update download link could not be verified');
+          return;
+        }
+        d.download_url = safeUrl;
         app.pendingUpdate = d;
         $('updateVerLine').textContent = `v${APP_VERSION}  →  v${d.latest_version}`;
         $('updateNotesBox').textContent = d.release_notes || 'CeloraPRO improvements and bug fixes.';
@@ -4319,7 +4508,7 @@
       ].forEach(([name, cnt]) => {
         const row = document.createElement('button');
         row.className = 'set-row';
-        row.innerHTML = `<span>${name}</span><span style="color:var(--muted)">${cnt}</span>`;
+        row.innerHTML = `<span>${escapeHtml(name)}</span><span style="color:var(--muted)">${cnt}</span>`;
         row.addEventListener('click', () => {
           app.cloudAlbum = name;
           closeSheet('albumsSheet');
@@ -4349,7 +4538,7 @@
       ed.versions.slice(-4).forEach((v) => {
         const b = document.createElement('button');
         b.className = 'pop-item';
-        b.innerHTML = `<span style="font-size:13px;color:var(--muted)">↺ ${v.label}</span>`;
+        b.innerHTML = `<span style="font-size:13px;color:var(--muted)">↺ ${escapeHtml(v.label)}</span>`;
         b.addEventListener('click', () => {
           pushUndo();
           ed.state = Engine.cloneState(v.state);
@@ -4771,8 +4960,13 @@
       });
     }
 
-    // Progress Cancel
-    $('progCancelBtn').addEventListener('click', () => { ed.jobCancelled = true; hideProgress(); });
+    // Progress Cancel — Fix-3 (H13): AI jobs are cancelled on the
+    // server; non-cancellable progress (save/batch) is not hidden
+    // invisibly while it keeps running.
+    $('progCancelBtn').addEventListener('click', () => {
+      if (ed._aiJobRunning) cancelAiJob();
+      else showToast('Still working — please wait');
+    });
 
     // Settings Actions
     $('setCheckUpdateBtn').addEventListener('click', () => { showToast('Checking for updates...'); checkForUpdates(true); });
@@ -4781,11 +4975,7 @@
     $('setCloudBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Cloud Gallery synced'); });
     $('setSignInOutBtn').addEventListener('click', () => {
       if (app.token) {
-        app.token = ''; app.user = null;
-        localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
-        localStorage.removeItem('celora_user'); localStorage.removeItem('cs_user');
-        updateSettingsUI();
-        showToast('Signed out');
+        signOutMob();
       } else {
         closeSheet('settingsSheet');
         openAuthScreen('login');
@@ -4858,11 +5048,10 @@
             return;
           }
           if (r.ok) {
-            app.token = ''; app.user = null;
-            localStorage.clear();
             if ($('mobDeleteAccModal')) $('mobDeleteAccModal').classList.remove('open');
-            updateSettingsUI();
+            clearMobUserState();
             showToast('Account deleted permanently');
+            openAuthScreen('login');
           }
         } catch (_) {
           showToast('Could not delete account');
@@ -4937,9 +5126,9 @@
           const card = document.createElement('div');
           card.style.cssText = 'border:1px solid rgba(255,255,255,0.1);border-radius:10px;overflow:hidden;background:rgba(255,255,255,0.03);';
           card.innerHTML = `
-            <img src="${src}" alt="${it.style || 'Trashed item'}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;" />
+            <img src="${escapeHtml(safeMediaUrl(src))}" alt="${escapeHtml(it.style || 'Trashed item')}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;" />
             <div style="padding:6px;display:flex;flex-direction:column;gap:4px;">
-              <span style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.expires_in_days}d left</span>
+              <span style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.expires_in_days)}d left</span>
               <button type="button" class="ed-chip-btn" style="padding:4px 6px;font-size:11px;width:100%;">Restore</button>
             </div>`;
           card.querySelector('button').addEventListener('click', async () => {
@@ -4984,6 +5173,10 @@
           if (r.ok) {
             showToast('Trash emptied permanently');
             renderMobTrash();
+          } else {
+            const d = await r.json().catch(() => ({}));
+            showToast(d.error || 'Could not empty Trash');
+            renderMobTrash();
           }
         } catch (_) { showToast('Could not empty Trash'); }
       });
@@ -5001,7 +5194,8 @@
     });
     $('installUpdateBtn').addEventListener('click', () => {
       if (!app.pendingUpdate || !app.pendingUpdate.download_url) return;
-      const url = app.pendingUpdate.download_url;
+      const url = validateUpdateUrl(app.pendingUpdate.download_url);
+      if (!url) { showToast('Update download link could not be verified'); return; }
       closeSheet('updateSheet');
       showToast('Downloading CeloraPRO APK...');
       try {
@@ -5086,6 +5280,11 @@
         });
         const d = await r.json();
         if (!r.ok || !d.ok || !d.token) throw new Error(d.error || 'Authentication failed');
+        // Fix-3 (H12): signing in as a different account must not inherit
+        // the previous user's library/presets/drafts on this device.
+        const prevEmail = app.user && app.user.email ? String(app.user.email).toLowerCase() : '';
+        const nextEmail = String((d.user && d.user.email) || email || '').toLowerCase();
+        if (prevEmail && nextEmail && prevEmail !== nextEmail) clearMobUserState();
         app.token = d.token;
         app.user = d.user || { email };
         localStorage.setItem('celora_token', app.token);
@@ -5196,8 +5395,7 @@
           // Only the AI stylize poll honours jobCancelled; other progress
           // (save/batch) cannot stop, so Back must not hide it invisibly.
           if (ed._aiJobRunning) {
-            ed.jobCancelled = true; hideProgress();
-            showToast('Cancelling…');
+            cancelAiJob();
           } else {
             showToast('Still working — please wait');
           }
