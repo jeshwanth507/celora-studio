@@ -15,3 +15,10 @@ Celora Studio incorporates open-source software and AI inference libraries. All 
 ## AI Model Weights & Commercial Licensing Notice
 - Bundled ONNX stylization weights (`AnimeGANv3_Hayao_36.onnx`, `Shinkai_53.onnx`, `face_paint_512_v2_0.onnx`) and external cloud inference tiers are subject to their respective upstream model licenses.
 - Commercial use of any non-commercial model weight or external Space is prohibited without obtaining the corresponding upstream license or replacing the model with an Apache-2.0 / MIT licensed equivalent.
+
+## Batch I Neural Models (HF Space worker, lazy-downloaded)
+- **RMBG-1.4 (BRIA)** — background removal. **BRIA / CC BY-NC non-commercial licence.** Testing/non-commercial use only.
+- **GFPGAN v1.4** — face restoration. Upstream Apache-2.0 but incorporates StyleGAN2/DFDNet-derived components; commercial clearance is grey-area.
+- **YuNet (OpenCV)** — face detection, Apache-2.0.
+- **Real-ESRGAN** — super-resolution, BSD-3-Clause.
+- ⚠️ **Before monetizing Celora:** swap RMBG-1.4 → MODNet (Apache-2.0) or BiRefNet-lite (MIT), and drop/replace GFPGAN. Do not charge money while non-commercial weights are in the pipeline.

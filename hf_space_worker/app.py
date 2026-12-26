@@ -2,12 +2,13 @@ import base64
 import gc
 import hmac
 import json
+import logging
 import os
 import threading
 import time
 from collections import defaultdict, deque
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import cv2
 import gradio as gr
@@ -15,14 +16,153 @@ import spaces
 import numpy as np
 import onnxruntime as ort
 
+logger = logging.getLogger("celora.worker")
+
 MODEL_DIR = Path(__file__).resolve().parent / "models"
-_SESSION_CACHE: Dict[str, Tuple[ort.InferenceSession, str, str, bool, int, int]] = {}
+NEURAL_CACHE_DIR = Path(os.getenv("CELORA_NEURAL_CACHE_DIR", str(MODEL_DIR / "neural_cache")))
+_SESSION_CACHE: Dict[str, Tuple[ort.InferenceSession, str, str, bool, Optional[int], Optional[int]]] = {}
+
+# Neural ONNX model registry (Batch I — $0 public HF models, lazy-cached on demand)
+NEURAL_ENABLED = os.getenv("CELORA_NEURAL_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
+_NEURAL_MODEL_SPECS: Dict[str, Tuple[str, str]] = {
+    "rmbg": (
+        os.getenv("CELORA_RMBG_REPO", "briaai/RMBG-1.4").strip(),
+        os.getenv("CELORA_RMBG_FILE", "onnx/model_quantized.onnx").strip(),
+    ),
+    "yunet": (
+        os.getenv("CELORA_YUNET_REPO", "opencv/face_detection_yunet").strip(),
+        os.getenv("CELORA_YUNET_FILE", "face_detection_yunet_2023mar.onnx").strip(),
+    ),
+    "sr": (
+        os.getenv("CELORA_SR_REPO", "facefusion/models-3.0.0").strip(),
+        os.getenv("CELORA_SR_FILE", "real_esrgan_x2.onnx").strip(),
+    ),
+    "face_restore": (
+        os.getenv("CELORA_FACE_REPO", "facefusion/models-3.0.0").strip(),
+        os.getenv("CELORA_FACE_FILE", "gfpgan_1.4.onnx").strip(),
+    ),
+}
+# Pinned revisions: set env to a commit SHA to pin; empty = upstream HEAD.
+# TODO(operator): fill real SHAs after first warm-up (do not invent hashes).
+_NEURAL_REVISIONS: Dict[str, str] = {
+    "rmbg": os.getenv("CELORA_RMBG_REVISION", "").strip(),
+    "yunet": os.getenv("CELORA_YUNET_REVISION", "").strip(),
+    "sr": os.getenv("CELORA_SR_REVISION", "").strip(),
+    "face_restore": os.getenv("CELORA_FACE_REVISION", "").strip(),
+}
+_NEURAL_LOCK = threading.Lock()
+_NEURAL_PATHS: Dict[str, Path] = {}
+_NEURAL_SESSIONS: Dict[str, Tuple[ort.InferenceSession, str, str, bool, Optional[int], Optional[int], str]] = {}
+_NEURAL_FAIL_TS: Dict[str, float] = {}
+_NEURAL_RETRY_COOLDOWN_SEC = max(30.0, float(os.getenv("CELORA_NEURAL_RETRY_SEC", "300")))
 
 
 def _list_models():
     if not MODEL_DIR.exists():
         return []
     return sorted(p.stem for p in MODEL_DIR.glob("*.onnx"))
+
+
+def _ensure_neural_model(key: str) -> Optional[Path]:
+    """Download and cache a public ONNX model from Hugging Face Hub with graceful failure cooldown."""
+    if not NEURAL_ENABLED or key not in _NEURAL_MODEL_SPECS:
+        return None
+    with _NEURAL_LOCK:
+        cached = _NEURAL_PATHS.get(key)
+        if cached is not None and cached.exists():
+            return cached
+        last_fail = _NEURAL_FAIL_TS.get(key, 0.0)
+        if last_fail and (time.time() - last_fail) < _NEURAL_RETRY_COOLDOWN_SEC:
+            return None
+
+    repo_id, filename = _NEURAL_MODEL_SPECS[key]
+    local_override = MODEL_DIR / Path(filename).name
+    if local_override.exists():
+        with _NEURAL_LOCK:
+            _NEURAL_PATHS[key] = local_override
+        return local_override
+
+    try:
+        from huggingface_hub import hf_hub_download
+
+        NEURAL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        downloaded = Path(
+            hf_hub_download(
+                repo_id=repo_id,
+                filename=filename,
+                revision=_NEURAL_REVISIONS.get(key) or None,
+                cache_dir=str(NEURAL_CACHE_DIR),
+            )
+        )
+        if downloaded.exists():
+            with _NEURAL_LOCK:
+                _NEURAL_PATHS[key] = downloaded
+                _NEURAL_FAIL_TS.pop(key, None)
+            return downloaded
+    except Exception as exc:
+        logger.warning("Neural model '%s' (%s/%s) unavailable: %s", key, repo_id, filename, exc)
+        with _NEURAL_LOCK:
+            _NEURAL_FAIL_TS[key] = time.time()
+    return None
+
+
+def _get_neural_session(key: str):
+    """Return cached (sess, inp_name, out_name, is_nchw, fh, fw, inp_type) or None."""
+    if not NEURAL_ENABLED:
+        return None
+    with _NEURAL_LOCK:
+        if key in _NEURAL_SESSIONS:
+            return _NEURAL_SESSIONS[key]
+    model_path = _ensure_neural_model(key)
+    if model_path is None:
+        return None
+    try:
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2
+        opts.inter_op_num_threads = 1
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        sess = ort.InferenceSession(str(model_path), sess_options=opts, providers=["CPUExecutionProvider"])
+        inp = sess.get_inputs()[0]
+        out = sess.get_outputs()[0]
+        shape = inp.shape
+        is_nchw = len(shape) == 4 and (shape[1] == 3 or (shape[3] != 3))
+        if is_nchw:
+            fh = shape[2] if len(shape) == 4 and isinstance(shape[2], int) and shape[2] > 0 else None
+            fw = shape[3] if len(shape) == 4 and isinstance(shape[3], int) and shape[3] > 0 else None
+        else:
+            fh = shape[1] if len(shape) == 4 and isinstance(shape[1], int) and shape[1] > 0 else None
+            fw = shape[2] if len(shape) == 4 and isinstance(shape[2], int) and shape[2] > 0 else None
+        entry = (sess, inp.name, out.name, is_nchw, fh, fw, str(inp.type or "tensor(float)"))
+        with _NEURAL_LOCK:
+            _NEURAL_SESSIONS[key] = entry
+        return entry
+    except Exception as exc:
+        logger.warning("Failed to initialize ONNX session for '%s': %s", key, exc)
+        with _NEURAL_LOCK:
+            _NEURAL_FAIL_TS[key] = time.time()
+        return None
+
+
+def _prewarm_neural_models() -> None:
+    """Background warm-up so first user request does not pay model download."""
+    if not NEURAL_ENABLED:
+        return
+    for key in ("rmbg", "yunet", "sr", "face_restore"):
+        try:
+            if key == "yunet":
+                _ensure_neural_model(key)
+            else:
+                _get_neural_session(key)
+        except Exception as exc:  # never block startup
+            logger.warning("Neural pre-warm '%s' failed: %s", key, exc)
+
+
+def _start_neural_prewarm() -> None:
+    if not NEURAL_ENABLED:
+        return
+    if os.getenv("CELORA_NEURAL_PREWARM", "1").strip().lower() in ("0", "false", "no", "off"):
+        return
+    threading.Thread(target=_prewarm_neural_models, name="celora-neural-prewarm", daemon=True).start()
 
 
 def _get_session(style_id: str):
@@ -99,7 +239,6 @@ def run_onnx_bgr(img_bgr: np.ndarray, style_id: str, max_dim: int = 1024) -> np.
     return out_bgr
 
 
-
 MAX_B64_CHARS = 16 * 1024 * 1024  # ~12 MB raw image limit
 WORKER_SECRET = os.getenv('CELORA_WORKER_SECRET', '').strip()
 WORKER_REQUIRE_SECRET = os.getenv('CELORA_WORKER_REQUIRE_SECRET', 'False').strip().lower() in ('true', '1', 'yes')
@@ -163,6 +302,241 @@ def _decode_validated_b64(image_b64: str) -> np.ndarray:
         raise ValueError("Image dimensions exceed 25 MP safety limit.")
     return bgr
 
+
+# =============================================================================
+# Batch I: Neural ONNX Helpers (RMBG-1.4, YuNet, Real-ESRGAN x2, GFPGAN v1.4)
+# =============================================================================
+
+def _neural_subject_alpha_u8(img_bgr: np.ndarray) -> Optional[np.ndarray]:
+    """Hair-accurate subject matting via RMBG-1.4 INT8 ONNX (briaai/RMBG-1.4)."""
+    bundle = _get_neural_session("rmbg")
+    if bundle is None:
+        return None
+    sess, inp_name, out_name, is_nchw, fh, fw, inp_type = bundle
+    try:
+        orig_h, orig_w = img_bgr.shape[:2]
+        tw = int(fw or 1024)
+        th = int(fh or 1024)
+        rgb = cv2.cvtColor(cv2.resize(img_bgr, (tw, th), interpolation=cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB)
+        arr = (rgb.astype(np.float32) / 255.0) - 0.5
+        tensor = np.transpose(arr, (2, 0, 1))[None, ...] if is_nchw else arr[None, ...]
+        if "float16" in inp_type:
+            tensor = tensor.astype(np.float16)
+
+        pred = sess.run([out_name], {inp_name: tensor})[0]
+        mask = np.squeeze(pred).astype(np.float32)
+        if mask.ndim == 3:
+            mask = mask[0] if mask.shape[0] <= 4 else mask[..., 0]
+        if mask.ndim != 2:
+            return None
+
+        mn, mx = float(np.min(mask)), float(np.max(mask))
+        if mx - mn < 1e-5:
+            return None
+        norm = np.clip((mask - mn) / (mx - mn), 0.0, 1.0)
+        alpha = (norm * 255.0).astype(np.uint8)
+        if alpha.shape[:2] != (orig_h, orig_w):
+            alpha = cv2.resize(alpha, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
+        if np.count_nonzero(alpha > 127) < int(orig_h * orig_w * 0.004):
+            return None
+        return cv2.GaussianBlur(alpha, (3, 3), 0)
+    except Exception as exc:
+        logger.warning("RMBG-1.4 inference failed, falling back to GrabCut: %s", exc)
+        return None
+
+
+def _detect_faces_detailed(img_bgr: np.ndarray) -> List[Dict[str, object]]:
+    """
+    Detect faces with OpenCV YuNet ONNX (returns box + 5-point landmarks for eyes/nose/mouth),
+    falling back seamlessly to Haar Cascade if YuNet is unavailable.
+    """
+    h, w = img_bgr.shape[:2]
+    results: List[Dict[str, object]] = []
+
+    yunet_path = _ensure_neural_model("yunet")
+    if yunet_path is not None and hasattr(cv2, "FaceDetectorYN"):
+        try:
+            sc = min(1.0, 640.0 / float(max(h, w)))
+            dw = max(64, int(round(w * sc)))
+            dh = max(64, int(round(h * sc)))
+            small = cv2.resize(img_bgr, (dw, dh), interpolation=cv2.INTER_AREA) if sc < 1.0 else img_bgr
+            det = cv2.FaceDetectorYN.create(str(yunet_path), "", (dw, dh), 0.72, 0.3, 12)
+            _, faces_arr = det.detect(small)
+            if faces_arr is not None and len(faces_arr) > 0:
+                inv = 1.0 / sc
+                for row in faces_arr:
+                    fx = max(0, int(round(float(row[0]) * inv)))
+                    fy = max(0, int(round(float(row[1]) * inv)))
+                    fw = max(16, int(round(float(row[2]) * inv)))
+                    fh = max(16, int(round(float(row[3]) * inv)))
+                    fw = min(fw, w - fx)
+                    fh = min(fh, h - fy)
+                    if fw < 16 or fh < 16:
+                        continue
+                    landmarks = {
+                        "re": (float(row[4]) * inv, float(row[5]) * inv),
+                        "le": (float(row[6]) * inv, float(row[7]) * inv),
+                        "nose": (float(row[8]) * inv, float(row[9]) * inv),
+                        "rm": (float(row[10]) * inv, float(row[11]) * inv),
+                        "lm": (float(row[12]) * inv, float(row[13]) * inv),
+                    }
+                    results.append({"box": (fx, fy, fw, fh), "landmarks": landmarks})
+                if results:
+                    results.sort(key=lambda d: d["box"][2] * d["box"][3], reverse=True)
+                    return results
+        except Exception as exc:
+            logger.warning("YuNet face detection failed, falling back to Haar: %s", exc)
+
+    # Haar Cascade fallback
+    try:
+        clf = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+        if not clf.empty():
+            gray_f = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+            sc = min(1.0, 640.0 / float(max(h, w)))
+            sm = cv2.resize(gray_f, (max(32, int(w * sc)), max(32, int(h * sc)))) if sc < 1.0 else gray_f
+            for (fx, fy, fw, fh) in clf.detectMultiScale(sm, scaleFactor=1.12, minNeighbors=4, minSize=(28, 28)):
+                results.append({
+                    "box": (int(round(fx / sc)), int(round(fy / sc)), int(round(fw / sc)), int(round(fh / sc))),
+                    "landmarks": None,
+                })
+    except Exception:
+        pass
+    return results
+
+
+def _run_sr_tile(bundle, tile_bgr: np.ndarray) -> np.ndarray:
+    sess, inp_name, out_name, is_nchw, _, _, inp_type = bundle
+    rgb = cv2.cvtColor(tile_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    tensor = np.transpose(rgb, (2, 0, 1))[None, ...] if is_nchw else rgb[None, ...]
+    if "float16" in inp_type:
+        tensor = tensor.astype(np.float16)
+    out = sess.run([out_name], {inp_name: tensor})[0][0].astype(np.float32)
+    if is_nchw:
+        out = np.transpose(out, (1, 2, 0))
+    out_rgb = np.clip(out * 255.0, 0.0, 255.0).astype(np.uint8)
+    return cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR)
+
+
+def _run_neural_sr_pass_2x(bundle, img_bgr: np.ndarray, tile_size: int = 256, overlap: int = 16, deadline: Optional[float] = None) -> np.ndarray:
+    """Memory-safe tiled 2x Real-ESRGAN ONNX pass with overlap cropping (zero seams)."""
+    h, w = img_bgr.shape[:2]
+    scale = 2
+    out = np.zeros((h * scale, w * scale, 3), dtype=np.uint8)
+    for y in range(0, h, tile_size):
+        for x in range(0, w, tile_size):
+            if deadline is not None and time.monotonic() > deadline:
+                raise TimeoutError("neural SR budget exceeded")
+            x_end = min(x + tile_size, w)
+            y_end = min(y + tile_size, h)
+            x_pad1 = max(0, x - overlap)
+            y_pad1 = max(0, y - overlap)
+            x_pad2 = min(w, x_end + overlap)
+            y_pad2 = min(h, y_end + overlap)
+
+            tile = img_bgr[y_pad1:y_pad2, x_pad1:x_pad2]
+            sr_tile = _run_sr_tile(bundle, tile)
+
+            # Determine exact actual scale factor from model output
+            th, tw = tile.shape[:2]
+            sh, sw = sr_tile.shape[:2]
+            if sh != th * scale or sw != tw * scale:
+                sr_tile = cv2.resize(sr_tile, (tw * scale, th * scale), interpolation=cv2.INTER_CUBIC)
+
+            crop_x1 = (x - x_pad1) * scale
+            crop_y1 = (y - y_pad1) * scale
+            crop_x2 = crop_x1 + (x_end - x) * scale
+            crop_y2 = crop_y1 + (y_end - y) * scale
+            out[y * scale:y_end * scale, x * scale:x_end * scale] = sr_tile[crop_y1:crop_y2, crop_x1:crop_x2]
+    return out
+
+
+def _run_neural_sr_bgr(img_bgr: np.ndarray, scale: int, target_w: int, target_h: int) -> Optional[np.ndarray]:
+    """Run Real-ESRGAN x2 ONNX (1 pass for 2x, up to 2 passes for 4x within CPU latency budget)."""
+    bundle = _get_neural_session("sr")
+    if bundle is None:
+        return None
+    try:
+        max_in_dim = max(384, int(os.getenv("CELORA_SR_MAX_IN_DIM", "768")))
+        h, w = img_bgr.shape[:2]
+        work = img_bgr
+        if max(h, w) > max_in_dim:
+            r = max_in_dim / float(max(h, w))
+            work = cv2.resize(img_bgr, (max(32, int(round(w * r))), max(32, int(round(h * r)))), interpolation=cv2.INTER_AREA)
+
+        budget = max(5.0, float(os.getenv("CELORA_SR_BUDGET_SEC", "40")))
+        deadline = time.monotonic() + budget
+        up = _run_neural_sr_pass_2x(bundle, work, deadline=deadline)
+        if scale >= 4 and max(up.shape[:2]) <= 1024 and time.monotonic() < deadline:
+            up = _run_neural_sr_pass_2x(bundle, up, deadline=deadline)
+
+        if (up.shape[1], up.shape[0]) != (target_w, target_h):
+            interp = cv2.INTER_LANCZOS4 if target_w >= up.shape[1] else cv2.INTER_AREA
+            up = cv2.resize(up, (target_w, target_h), interpolation=interp)
+        return up
+    except Exception as exc:
+        logger.warning("Real-ESRGAN ONNX failed, falling back to Lanczos4: %s", exc)
+        return None
+
+
+def _restore_faces_neural_bgr(img_bgr: np.ndarray, fidelity: float = 0.65) -> np.ndarray:
+    """
+    Restore facial detail with GFPGAN v1.4 ONNX (512x512 crops) blended with feathered elliptical masks
+    so faces stay crisp and natural without plastic artifacts or square seams.
+    """
+    bundle = _get_neural_session("face_restore")
+    if bundle is None:
+        return img_bgr
+    faces = _detect_faces_detailed(img_bgr)
+    if not faces:
+        return img_bgr
+
+    sess, inp_name, out_name, is_nchw, fh_m, fw_m, inp_type = bundle
+    model_size = int(fw_m or 512)
+    fidelity = max(0.2, min(0.95, float(os.getenv("CELORA_FACE_FIDELITY", str(fidelity)))))
+    h, w = img_bgr.shape[:2]
+    out = img_bgr.copy()  # uint8; float math only per face crop (no full-frame float32)
+
+    for face in faces[:6]:
+        fx, fy, fw, fh = face["box"]
+        if min(fw, fh) < 32:
+            continue
+        cx = fx + fw * 0.5
+        cy = fy + fh * 0.48
+        side = int(round(max(fw, fh) * 1.48))
+        x1 = max(0, int(round(cx - side * 0.5)))
+        y1 = max(0, int(round(cy - side * 0.5)))
+        x2 = min(w, int(round(cx + side * 0.5)))
+        y2 = min(h, int(round(cy + side * 0.5)))
+        cw, ch = x2 - x1, y2 - y1
+        if cw < 32 or ch < 32:
+            continue
+        try:
+            crop = img_bgr[y1:y2, x1:x2]
+            resized = cv2.resize(crop, (model_size, model_size), interpolation=cv2.INTER_LINEAR)
+            rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 127.5 - 1.0
+            tensor = np.transpose(rgb, (2, 0, 1))[None, ...] if is_nchw else rgb[None, ...]
+            if "float16" in inp_type:
+                tensor = tensor.astype(np.float16)
+
+            pred = sess.run([out_name], {inp_name: tensor})[0][0].astype(np.float32)
+            if is_nchw:
+                pred = np.transpose(pred, (1, 2, 0))
+            restored_rgb = np.clip((pred + 1.0) * 127.5, 0.0, 255.0).astype(np.uint8)
+            restored_bgr = cv2.resize(cv2.cvtColor(restored_rgb, cv2.COLOR_RGB2BGR), (cw, ch), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+
+            mask = np.zeros((ch, cw), dtype=np.float32)
+            cv2.ellipse(mask, (cw // 2, ch // 2), (int(cw * 0.44), int(ch * 0.46)), 0, 0, 360, 1.0, -1)
+            k = max(11, int(round(min(cw, ch) * 0.16)) | 1)
+            mask = cv2.GaussianBlur(mask, (k, k), 0)[..., None] * fidelity
+            region = out[y1:y2, x1:x2].astype(np.float32)
+            out[y1:y2, x1:x2] = np.clip(region * (1.0 - mask) + restored_bgr * mask, 0, 255).astype(np.uint8)
+        except Exception as exc:
+            logger.warning("GFPGAN face crop restore skipped: %s", exc)
+            continue
+
+    return out
+
+
 def stylize_b64(image_b64: str, style_id: str, max_dim: int = 1024, request: gr.Request = None) -> str:
     _verify_worker_auth(request)
     bgr = _decode_validated_b64(image_b64)
@@ -177,10 +551,11 @@ def stylize_b64(image_b64: str, style_id: str, max_dim: int = 1024, request: gr.
         raise RuntimeError("Failed to encode stylized output.")
     return base64.b64encode(enc.tobytes()).decode("ascii")
 
+
 def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int = 20, request: gr.Request = None) -> str:
     """
-    16GB RAM Super-Resolution Upscale (2x HD or 4x Ultra up to 4096px).
-    Runs on Space CPU RAM (uses zero ZeroGPU or API daily quota).
+    16GB RAM Neural Super-Resolution Upscale (Real-ESRGAN x2 + GFPGAN v1.4 face restore, up to 4096px).
+    Automatically falls back to Lanczos4 + detailEnhance if ONNX models are unavailable.
     """
     _verify_worker_auth(request)
     bgr = _decode_validated_b64(image_b64)
@@ -191,8 +566,8 @@ def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int 
 
     work = bgr
     if denoise > 0:
-        h_lum = max(3, int(round(3 + (denoise / 100.0) * 8)))
-        h_col = max(3, int(round(3 + (denoise / 100.0) * 10)))
+        h_lum = max(3, int(round(3 + (denoise / 100.0) * 6)))
+        h_col = max(3, int(round(3 + (denoise / 100.0) * 8)))
         work = cv2.fastNlMeansDenoisingColored(work, None, h_lum, h_col, 7, 15)
 
     h, w = work.shape[:2]
@@ -203,7 +578,11 @@ def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int 
         target_w = max(w, int(round(target_w * r)))
         target_h = max(h, int(round(target_h * r)))
 
-    if scale == 4 and target_w > w * 2:
+    neural_up = _run_neural_sr_bgr(work, scale=scale, target_w=target_w, target_h=target_h)
+    used_neural_sr = neural_up is not None
+    if used_neural_sr:
+        up = neural_up
+    elif scale == 4 and target_w > w * 2:
         mid_w = int(round((w + target_w) * 0.5))
         mid_h = int(round((h + target_h) * 0.5))
         up = cv2.resize(work, (mid_w, mid_h), interpolation=cv2.INTER_LANCZOS4)
@@ -212,10 +591,16 @@ def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int 
     else:
         up = cv2.resize(work, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
 
+    # Face restore only after successful neural SR and within size cap;
+    # otherwise user already waited for fallback — do not add GFPGAN latency/memory.
+    face_max = max(1024, int(os.getenv("CELORA_FACE_MAX_DIM", "3072")))
+    if used_neural_sr and max(up.shape[:2]) <= face_max:
+        up = _restore_faces_neural_bgr(up, fidelity=0.65)
+
     if sharpen > 0:
         lab = cv2.cvtColor(up, cv2.COLOR_BGR2LAB).astype(np.float32)
         l_ch = lab[..., 0]
-        amt = (sharpen / 100.0) * 1.2
+        amt = (sharpen / 100.0) * (0.75 if used_neural_sr else 1.2)
         lab[..., 0] = np.clip(
             l_ch + (l_ch - cv2.GaussianBlur(l_ch, (0, 0), 1.15)) * amt
                  + (l_ch - cv2.GaussianBlur(l_ch, (0, 0), 2.6)) * (amt * 0.35),
@@ -233,6 +618,11 @@ def upscale_b64(image_b64: str, scale: int = 2, sharpen: int = 35, denoise: int 
 
 
 def _subject_alpha_u8(img_bgr: np.ndarray) -> np.ndarray:
+    """Subject alpha mask: tries RMBG-1.4 INT8 ONNX first, falls back cleanly to GrabCut."""
+    neural_alpha = _neural_subject_alpha_u8(img_bgr)
+    if neural_alpha is not None:
+        return neural_alpha
+
     orig_h, orig_w = img_bgr.shape[:2]
     scale = min(1.0, 480.0 / float(max(orig_h, orig_w)))
     work_w, work_h = max(32, int(round(orig_w * scale))), max(32, int(round(orig_h * scale)))
@@ -265,6 +655,77 @@ def _subject_alpha_u8(img_bgr: np.ndarray) -> np.ndarray:
     if (work_w, work_h) != (orig_w, orig_h):
         alpha = cv2.resize(alpha, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
     return alpha
+
+
+def auto_mask_b64(image_b64: str, target: str = "subject", request: gr.Request = None) -> str:
+    """
+    16GB RAM Neural Smart Auto-Mask (subject | background | sky).
+    Returns base64 grayscale PNG (255 = masked region, 0 = excluded).
+    """
+    _verify_worker_auth(request)
+    bgr = _decode_validated_b64(image_b64)
+    target = (target or "subject").strip().lower()
+    if target not in ("subject", "background", "sky"):
+        target = "subject"
+
+    orig_h, orig_w = bgr.shape[:2]
+    subj_alpha = _subject_alpha_u8(bgr)
+
+    if target == "subject":
+        alpha = subj_alpha
+    elif target == "background":
+        alpha = 255 - subj_alpha
+    else:
+        # Sky mask refined by subtracting neural foreground subject
+        scale = min(1.0, 480.0 / float(max(orig_h, orig_w)))
+        work_w = max(32, int(round(orig_w * scale)))
+        work_h = max(32, int(round(orig_h * scale)))
+        work = cv2.resize(bgr, (work_w, work_h), interpolation=cv2.INTER_AREA) if scale < 1.0 else bgr
+
+        hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
+        gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
+        grad = cv2.magnitude(cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3))
+        low_grad = grad < 38.0
+        h_ch, s_ch, v_ch = cv2.split(hsv)
+        blue_sky = (h_ch >= 85) & (h_ch <= 135) & (s_ch >= 22) & (v_ch >= 75)
+        overcast_sky = (s_ch <= 55) & (v_ch >= 145)
+        sunset_sky = ((h_ch <= 30) | (h_ch >= 155)) & (v_ch >= 120) & (s_ch >= 25)
+        cand = ((blue_sky | overcast_sky | sunset_sky) & low_grad).astype(np.uint8) * 255
+        cand[int(work_h * 0.78):, :] = 0
+        cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        sky_mask = np.zeros((work_h, work_w), dtype=np.uint8)
+        top_band = max(4, int(work_h * 0.10))
+        top_labels = set(np.unique(labels[:top_band, :])) - {0}
+        min_area = int(work_h * work_w * 0.015)
+        for lbl in top_labels:
+            if stats[lbl, cv2.CC_STAT_AREA] >= min_area:
+                sky_mask[labels == lbl] = 255
+
+        if not np.any(sky_mask):
+            yy = np.linspace(1.0, 0.0, work_h, dtype=np.float32)[:, None]
+            sky_alpha = np.repeat((np.clip((yy - 0.55) / 0.45, 0.0, 1.0) * 255.0).astype(np.uint8), work_w, axis=1)
+        else:
+            sky_alpha = cv2.GaussianBlur(sky_mask, (11, 11), 0)
+
+        if (work_w, work_h) != (orig_w, orig_h):
+            sky_alpha = cv2.resize(sky_alpha, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
+        alpha = np.clip(sky_alpha.astype(np.float32) * (1.0 - subj_alpha.astype(np.float32) / 255.0), 0, 255).astype(np.uint8)
+
+    out_scale = min(1.0, 768.0 / float(max(orig_h, orig_w)))
+    out_w = max(32, int(round(orig_w * out_scale)))
+    out_h = max(32, int(round(orig_h * out_scale)))
+    if (out_w, out_h) != (orig_w, orig_h):
+        alpha = cv2.resize(alpha, (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+
+    ok, enc = cv2.imencode(".png", alpha)
+    if not ok:
+        raise RuntimeError("Failed to encode auto-mask PNG.")
+    out_b64 = base64.b64encode(enc.tobytes()).decode("ascii")
+    del bgr, subj_alpha, alpha
+    gc.collect()
+    return out_b64
 
 
 def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 28, request: gr.Request = None) -> str:
@@ -312,7 +773,7 @@ def bg_studio_b64(image_b64: str, bg_mode: str = "bokeh", blur_strength: int = 2
 
 
 def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: int = 15, eyes: int = 25, teeth: int = 15, request: gr.Request = None) -> str:
-    """16GB RAM Skin & Face-Aware Portrait Retouch (zero API quota)."""
+    """16GB RAM Skin & YuNet Landmark-Aware Portrait Retouch (zero API quota)."""
     _verify_worker_auth(request)
     bgr = _decode_validated_b64(image_b64)
 
@@ -325,17 +786,7 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
     h, w = bgr.shape[:2]
     out = bgr.astype(np.float32)
 
-    faces = []
-    try:
-        clf = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-        if not clf.empty():
-            gray_f = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-            sc = min(1.0, 640.0 / float(max(h, w)))
-            sm = cv2.resize(gray_f, (max(32, int(w * sc)), max(32, int(h * sc)))) if sc < 1.0 else gray_f
-            for (fx, fy, fw, fh) in clf.detectMultiScale(sm, scaleFactor=1.12, minNeighbors=4, minSize=(28, 28)):
-                faces.append((int(round(fx / sc)), int(round(fy / sc)), int(round(fw / sc)), int(round(fh / sc))))
-    except Exception:
-        pass
+    face_dets = _detect_faces_detailed(bgr)
 
     ycrcb = cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb)
     skin_bin = cv2.inRange(ycrcb, np.array([35, 132, 76], dtype=np.uint8), np.array([250, 178, 130], dtype=np.uint8))
@@ -358,8 +809,9 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
 
     if brighten > 0:
         fm = np.zeros((h, w), dtype=np.float32)
-        if faces:
-            for (fx, fy, fw, fh) in faces:
+        if face_dets:
+            for fd in face_dets:
+                fx, fy, fw, fh = fd["box"]
                 cv2.ellipse(fm, (fx + fw // 2, fy + fh // 2), (int(fw * 0.62), int(fh * 0.72)), 0, 0, 360, 1.0, -1)
             fm = cv2.GaussianBlur(fm, (0, 0), max(9, int(min(h, w) * 0.03)))[..., None]
         else:
@@ -368,22 +820,50 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
         lifted[..., 2] += (brighten / 100.0) * 3.0
         out = out * (1.0 - fm) + lifted * fm
 
-    if faces and (eyes > 0 or teeth > 0):
+    if face_dets and (eyes > 0 or teeth > 0):
         cur_u8 = np.clip(out, 0, 255).astype(np.uint8)
-        for (fx, fy, fw, fh) in faces:
+        for fd in face_dets:
+            fx, fy, fw, fh = fd["box"]
+            lm = fd.get("landmarks")
             if eyes > 0:
-                ex1, ex2 = max(0, fx + int(fw * 0.14)), min(w, fx + int(fw * 0.86))
-                ey1, ey2 = max(0, fy + int(fh * 0.22)), min(h, fy + int(fh * 0.50))
-                if ex2 > ex1 + 8 and ey2 > ey1 + 8:
-                    roi = cur_u8[ey1:ey2, ex1:ex2].astype(np.float32)
-                    sharp = np.clip(roi + (roi - cv2.GaussianBlur(roi, (0, 0), 1.6)) * ((eyes / 100.0) * 0.85) + (eyes / 100.0) * 5.0, 0, 255)
-                    em = np.zeros((ey2 - ey1, ex2 - ex1), dtype=np.float32)
-                    cv2.ellipse(em, ((ex2 - ex1) // 2, (ey2 - ey1) // 2), ((ex2 - ex1) // 2, (ey2 - ey1) // 2), 0, 0, 360, 1.0, -1)
-                    em = cv2.GaussianBlur(em, (9, 9), 0)[..., None]
-                    out[ey1:ey2, ex1:ex2] = out[ey1:ey2, ex1:ex2] * (1.0 - em) + sharp * em
+                if lm and "re" in lm and "le" in lm:
+                    rx, ry = lm["re"]
+                    lx, ly = lm["le"]
+                    iod = max(12.0, float(np.hypot(lx - rx, ly - ry)))
+                    erx = max(6, int(round(iod * 0.34)))
+                    ery = max(4, int(round(iod * 0.22)))
+                    for (ecx, ecy) in ((rx, ry), (lx, ly)):
+                        ex1, ex2 = max(0, int(round(ecx - erx))), min(w, int(round(ecx + erx)))
+                        ey1, ey2 = max(0, int(round(ecy - ery))), min(h, int(round(ecy + ery)))
+                        if ex2 > ex1 + 6 and ey2 > ey1 + 6:
+                            roi = cur_u8[ey1:ey2, ex1:ex2].astype(np.float32)
+                            sharp = np.clip(roi + (roi - cv2.GaussianBlur(roi, (0, 0), 1.4)) * ((eyes / 100.0) * 0.90) + (eyes / 100.0) * 5.0, 0, 255)
+                            em = np.zeros((ey2 - ey1, ex2 - ex1), dtype=np.float32)
+                            cv2.ellipse(em, ((ex2 - ex1) // 2, (ey2 - ey1) // 2), (max(2, (ex2 - ex1) // 2), max(2, (ey2 - ey1) // 2)), 0, 0, 360, 1.0, -1)
+                            em = cv2.GaussianBlur(em, (7, 7), 0)[..., None]
+                            out[ey1:ey2, ex1:ex2] = out[ey1:ey2, ex1:ex2] * (1.0 - em) + sharp * em
+                else:
+                    ex1, ex2 = max(0, fx + int(fw * 0.14)), min(w, fx + int(fw * 0.86))
+                    ey1, ey2 = max(0, fy + int(fh * 0.22)), min(h, fy + int(fh * 0.50))
+                    if ex2 > ex1 + 8 and ey2 > ey1 + 8:
+                        roi = cur_u8[ey1:ey2, ex1:ex2].astype(np.float32)
+                        sharp = np.clip(roi + (roi - cv2.GaussianBlur(roi, (0, 0), 1.6)) * ((eyes / 100.0) * 0.85) + (eyes / 100.0) * 5.0, 0, 255)
+                        em = np.zeros((ey2 - ey1, ex2 - ex1), dtype=np.float32)
+                        cv2.ellipse(em, ((ex2 - ex1) // 2, (ey2 - ey1) // 2), ((ex2 - ex1) // 2, (ey2 - ey1) // 2), 0, 0, 360, 1.0, -1)
+                        em = cv2.GaussianBlur(em, (9, 9), 0)[..., None]
+                        out[ey1:ey2, ex1:ex2] = out[ey1:ey2, ex1:ex2] * (1.0 - em) + sharp * em
             if teeth > 0:
-                mx1, mx2 = max(0, fx + int(fw * 0.25)), min(w, fx + int(fw * 0.75))
-                my1, my2 = max(0, fy + int(fh * 0.65)), min(h, fy + int(fh * 0.90))
+                if lm and "rm" in lm and "lm" in lm:
+                    rmx, rmy = lm["rm"]
+                    lmx, lmy = lm["lm"]
+                    mcx, mcy = (rmx + lmx) * 0.5, (rmy + lmy) * 0.5
+                    mw = max(14.0, float(np.hypot(lmx - rmx, lmy - rmy)) * 1.15)
+                    mh = max(10.0, mw * 0.52)
+                    mx1, mx2 = max(0, int(round(mcx - mw * 0.5))), min(w, int(round(mcx + mw * 0.5)))
+                    my1, my2 = max(0, int(round(mcy - mh * 0.5))), min(h, int(round(mcy + mh * 0.5)))
+                else:
+                    mx1, mx2 = max(0, fx + int(fw * 0.25)), min(w, fx + int(fw * 0.75))
+                    my1, my2 = max(0, fy + int(fh * 0.65)), min(h, fy + int(fh * 0.90))
                 if mx2 > mx1 + 8 and my2 > my1 + 8:
                     hsv_m = cv2.cvtColor(np.clip(out[my1:my2, mx1:mx2], 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32)
                     tc = cv2.GaussianBlur(((hsv_m[..., 2] > 145) & (hsv_m[..., 1] < 95)).astype(np.float32), (5, 5), 0)
@@ -396,7 +876,7 @@ def retouch_b64(image_b64: str, smooth: int = 35, blemish: int = 25, brighten: i
     out_b64 = base64.b64encode(enc.tobytes()).decode("ascii")
     del bgr, out
     gc.collect()
-    return json.dumps({"image_b64": out_b64, "faces": len(faces)})
+    return json.dumps({"image_b64": out_b64, "faces": len(face_dets)})
 
 
 @spaces.GPU(duration=15)
@@ -432,7 +912,6 @@ with gr.Blocks(title="Celora ONNX 16GB Engine") as demo:
         api_name="stylize",
     )
 
-
     # Hidden fast Base64 Upscale API endpoint called by Render (/gradio_api/call/upscale)
     up_in_b64 = gr.Textbox(visible=False)
     up_in_scale = gr.Number(value=2, visible=False)
@@ -447,7 +926,6 @@ with gr.Blocks(title="Celora ONNX 16GB Engine") as demo:
         api_name="upscale",
     )
 
-
     # Hidden fast Base64 Background Studio endpoint (/gradio_api/call/bg_studio)
     bg_in_b64 = gr.Textbox(visible=False)
     bg_in_mode = gr.Textbox(value="bokeh", visible=False)
@@ -459,6 +937,18 @@ with gr.Blocks(title="Celora ONNX 16GB Engine") as demo:
         inputs=[bg_in_b64, bg_in_mode, bg_in_blur],
         outputs=bg_out_b64,
         api_name="bg_studio",
+    )
+
+    # Hidden fast Base64 Smart Auto-Mask endpoint (/gradio_api/call/auto_mask)
+    am_in_b64 = gr.Textbox(visible=False)
+    am_in_target = gr.Textbox(value="subject", visible=False)
+    am_out_b64 = gr.Textbox(visible=False)
+    am_trigger = gr.Button(visible=False)
+    am_trigger.click(
+        auto_mask_b64,
+        inputs=[am_in_b64, am_in_target],
+        outputs=am_out_b64,
+        api_name="auto_mask",
     )
 
     # Hidden fast Base64 Portrait Retouch endpoint (/gradio_api/call/retouch)
@@ -478,4 +968,5 @@ with gr.Blocks(title="Celora ONNX 16GB Engine") as demo:
     )
 
 if __name__ == "__main__":
+    _start_neural_prewarm()
     demo.launch()

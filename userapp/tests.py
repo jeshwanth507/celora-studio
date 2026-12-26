@@ -1981,3 +1981,34 @@ class Batch6RegressionTests(TestCase):
         ):
             self.assertIn(asset, sw)
         self.assertTrue((Path(settings.BASE_DIR) / "assets" / "static" / "icon-512.png").is_file())
+
+
+class BatchINeuralFallbackTests(TestCase):
+    """Batch I: auto-mask must fall back to local OpenCV when worker fails."""
+
+    def _img(self):
+        import numpy as np
+        img = np.full((120, 160, 3), 180, dtype=np.uint8)
+        img[30:90, 50:110] = (40, 60, 200)
+        return img
+
+    def test_auto_mask_worker_none_falls_back(self):
+        from unittest.mock import patch
+        from userapp.cartoon_engine import generate_auto_mask_png
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value=None):
+            out = generate_auto_mask_png(self._img(), target="subject")
+        self.assertTrue(out.startswith(b"\x89PNG"))
+
+    def test_auto_mask_worker_garbage_falls_back(self):
+        from unittest.mock import patch
+        from userapp.cartoon_engine import generate_auto_mask_png
+        with patch("userapp.cartoon_engine._call_hf_space_fn", return_value="!!!not-base64!!!"):
+            out = generate_auto_mask_png(self._img(), target="subject")
+        self.assertTrue(out.startswith(b"\x89PNG"))
+
+    def test_auto_mask_worker_raises_falls_back(self):
+        from unittest.mock import patch
+        from userapp.cartoon_engine import generate_auto_mask_png
+        with patch("userapp.cartoon_engine._call_hf_space_fn", side_effect=RuntimeError("down")):
+            out = generate_auto_mask_png(self._img(), target="sky")
+        self.assertTrue(out.startswith(b"\x89PNG"))

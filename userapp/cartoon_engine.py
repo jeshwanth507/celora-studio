@@ -1276,16 +1276,44 @@ def check_video_duration(input_path: Path, max_seconds: float = 12.0) -> Tuple[f
 # Phase 2: Smart Auto-Masks (Subject / Sky / Background) & Generative Remove
 # =============================================================================
 
-def generate_auto_mask_png(img_bgr: np.ndarray, target: str = "subject") -> bytes:
+def generate_auto_mask_png(img_bgr: np.ndarray, target: str = "subject", use_worker: bool = True) -> bytes:
     """
-    Fast CPU-friendly Smart Auto-Masking (Subject, Sky, Background).
+    Smart Auto-Masking (Subject, Sky, Background) with 16GB HF Space neural RMBG-1.4 offload
+    and fast local OpenCV fallback when the worker is unavailable.
     Returns grayscale PNG bytes (255 = masked region, 0 = excluded) with feathered edges.
     """
+    import base64
+
     target = (target or "subject").strip().lower()
     if target not in ("subject", "sky", "background"):
         target = "subject"
 
     orig_h, orig_w = img_bgr.shape[:2]
+
+    # 1. Try 16GB Hugging Face Space neural RMBG-1.4 auto-mask first (zero Render RAM)
+    if use_worker:
+        try:
+            send_bgr = img_bgr
+            if max(orig_h, orig_w) > 1024:
+                s0 = 1024.0 / float(max(orig_h, orig_w))
+                send_bgr = cv2.resize(
+                    img_bgr,
+                    (max(32, int(round(orig_w * s0))), max(32, int(round(orig_h * s0)))),
+                    interpolation=cv2.INTER_AREA,
+                )
+            ok_e, enc_in = cv2.imencode(".jpg", send_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+            if ok_e:
+                b64_in = base64.b64encode(enc_in.tobytes()).decode("ascii")
+                res_b64 = _call_hf_space_fn("auto_mask", [b64_in, target], timeout_sec=45)
+                if res_b64:
+                    if "," in res_b64:
+                        res_b64 = res_b64.split(",", 1)[1]
+                    raw_out = base64.b64decode(res_b64)
+                    dec = cv2.imdecode(np.frombuffer(raw_out, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+                    if dec is not None and dec.size > 0:
+                        return raw_out
+        except Exception as exc:
+            logger.warning("16GB Space auto-mask offload unavailable (%s); using local OpenCV fallback.", exc)
     max_work = 480
     scale = min(1.0, max_work / float(max(orig_h, orig_w)))
     work_w = max(32, int(round(orig_w * scale)))
