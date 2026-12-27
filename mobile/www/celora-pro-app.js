@@ -86,7 +86,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.5';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.6';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');

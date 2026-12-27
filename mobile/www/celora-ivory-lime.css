@@ -251,8 +251,8 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .toast-pill{background:#F
 .tab-view{padding-bottom:calc(var(--safe-bottom,0px) + 112px)!important}
 
 /* Audit round 2: Privacy card contrast, Style card star size, single-row Hero buttons */
-.celora-privacy-card,.celora-privacy-card *{color:#3A3D36!important}
-.celora-privacy-card strong,.celora-privacy-card b,.celora-privacy-card .cpc-title{color:#08090B!important}
+html[data-theme="light"] .celora-privacy-card,html[data-theme="light"] .celora-privacy-card *{color:#3A3D36!important}
+html[data-theme="light"] .celora-privacy-card strong,html[data-theme="light"] .celora-privacy-card b,html[data-theme="light"] .celora-privacy-card .cpc-title{color:#08090B!important}
 .celora-style-fav,.style-card button[class*="fav"]{width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;padding:0!important;font-size:12px!important;top:6px!important;right:6px!important;background:rgba(8,9,11,.56)!important;color:#FAF8F3!important;border:1px solid rgba(255,255,255,.22)!important;backdrop-filter:blur(6px)}
 .celora-style-fav.is-fav,.style-card button[class*="fav"].is-fav{color:#CDF22B!important;border-color:rgba(205,242,43,.65)!important;background:rgba(8,9,11,.78)!important}
 .home-hero-actions{gap:5px!important;margin-top:8px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
@@ -300,3 +300,99 @@ html[data-theme="light"] #shareSheet input[type="text"]::placeholder{color:#5A5D
 body.sheet-open{overflow:hidden!important}
 .celora-load-more-btn{display:block;margin:14px auto 8px;padding:9px 20px;border-radius:999px;font-size:12.5px;font-weight:700;background:rgba(205,242,43,.16);color:#CDF22B;border:1px solid rgba(205,242,43,.42);cursor:pointer}
 html[data-theme="light"] .celora-load-more-btn{background:rgba(205,242,43,.28);color:#08090B;border-color:#4A6400}
+/* ===== v2.1.6 Universal Multi-Device Responsive Fix (Phone / Landscape / Tablet / Desktop) ===== */
+
+/* 1. Dark Mode fixes: Privacy Card, Empty Drop Card, Open Photo tile icon, Sample CTA */
+html[data-theme="dark"] .celora-privacy-card{background:#14171D!important;border:1px solid rgba(250,248,243,.12)!important;color:#D4D7CE!important}
+html[data-theme="dark"] .celora-privacy-card *{color:#B8BCB2!important}
+html[data-theme="dark"] .celora-privacy-card strong,html[data-theme="dark"] .celora-privacy-card b,html[data-theme="dark"] .celora-privacy-card .cpc-title{color:#FAF8F3!important}
+html[data-theme="dark"] .celora-privacy-card button{color:#FAF8F3!important;border-color:rgba(250,248,243,.16)!important}
+html[data-theme="dark"] .celora-empty-drop{background:#14171D!important;border:1px dashed rgba(250,248,243,.20)!important;color:#FAF8F3!important}
+html[data-theme="dark"] .celora-empty-drop h3,html[data-theme="dark"] .celora-empty-drop strong{color:#FAF8F3!important}
+html[data-theme="dark"] .celora-empty-drop p{color:#B8BCB2!important}
+html[data-theme="dark"] .start-box{background:#14171D!important;border-color:rgba(250,248,243,.12)!important}
+html[data-theme="dark"] .start-box svg{color:#FAF8F3!important;opacity:.85!important}
+html[data-theme="dark"] .start-label{color:#D4D7CE!important}
+.celora-sample-btn{border:1px solid rgba(205,242,43,.48)!important;color:#CDF22B!important;background:rgba(8,9,11,.56)!important}
+
+/* 2. Hero image framing: keep subject face visible across all aspect ratios */
+.home-hero img{object-fit:cover!important;object-position:center 22%!important}
+
+/* 3. Bottom Dock: Fix off-screen left-shift collision on all viewports */
+.bottom-dock{
+  left:12px!important;
+  right:12px!important;
+  width:auto!important;
+  max-width:none!important;
+  transform:none!important;
+}
+
+/* 4. Tablet Portrait & Small Landscape (>= 640px) */
+@media (min-width: 640px){
+  .tab-view,.view-pane{max-width:1120px;margin-left:auto;margin-right:auto}
+  .top-bar{max-width:1120px;margin-left:auto;margin-right:auto;width:100%}
+  .home-intro h1,.page-intro h1{max-width:none!important;font-size:28px!important}
+  .home-hero img{height:210px!important;object-position:center 20%!important}
+  .start-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px!important}
+  .start-box{aspect-ratio:1/1!important;max-height:132px!important}
+  .masonry-grid{column-count:3!important;column-gap:12px!important}
+  .photo-grid,.photo-grid.justified{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important;gap:10px!important}
+  .bottom-dock{
+    left:50%!important;
+    right:auto!important;
+    width:min(520px,calc(100vw - 32px))!important;
+    max-width:520px!important;
+    transform:translateX(-50%)!important;
+    bottom:calc(var(--safe-bottom,0px) + 12px)!important;
+  }
+  .split-fab{right:24px!important;bottom:calc(var(--safe-bottom,0px) + 82px)!important}
+  .sheet-backdrop:not(.fullscreen) .sheet-panel{
+    max-width:540px!important;
+    margin-left:auto!important;
+    margin-right:auto!important;
+    max-height:88dvh!important;
+  }
+  .sheet-backdrop.fullscreen .sheet-panel{
+    max-width:680px!important;
+    margin:20px auto!important;
+    border-radius:24px!important;
+    max-height:calc(100dvh - 40px)!important;
+  }
+}
+
+/* 5. Tablet Landscape & Desktop (>= 1024px) */
+@media (min-width: 1024px){
+  .home-hero img{height:248px!important;object-position:center 18%!important}
+  .home-hero-copy{padding:32px 24px 18px!important}
+  .home-hero-copy strong{font-size:22px!important}
+  .home-hero-copy span{font-size:13.5px!important}
+  .home-hero-actions button,.home-hero-actions a{padding:8px 16px!important;font-size:12.5px!important;min-height:36px!important}
+  .start-grid{gap:12px!important}
+  .start-box{max-height:152px!important}
+  .masonry-grid{column-count:4!important;column-gap:14px!important}
+  .photo-grid,.photo-grid.justified{grid-template-columns:repeat(auto-fill,minmax(188px,1fr))!important;gap:12px!important}
+}
+
+/* 6. Phone Landscape / Short-Height Screens (horizontal phone orientation) */
+@media (orientation: landscape) and (max-height: 540px){
+  .top-bar{min-height:42px!important;padding-top:4px!important;padding-bottom:4px!important}
+  .home-intro{padding-top:4px!important;padding-bottom:4px!important}
+  .home-intro h1{font-size:20px!important}
+  .home-hero img{height:132px!important;object-position:center 22%!important}
+  .home-hero-copy{padding:14px 14px 10px!important}
+  .start-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:8px!important}
+  .start-box{max-height:96px!important}
+  .bottom-dock{
+    left:50%!important;
+    right:auto!important;
+    width:min(460px,calc(100vw - 24px))!important;
+    transform:translateX(-50%)!important;
+    padding:3px 6px!important;
+    bottom:6px!important;
+  }
+  .bottom-dock .dock-btn{min-height:36px!important;padding:3px 2px!important;font-size:8.5px!important}
+  .bottom-dock .dock-btn svg{width:16px!important;height:16px!important}
+  .tab-view{padding-bottom:72px!important}
+  .sheet-backdrop .sheet-panel{max-height:94dvh!important;overflow-y:auto!important}
+  .editor-screen .ed-canvas-wrap{min-height:0!important}
+}
