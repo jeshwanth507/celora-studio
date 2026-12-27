@@ -280,3 +280,18 @@ html[data-theme="dark"] .celora-retention-pill{background:rgba(205,242,43,.16)!i
 @media (prefers-reduced-motion:reduce){
   .view-pane.swipe-settle,.view-pane.tab-enter-right,.view-pane.tab-enter-left{transition:none!important;animation:none!important}
 }
+/* ===== v2.1.3 Share Sheet Ivory Lime Polish & Light/Dark Control Contrast ===== */
+.celora-drag-handle,.cm-sheet-handle,.celora-drag-handle.cm-sheet-handle{background:rgba(205,242,43,.45)!important}
+html[data-theme="light"] .celora-drag-handle,html[data-theme="light"] .cm-sheet-handle{background:rgba(8,9,11,.22)!important}
+.sheet-panel:active .celora-drag-handle{background:#CDF22B!important}
+.celora-preset-pill.active{border-color:#CDF22B!important;background:rgba(205,242,43,.14)!important;color:#CDF22B!important}
+html[data-theme="light"] .celora-preset-pill.active{border-color:#4A6400!important;background:rgba(205,242,43,.28)!important;color:#08090B!important}
+.celora-face-safe-badge{background:rgba(205,242,43,.16)!important;border:1px solid rgba(205,242,43,.34)!important;color:#CDF22B!important}
+html[data-theme="light"] .celora-face-safe-badge{background:rgba(205,242,43,.28)!important;border-color:rgba(74,100,0,.32)!important;color:#2E3F00!important}
+.celora-face-safe-row input[type="checkbox"]{accent-color:#CDF22B!important}
+html[data-theme="light"] .celora-face-safe-row input[type="checkbox"]{accent-color:#4A6400!important}
+.celora-blend-head span:last-child{color:#CDF22B!important}
+html[data-theme="light"] .celora-blend-head span:last-child{color:#4A6400!important}
+.celora-blend-row input[type="range"]{accent-color:#CDF22B!important}
+html[data-theme="light"] #shareSheet select,html[data-theme="light"] #shareSheet input[type="text"]{background:#F2F0E8!important;color:#08090B!important;border:1px solid rgba(8,9,11,.14)!important}
+html[data-theme="light"] #shareSheet input[type="text"]::placeholder{color:#5A5D55!important}

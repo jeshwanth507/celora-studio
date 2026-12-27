@@ -55,8 +55,14 @@
   }
   function setStep(w, n) {
     var steps = w.querySelectorAll('.cm-step'), lines = w.querySelectorAll('.cm-step-line');
-    steps.forEach(function (s, i) { s.className = 'cm-step' + (i < n ? ' done' : i === n ? ' on' : ''); });
-    lines.forEach(function (l, i) { l.classList.toggle('cm-line-done', i < n); });
+    steps.forEach(function (s, i) {
+      var nextCls = 'cm-step' + (i < n ? ' done' : i === n ? ' on' : '');
+      if (s.className !== nextCls) s.className = nextCls;
+    });
+    lines.forEach(function (l, i) {
+      var want = i < n;
+      if (l.classList.contains('cm-line-done') !== want) l.classList.toggle('cm-line-done', want);
+    });
   }
   function steppers() {
     var modal = $('progressModal');
@@ -64,17 +70,25 @@
       var card = modal.querySelector('.progress-card') || modal;
       var cancelBtn = $('progCancelBtn');
       var w = makeStepper(); if (cancelBtn && cancelBtn.parentNode === card) card.insertBefore(w, cancelBtn); else card.appendChild(w); setStep(w, 1);
-      new MutationObserver(function () {
-        var pct = parseInt(($('progPct') || {}).textContent, 10) || 0;
-        setStep(w, pct >= 100 ? 2 : pct > 0 ? 1 : 0);
-      }).observe(modal, { subtree: true, characterData: true, childList: true });
+      var progPctEl = $('progPct');
+      if (progPctEl) {
+        new MutationObserver(function () {
+          var pct = parseInt(progPctEl.textContent, 10) || 0;
+          setStep(w, pct >= 100 ? 2 : pct > 0 ? 1 : 0);
+        }).observe(progPctEl, { subtree: true, characterData: true, childList: true });
+      }
     }
-    // Web: AI busy Lottie appears dynamically in inspector.
+    // Web: AI busy Lottie appears dynamically in inspector (rAF-throttled).
+    var stepRaf = 0;
     new MutationObserver(function () {
-      document.querySelectorAll('.celora-lottie-lg').forEach(function (el) {
-        if (el.dataset.cmStep || el.closest('#progressModal')) return;
-        el.dataset.cmStep = '1'; var w = makeStepper(); setStep(w, 1);
-        el.parentNode.insertBefore(w, el.nextSibling);
+      if (stepRaf) return;
+      stepRaf = requestAnimationFrame(function () {
+        stepRaf = 0;
+        document.querySelectorAll('.celora-lottie-lg:not([data-cm-step])').forEach(function (el) {
+          if (el.closest('#progressModal')) return;
+          el.dataset.cmStep = '1'; var w = makeStepper(); setStep(w, 1);
+          el.parentNode.insertBefore(w, el.nextSibling);
+        });
       });
     }).observe(document.body, { childList: true, subtree: true });
   }
@@ -453,9 +467,16 @@
         } else {
           card.insertBefore(liq.el, card.firstChild);
         }
+        var lastOpen = null;
+        var lastPctKey = null;
         var syncModal = function () {
           var isOpen = modal.classList.contains('open');
-          var rawPct = parseInt(($('progPct') || {}).textContent, 10);
+          var pctNode = $('progPct');
+          var rawPct = parseInt((pctNode || {}).textContent, 10);
+          var pctKey = isNaN(rawPct) ? 'nan' : String(rawPct);
+          if (isOpen === lastOpen && pctKey === lastPctKey) return;
+          lastOpen = isOpen;
+          lastPctKey = pctKey;
           var stepper = modal.querySelector('.cm-stepper');
           if (!isOpen) {
             liq.stopCrawl();
@@ -470,36 +491,48 @@
             if (stepper) setStep(stepper, 0);
           }
         };
+        // Observe ONLY modal's own class attribute (no subtree!) + #progPct text separately
+        // so internal Liquid Fill / Stepper DOM updates can NEVER re-trigger syncModal.
         new MutationObserver(syncModal).observe(modal, {
           attributes: true,
-          attributeFilter: ['class'],
-          subtree: true,
-          characterData: true,
-          childList: true
+          attributeFilter: ['class']
         });
+        var progPctNode = $('progPct');
+        if (progPctNode) {
+          new MutationObserver(syncModal).observe(progPctNode, {
+            subtree: true,
+            characterData: true,
+            childList: true
+          });
+        }
       }
     }
 
-    // B. Web Studio dynamic .celora-lottie-lg AI processing panel
+    // B. Web Studio dynamic .celora-lottie-lg AI processing panel (rAF-throttled)
+    var liqRaf = 0;
     new MutationObserver(function () {
-      document.querySelectorAll('.celora-lottie-lg').forEach(function (el) {
-        if (el.dataset.cmLiquid || el.closest('#progressModal')) return;
-        el.dataset.cmLiquid = '1';
-        var parent = el.parentNode;
-        if (!parent) return;
-        parent.classList.add('cm-liquid-active');
-        var liq = createLiquidFill();
-        parent.insertBefore(liq.el, el);
-        liq.startStageCrawl();
-        var stepper = parent.querySelector('.cm-stepper');
-        if (stepper) {
-          setStep(stepper, 0);
-          var stTimer = setInterval(function () {
-            if (!liq.el.isConnected) { clearInterval(stTimer); return; }
-            var pct = parseInt(liq.el.querySelector('.cm-liquid').getAttribute('aria-valuenow'), 10) || 0;
-            setStep(stepper, pct >= 90 ? 2 : pct >= 20 ? 1 : 0);
-          }, 300);
-        }
+      if (liqRaf) return;
+      liqRaf = requestAnimationFrame(function () {
+        liqRaf = 0;
+        document.querySelectorAll('.celora-lottie-lg:not([data-cm-liquid])').forEach(function (el) {
+          if (el.closest('#progressModal')) return;
+          el.dataset.cmLiquid = '1';
+          var parent = el.parentNode;
+          if (!parent) return;
+          parent.classList.add('cm-liquid-active');
+          var liq = createLiquidFill();
+          parent.insertBefore(liq.el, el);
+          liq.startStageCrawl();
+          var stepper = parent.querySelector('.cm-stepper');
+          if (stepper) {
+            setStep(stepper, 0);
+            var stTimer = setInterval(function () {
+              if (!liq.el.isConnected) { clearInterval(stTimer); return; }
+              var pct = parseInt(liq.el.querySelector('.cm-liquid').getAttribute('aria-valuenow'), 10) || 0;
+              setStep(stepper, pct >= 90 ? 2 : pct >= 20 ? 1 : 0);
+            }, 300);
+          }
+        });
       });
     }).observe(document.body, { childList: true, subtree: true });
   }

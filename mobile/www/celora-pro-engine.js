@@ -1888,12 +1888,17 @@ void main() {
       cropped.width = rect.sw;
       cropped.height = rect.sh;
       cropped.getContext('2d').drawImage(work, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, rect.sw, rect.sh);
+      work.width = 0; work.height = 0;
       work = cropped;
     }
 
-    if (!addBorder) return work.toDataURL(format, quality);
+    if (!addBorder) {
+      const out = work.toDataURL(format, quality);
+      work.width = 0; work.height = 0;
+      return out;
+    }
 
-    const pad = Math.round(Math.min(work.width, work.height) * 0.055);
+    const pad = Math.max(8, Math.round(Math.min(work.width, work.height) * 0.055));
     const framed = document.createElement('canvas');
     framed.width = work.width + pad * 2;
     framed.height = work.height + pad * 2;
@@ -1901,7 +1906,10 @@ void main() {
     fctx.fillStyle = '#FFFFFF';
     fctx.fillRect(0, 0, framed.width, framed.height);
     fctx.drawImage(work, pad, pad);
-    return framed.toDataURL(format, quality);
+    work.width = 0; work.height = 0;
+    const out = framed.toDataURL(format, quality);
+    framed.width = 0; framed.height = 0;
+    return out;
   }
 
 

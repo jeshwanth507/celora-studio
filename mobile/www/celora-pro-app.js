@@ -40,7 +40,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.2';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.3';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -4313,11 +4313,12 @@
   }
 
   async function savePhotoToDevice(opts) {
-    if (!ed.img) return;
+    if (!ed.img || ed._exporting) return;
+    ed._exporting = true;
     const o = opts || {};
     closeSheet('shareSheet');
     showProgress('Save Photo', o.addBorder ? 'Adding border & exporting...' : 'Exporting 1 of 1...', 45);
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
     try {
       const fmtSel = $('mobExpFmt') ? $('mobExpFmt').value : (o.png ? 'image/png' : 'image/jpeg');
       const dimSel = $('mobExpDim') ? (parseInt($('mobExpDim').value, 10) || 2048) : 2048;
@@ -4336,32 +4337,39 @@
       });
       if (sigTxt) {
         const tmp = new Image();
-        await new Promise((res) => { tmp.onload = res; tmp.src = dataUrl; });
-        const sc = document.createElement('canvas');
-        sc.width = tmp.naturalWidth; sc.height = tmp.naturalHeight;
-        const sg = sc.getContext('2d');
-        sg.drawImage(tmp, 0, 0);
-        const fs = Math.max(16, Math.round(Math.min(sc.width, sc.height) * 0.024));
-        sg.font = '600 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        sg.textAlign = 'right'; sg.textBaseline = 'bottom';
-        sg.shadowColor = 'rgba(0,0,0,0.65)'; sg.shadowBlur = 8;
-        sg.fillStyle = 'rgba(255,255,255,0.88)';
-        sg.fillText(sigTxt, sc.width - Math.round(fs * 1.1), sc.height - Math.round(fs * 0.9));
-        dataUrl = sc.toDataURL(fmt, 0.93);
+        const loaded = await new Promise((res) => {
+          tmp.onload = () => res(true);
+          tmp.onerror = () => res(false);
+          tmp.src = dataUrl;
+        });
+        if (loaded && tmp.naturalWidth && tmp.naturalHeight) {
+          const sc = document.createElement('canvas');
+          sc.width = tmp.naturalWidth; sc.height = tmp.naturalHeight;
+          const sg = sc.getContext('2d');
+          sg.drawImage(tmp, 0, 0);
+          const fs = Math.max(16, Math.round(Math.min(sc.width, sc.height) * 0.024));
+          sg.font = '600 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          sg.textAlign = 'right'; sg.textBaseline = 'bottom';
+          sg.shadowColor = 'rgba(0,0,0,0.65)'; sg.shadowBlur = 8;
+          sg.fillStyle = 'rgba(255,255,255,0.88)';
+          sg.fillText(sigTxt, sc.width - Math.round(fs * 1.1), sc.height - Math.round(fs * 0.9));
+          dataUrl = sc.toDataURL(fmt, 0.93);
+          sc.width = 0; sc.height = 0;
+        }
       }
       showProgress('Save Photo', 'Saving...', 82);
+      await new Promise((r) => setTimeout(r, 16));
 
-      // Save to local edits list immediately
+      // Queue local edits list update (defer DOM re-render until after file I/O)
       app.devicePhotos.unshift({
         id: 'edit_' + Date.now(),
         src: dataUrl,
-        name: ed.name + ' (Edited)',
+        name: ed.name + (o.addBorder ? ' (Framed)' : ' (Edited)'),
         date: 'Today',
         isEdit: true,
         kind: 'photo',
         badge: 'EDIT',
       });
-      renderAllLibraries();
 
       // Background sync to CeloraPRO Cloud if signed in
       if (app.token) {
@@ -4378,10 +4386,6 @@
       const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
 
       if (capFs && capFs.writeFile) {
-        // Fix-2: save into Pictures/CeloraPRO (gallery-visible where the
-        // Filesystem plugin + scoped storage allow it; no native
-        // MediaStore plugin is bundled — see FIXES-SUMMARY descope).
-        // Fall back to app Documents, then Share, with honest toasts.
         const base64 = dataUrl.split(',')[1];
         let written = null;
         let savedWhere = '';
@@ -4399,13 +4403,23 @@
           }
         }
         if (o.share && capShare && capShare.share) {
+          // Ensure Android FileProvider URI is always backed by <cache-path> when DOCUMENTS fallback was used
+          let shareUri = written && written.uri;
+          if (savedWhere !== 'cache') {
+            try {
+              const cached = await capFs.writeFile({ path: fname, data: base64, directory: 'CACHE' });
+              if (cached && cached.uri) shareUri = cached.uri;
+            } catch (_) {}
+          }
           hideProgress();
-          await capShare.share({ title: 'CeloraPRO Photo', url: written.uri });
+          setTimeout(() => renderAllLibraries(), 60);
+          await capShare.share({ title: 'CeloraPRO Photo', url: shareUri });
           showToast(savedWhere === 'gallery' ? 'Saved to Pictures/CeloraPRO' : 'Ready to share');
           return;
         }
         if (o.share && !(capShare && capShare.share)) {
           hideProgress();
+          setTimeout(() => renderAllLibraries(), 60);
           showToast(savedWhere === 'gallery'
             ? 'Saved to Pictures/CeloraPRO — share from your gallery'
             : 'Saved to app documents — share is unavailable here');
@@ -4414,6 +4428,7 @@
         showProgress('Save Photo', 'Exported 1 of 1', 100);
         setTimeout(() => {
           hideProgress();
+          renderAllLibraries();
           showToast(savedWhere === 'gallery' ? 'Saved to Pictures/CeloraPRO' : 'Saved to app documents (not in gallery)');
         }, 350);
         return;
@@ -4421,6 +4436,7 @@
         const blob = dataUrlToBlob(dataUrl);
         const f = new File([blob], fname, { type: resolved.mime });
         hideProgress();
+        setTimeout(() => renderAllLibraries(), 60);
         await navigator.share({ files: [f], title: 'CeloraPRO Photo' });
         return;
       } else {
@@ -4430,11 +4446,14 @@
         a.click();
       }
       showProgress('Save Photo', 'Exported 1 of 1', 100);
-      setTimeout(() => { hideProgress(); showToast('Saved to device'); }, 350);
+      setTimeout(() => { hideProgress(); renderAllLibraries(); showToast('Saved to device'); }, 350);
     } catch (err) {
       hideProgress();
+      setTimeout(() => renderAllLibraries(), 60);
       if (err && err.name === 'AbortError') showToast('Share cancelled');
-      else showToast('Export failed: ' + (err.message || 'Unknown error'));
+      else showToast('Export failed: ' + (err && err.message ? err.message : 'Unknown error'));
+    } finally {
+      ed._exporting = false;
     }
   }
 
@@ -5651,6 +5670,7 @@
     // invisibly while it keeps running.
     $('progCancelBtn').addEventListener('click', () => {
       if (ed._aiJobRunning) cancelAiJob();
+      else if (!ed._exporting) hideProgress();
       else showToast('Still working — please wait');
     });
 
