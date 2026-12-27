@@ -68,7 +68,7 @@ jobs:
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
-          CELORA_VERSION_NAME=$(python3 -c 'import re, pathlib; m = re.search(r"versionName\s+\"([^\"]+)\"", pathlib.Path("mobile/android/app/build.gradle").read_text()); assert m, "versionName missing"; print(m.group(1))')
+          CELORA_VERSION_NAME=$(python3 -c 'import re, pathlib; m = re.search(r"versionName\s+\"([^\"]+)\"", pathlib.Path("android/app/build.gradle").read_text()); assert m, "versionName missing"; print(m.group(1))')
           export CELORA_VERSION_NAME
           export CELORA_VERSION_CODE=$((200 + GITHUB_RUN_NUMBER))
           echo "CELORA_VERSION_CODE=${CELORA_VERSION_CODE}" >> "$GITHUB_ENV"
