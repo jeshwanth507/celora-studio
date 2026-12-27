@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="celora-motion.css" />
   <script>
     window.__CELORA_RAW_VER = '__CELORA_APP_VERSION__';
-    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.1' : window.__CELORA_RAW_VER;
+    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.2' : window.__CELORA_RAW_VER;
   </script>
   <link rel="stylesheet" href="celora-shared-fx.css" />
   <link rel="stylesheet" href="celora-micro.css" />
@@ -299,9 +299,14 @@
           ], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
         }, 320);
 
-        // Phase 3: Fly & dock into top-left corner while revealing the app
+        // Phase 3: Tuck wordmark back into Aperture C while flying to top-left corner
         setTimeout(function () {
           if (done) return;
+          mask.animate([
+            { maxWidth: wordW + 'px', marginLeft: '9px', opacity: 1 },
+            { maxWidth: '0px', marginLeft: '0px', opacity: 0 }
+          ], { duration: 360, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
+
           var glide = fly.animate([
             { transform: 'translate3d(' + expandedX + 'px,' + startY + 'px,0) scale(' + scale + ')' },
             { transform: 'translate3d(' + targetX + 'px,' + targetY + 'px,0) scale(1)' }
@@ -771,7 +776,7 @@
           </div>
           <span class="ios-switch" id="setReduceTransparencySwitch"></span>
         </div>
-        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.1</span></button>
+        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.2</span></button>
         <button class="set-row" id="setProBtn"><span class="set-row-l"><span>Celora Pro features</span></span><span style="color:var(--muted)">›</span></button>
                 <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;">
           <div>

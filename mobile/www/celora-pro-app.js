@@ -40,7 +40,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.1';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.2';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -428,20 +428,162 @@
   // =========================================================
   // TAB NAVIGATION
   // =========================================================
-  function switchTab(tab) {
+  const SWIPE_TAB_ORDER = ['home', 'styles', 'cloud', 'device'];
+
+  function switchTab(tab, slideDir) {
+    const prevTab = app.activeTab;
     app.activeTab = tab;
     closeAllPopovers();
     document.querySelectorAll('.dock-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
     const map = { home: 'viewHome', device: 'viewDevice', cloud: 'viewCloud', styles: 'viewStyles' };
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     Object.keys(map).forEach((k) => {
       const el = $(map[k]);
-      if (el) el.classList.toggle('active', k === tab);
+      if (!el) return;
+      el.classList.remove('tab-enter-left', 'tab-enter-right', 'swipe-dragging', 'swipe-settle');
+      el.style.transform = '';
+      el.classList.toggle('active', k === tab);
+      if (k === tab && !reduceMotion && slideDir && prevTab && prevTab !== tab) {
+        void el.offsetWidth;
+        el.classList.add(slideDir > 0 ? 'tab-enter-right' : 'tab-enter-left');
+      }
     });
     const fab = $('splitFab');
     if (fab) fab.classList.toggle('show', tab === 'device' || tab === 'cloud');
     haptic('LIGHT');
+  }
+
+  function initSwipeAndDockDrag() {
+    const mainEl = $('main-content');
+    const dockEl = $('bottomDock');
+    const map = { home: 'viewHome', device: 'viewDevice', cloud: 'viewCloud', styles: 'viewStyles' };
+    const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function isSwipeBlocked(target) {
+      if ($('editorScreen') && $('editorScreen').classList.contains('open')) return true;
+      if ($('authScreen') && $('authScreen').classList.contains('open')) return true;
+      if (document.querySelector('.sheet-backdrop.open')) return true;
+      if (!target || !target.closest) return false;
+      if (target.closest('input, textarea, select, [data-no-tab-swipe]')) return true;
+      // Don't hijack horizontal scrollable strips/carousels
+      let node = target;
+      while (node && node !== mainEl && node !== document.body) {
+        if (node.scrollWidth > node.clientWidth + 6) {
+          const cs = window.getComputedStyle ? getComputedStyle(node) : null;
+          if (cs && (cs.overflowX === 'auto' || cs.overflowX === 'scroll')) return true;
+        }
+        node = node.parentElement;
+      }
+      return false;
+    }
+
+    // 1. Instagram-style screen horizontal swipe across tabs
+    if (mainEl && !mainEl.dataset.swipeBound) {
+      mainEl.dataset.swipeBound = '1';
+      let sx = 0, sy = 0, st = 0, dx = 0, locked = 0; // 0=undecided, 1=horiz, -1=vert
+      let activePane = null;
+
+      mainEl.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1 || isSwipeBlocked(e.target)) { locked = -1; return; }
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        st = Date.now();
+        dx = 0;
+        locked = 0;
+        activePane = $(map[app.activeTab]) || null;
+      }, { passive: true });
+
+      mainEl.addEventListener('touchmove', (e) => {
+        if (locked === -1 || !e.touches || e.touches.length !== 1) return;
+        const cx = e.touches[0].clientX;
+        const cy = e.touches[0].clientY;
+        const adx = Math.abs(cx - sx);
+        const ady = Math.abs(cy - sy);
+        if (locked === 0) {
+          if (adx < 12 && ady < 12) return;
+          if (adx > ady * 1.35) {
+            locked = 1;
+            if (activePane && !reduceMotion()) {
+              activePane.classList.remove('swipe-settle', 'tab-enter-left', 'tab-enter-right');
+              activePane.classList.add('swipe-dragging');
+            }
+          } else {
+            locked = -1;
+            return;
+          }
+        }
+        dx = cx - sx;
+        if (activePane && !reduceMotion()) {
+          const idx = SWIPE_TAB_ORDER.indexOf(app.activeTab);
+          const atEdge = (idx <= 0 && dx > 0) || (idx >= SWIPE_TAB_ORDER.length - 1 && dx < 0);
+          const tx = atEdge ? dx * 0.2 : Math.max(-110, Math.min(110, dx * 0.55));
+          activePane.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,0,0)';
+        }
+      }, { passive: true });
+
+      const endSwipe = () => {
+        if (locked !== 1) { locked = 0; return; }
+        locked = 0;
+        const dt = Math.max(1, Date.now() - st);
+        const vel = Math.abs(dx) / dt;
+        const idx = SWIPE_TAB_ORDER.indexOf(app.activeTab);
+        const shouldSwitch = Math.abs(dx) > 52 || (Math.abs(dx) > 26 && vel > 0.35);
+        if (shouldSwitch && idx !== -1) {
+          const dir = dx < 0 ? 1 : -1; // swipe left -> next tab, swipe right -> prev tab
+          const nextIdx = idx + dir;
+          if (nextIdx >= 0 && nextIdx < SWIPE_TAB_ORDER.length) {
+            switchTab(SWIPE_TAB_ORDER[nextIdx], dir);
+            activePane = null;
+            return;
+          }
+        }
+        if (activePane) {
+          activePane.classList.remove('swipe-dragging');
+          activePane.classList.add('swipe-settle');
+          activePane.style.transform = '';
+          const paneRef = activePane;
+          setTimeout(() => { paneRef.classList.remove('swipe-settle'); }, 280);
+          activePane = null;
+        }
+      };
+      mainEl.addEventListener('touchend', endSwipe, { passive: true });
+      mainEl.addEventListener('touchcancel', endSwipe, { passive: true });
+    }
+
+    // 2. Smooth drag-through-buttons directly across the bottom dock
+    if (dockEl && !dockEl.dataset.dragBound) {
+      dockEl.dataset.dragBound = '1';
+      let draggingDock = false;
+      let dockStartX = 0;
+      let lastHoverTab = null;
+
+      dockEl.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        draggingDock = false;
+        dockStartX = e.touches[0].clientX;
+        lastHoverTab = app.activeTab;
+      }, { passive: true });
+
+      dockEl.addEventListener('touchmove', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (!draggingDock && Math.abs(t.clientX - dockStartX) > 10) draggingDock = true;
+        if (!draggingDock) return;
+        const hit = document.elementFromPoint(t.clientX, t.clientY);
+        const btn = hit && hit.closest ? hit.closest('.dock-btn[data-tab]') : null;
+        if (btn && btn.dataset.tab && btn.dataset.tab !== lastHoverTab) {
+          const oldIdx = SWIPE_TAB_ORDER.indexOf(lastHoverTab);
+          const newIdx = SWIPE_TAB_ORDER.indexOf(btn.dataset.tab);
+          lastHoverTab = btn.dataset.tab;
+          switchTab(btn.dataset.tab, newIdx >= oldIdx ? 1 : -1);
+        }
+      }, { passive: true });
+
+      dockEl.addEventListener('touchend', () => { draggingDock = false; lastHoverTab = null; }, { passive: true });
+      dockEl.addEventListener('touchcancel', () => { draggingDock = false; lastHoverTab = null; }, { passive: true });
+    }
   }
 
   // =========================================================
@@ -1054,8 +1196,7 @@
       const isGif = isGifItem(item);
       cell.innerHTML = `
         ${isVid ? `<video src="${escapeHtml(safeMediaUrl(item.src))}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${escapeHtml(safeMediaUrl(item.src))}" alt="${escapeHtml(item.name || '')}" loading="lazy" />`}
-        ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.badge ? `<span class="photo-badge">${escapeHtml(item.badge)}</span>` : '')}
-        ${(!isVid && item.kind === 'ai') ? '<span class="celora-ai-badge">AI Styled</span>' : ''}
+        ${isVid ? '<span class="media-play-badge">▶ VIDEO</span>' : (item.kind === 'ai' ? '<span class="celora-ai-badge">AI Styled</span>' : (item.badge ? `<span class="photo-badge">${escapeHtml(item.badge)}</span>` : ''))}
         ${(typeof item.expiresInDays === 'number' && item.expiresInDays <= 2) ? `<span class="celora-exp-badge">${item.expiresInDays <= 1 ? 'Expires today' : item.expiresInDays + 'd left'}</span>` : ''}
         <span class="photo-check">${app.selectedIds.has(item.id) ? '✓' : ''}</span>`;
       let lpTimer = null;
@@ -4851,6 +4992,7 @@
   // =========================================================
   function bindEvents() {
     // Bottom dock tabs
+    initSwipeAndDockDrag();
     document.querySelectorAll('.dock-btn').forEach((b) => {
       b.addEventListener('click', () => {
         if (b.dataset.action === 'create') {

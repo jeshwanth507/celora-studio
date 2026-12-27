@@ -257,3 +257,26 @@ html[data-theme="dark"] .toast,html[data-theme="dark"] .toast-pill{background:#F
 .celora-style-fav.is-fav,.style-card button[class*="fav"].is-fav{color:#CDF22B!important;border-color:rgba(205,242,43,.65)!important;background:rgba(8,9,11,.78)!important}
 .home-hero-actions{gap:5px!important;margin-top:8px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
 .home-hero-actions button,.home-hero-actions a{padding:5px 10px!important;font-size:11px!important;min-height:30px!important;white-space:nowrap!important;flex-shrink:0!important;border-radius:999px!important}
+
+/* ===== v2.1.2 Dark Mode, Minimal Top Bar (Logo Only), Card Polish & Swipe Transitions ===== */
+.top-bar{background:transparent!important;border:none!important;border-bottom:none!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-theme="dark"] .top-bar{background:transparent!important;border:none!important;box-shadow:none!important}
+#mobBrandWordmark,#mobUsagePill{display:none!important}
+#topMascotBtn,.top-mascot-btn{border:none!important;background:transparent!important;box-shadow:none!important}
+.lib-tools button{background:#FFFFFF!important;color:#08090B!important;border:1px solid rgba(8,9,11,.14)!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+html[data-theme="dark"] .lib-tools button{background:#161920!important;color:#FAF8F3!important;border:1px solid rgba(250,248,243,.16)!important}
+.lib-tools button svg{stroke:currentColor!important;color:inherit!important}
+html[data-theme="dark"] .celora-retention-bar{background:#14171D!important;border:1px solid rgba(250,248,243,.10)!important;color:#D4D7CE!important}
+html[data-theme="dark"] .celora-retention-pill{background:rgba(205,242,43,.16)!important;color:#CDF22B!important;border:1px solid rgba(205,242,43,.34)!important}
+.photo-cell:has(.celora-ai-badge) .photo-badge{display:none!important}
+#cloudPhotoGrid,#devicePhotoGrid{padding-bottom:calc(var(--safe-bottom,0px) + 136px)!important}
+#deviceEmptyState,#cloudEmptyState{margin:12px 14px!important;border-radius:18px!important;border:1px solid var(--border)!important;box-sizing:border-box!important}
+.view-pane.swipe-dragging{will-change:transform;transition:none!important}
+.view-pane.swipe-settle{transition:transform .26s cubic-bezier(.22,1,.36,1)!important}
+@keyframes celoraTabSlideFromRight{from{opacity:.86;transform:translate3d(28px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes celoraTabSlideFromLeft{from{opacity:.86;transform:translate3d(-28px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+.view-pane.tab-enter-right{animation:celoraTabSlideFromRight .24s cubic-bezier(.22,1,.36,1) both}
+.view-pane.tab-enter-left{animation:celoraTabSlideFromLeft .24s cubic-bezier(.22,1,.36,1) both}
+@media (prefers-reduced-motion:reduce){
+  .view-pane.swipe-settle,.view-pane.tab-enter-right,.view-pane.tab-enter-left{transition:none!important;animation:none!important}
+}
