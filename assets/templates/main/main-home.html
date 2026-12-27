@@ -8,7 +8,7 @@
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="theme-color" content="#FAF8F3" />
   <!-- Zero-FOUC system-default theme: saved user choice overrides OS preference before first paint -->
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       try {
         var t = localStorage.getItem('celora_theme');
@@ -16,6 +16,21 @@
           t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
         }
         document.documentElement.dataset.theme = t;
+        // #9: veil the page before first paint so the hero never flashes
+        // before the reveal; a standalone timer guarantees it can never
+        // stay veiled even if the main script fails to run.
+        if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          document.documentElement.classList.add('reveal-pending');
+          window.__celoraRevealSafety = setTimeout(function () {
+            document.documentElement.classList.remove('reveal-pending');
+            if (document.body) {
+              document.body.classList.remove('revealing');
+              document.body.classList.add('landed');
+              var pg = document.getElementById('page');
+              if (pg) { pg.style.clipPath = 'none'; pg.inert = false; pg.removeAttribute('aria-hidden'); }
+            }
+          }, 3200);
+        }
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute('content', t === 'dark' ? '#08090B' : '#FAF8F3');
       } catch (e) {
@@ -36,7 +51,7 @@
   <meta name="twitter:title" content="Celora — AI Stylization &amp; Photo Darkroom" />
   <meta name="twitter:description" content="Transform photos with Celora PRO AI Styles and a precision non-destructive darkroom across web and Android." />
   <meta name="twitter:image" content="https://celorastudio.qd.je/static/celora-pro-hero.jpg" />
-  <script type="application/ld+json">
+  <script nonce="{{ csp_nonce }}" type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
@@ -69,7 +84,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@1,6..72,500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
-  <style>
+  <style nonce="{{ csp_nonce }}">
     :root {
       --ivory: #FAF8F3;
       --mid: #08090B;
@@ -118,7 +133,8 @@
     ::selection { background: var(--lime); color: var(--mid); }
     a { color: inherit; text-decoration: none; }
     button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-    :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+    /* #21: ink outline reads on both ivory and midnight; lime alone does not. */
+    :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--lime); }
 
     .skip-link {
       position: absolute; left: -9999px; top: 8px; z-index: 120;
@@ -141,6 +157,13 @@
 
     /* ================= FULLSCREEN REVEAL VEIL & FLYING LOGO ================= */
     #veil { position: fixed; inset: 0; background: var(--bg); z-index: 70; pointer-events: none; display: none; }
+    /* #9/#10: pre-paint veil, and while revealing the page underneath is
+       inert (JS) + pointer-events:none so nothing hidden is clickable. */
+    html.reveal-pending #veil { display: block; pointer-events: auto; }
+    html.reveal-pending #page { clip-path: circle(0% at 50% 48%); }
+    html.reveal-pending #page, html.reveal-pending .skip-link { pointer-events: none; }
+    body.revealing #veil { pointer-events: auto; }
+    body.revealing #page, body.revealing .skip-link { pointer-events: none; }
     #fly { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; transform-origin: 0 0; will-change: transform; display: none; }
 
     .fly-lockup {
@@ -488,6 +511,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       #fly, #veil { display: none !important; }
+      html.reveal-pending #page { clip-path: none !important; }
       .nav-logo { opacity: 1 !important; }
       body.play .rv, body.play h1 .hl::after { animation: none !important; }
       #glow { display: none !important; }
@@ -536,7 +560,7 @@
           <div class="nav-links">
             <a href="#compare">AI Styles</a>
             <a href="#darkroom">Darkroom</a>
-            <a href="#mobile">Android v2.1.4</a>
+            <a href="#mobile">Android v2.1.5</a>
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
           </div>
@@ -561,7 +585,7 @@
       </div>
     </header>
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
       <!-- ================= HERO ================= -->
       <div class="wrap">
         <section class="hero">
@@ -573,11 +597,11 @@
               <span class="hl">finished art.</span>
             </h1>
             <p class="sub rv" style="--d:1.72s">
-              Celora turns one photo into a styled, graded artwork — then lets you fine-tune every pixel in the same workspace. Synced across Web Studio and Android v2.1.4.
+              Celora turns one photo into a styled, graded artwork — then lets you fine-tune every pixel in the same workspace. Synced across Web Studio and Android v2.1.5.
             </p>
             <div class="cta rv" style="--d:1.80s">
               <a href="/studio/" class="btn lime">Open CeloraPRO Studio →</a>
-              <a href="/download/android" class="btn" id="heroApkBtn" target="_blank" rel="noopener">Download Android v2.1.4</a>
+              <a href="/download/android" class="btn" id="heroApkBtn" target="_blank" rel="noopener">Download Android v2.1.5</a>
             </div>
           </div>
 
@@ -688,7 +712,7 @@
           <div class="sec-head">
             <div>
               <p class="kicker"><b>Web + Android</b>&nbsp; One account · Two surfaces</p>
-              <h2>Shoot on Android v2.1.4. <em class="serif-it">Finish on Web.</em></h2>
+              <h2>Shoot on Android v2.1.5. <em class="serif-it">Finish on Web.</em></h2>
               <p class="sec-sub">
                 Access your recent renders across Web Studio and Android with zero watermarks and automatic system Light/Dark mode.
               </p>
@@ -707,18 +731,18 @@
               <p>Dial in RGB curves, 8-channel HSL, 3-wheel grading, and zero-flicker split before/after inspection right beside your AI renders.</p>
             </div>
             <div class="info-card">
-              <span class="info-kicker">03 · Android v2.1.4 + Web</span>
+              <span class="info-kicker">03 · Android v2.1.5 + Web</span>
               <h3>Phone on the go, desktop darkroom</h3>
-              <p>Edit on Celora Android v2.1.4 and continue creating inside Web Studio with the same account.</p>
+              <p>Edit on Celora Android v2.1.5 and continue creating inside Web Studio with the same account.</p>
             </div>
           </div>
 
           <div class="apk-strip">
             <div>
-              <strong style="font-size:16px; display:block;">Celora Android v2.1.4 Signed Release</strong>
-              <span id="apkVerNote" style="font-size:13.5px; color:var(--muted);">Latest signed Mobile v2.1.4 release · in-app update checks in app</span>
+              <strong style="font-size:16px; display:block;">Celora Android v2.1.5 Signed Release</strong>
+              <span id="apkVerNote" style="font-size:13.5px; color:var(--muted);">Latest signed Mobile v2.1.5 release · in-app update checks in app</span>
             </div>
-            <a class="btn lime" id="mobileApkBtn" href="/download/android" target="_blank" rel="noopener">Download Celora v2.1.4 APK</a>
+            <a class="btn lime" id="mobileApkBtn" href="/download/android" target="_blank" rel="noopener">Download Celora v2.1.5 APK</a>
           </div>
         </div>
       </section>
@@ -741,7 +765,7 @@
                 <p style="font-size:14.5px; color:var(--muted);">Everything you need to stylize and export clean HD photos.</p>
                 <ul class="plan-list">
                   <li><span class="plan-check">✓</span><span>Celora AI Photo Styles in Web Studio (with free account)</span></li>
-                  <li><span class="plan-check">✓</span><span>Full Darkroom Editor on Celora Android v2.1.4</span></li>
+                  <li><span class="plan-check">✓</span><span>Full Darkroom Editor on Celora Android v2.1.5</span></li>
                   <li><span class="plan-check">✓</span><span>HD JPG &amp; PNG exports with zero watermarks</span></li>
                   <li><span class="plan-check">✓</span><span>Cloud Gallery access across Web &amp; Mobile</span></li>
                 </ul>
@@ -804,10 +828,10 @@
             </div>
             <div class="faq-item">
               <button type="button" class="faq-q" aria-expanded="false">
-                <span>How do Android v2.1.4 updates and account sync work?</span>
+                <span>How do Android v2.1.5 updates and account sync work?</span>
                 <span class="faq-icon">+</span>
               </button>
-              <div class="faq-a-wrap"><div class="faq-a"><p>Celora v2.1.4 checks for new signed releases on launch. Sign in with the same account on Android and Web Studio to access your Cloud Gallery renders.</p></div></div>
+              <div class="faq-a-wrap"><div class="faq-a"><p>Celora v2.1.5 checks for new signed releases on launch. Sign in with the same account on Android and Web Studio to access your Cloud Gallery renders.</p></div></div>
             </div>
           </div>
         </div>
@@ -835,7 +859,7 @@
             <a href="/studio/">Web Studio</a>
             <a href="#compare">AI Styles</a>
             <a href="#darkroom">Darkroom Bench</a>
-            <a href="#mobile">Android App v2.1.4</a>
+            <a href="#mobile">Android App v2.1.5</a>
             <a href="#pricing">Pricing</a>
           </div>
           <div class="footer-col">
@@ -861,18 +885,18 @@
   </div>
 
   <!-- Branded Auth Modal -->
-  <div class="land-modal-bg" id="landAuthModal">
+  <div class="land-modal-bg" id="landAuthModal" role="dialog" aria-modal="true" aria-labelledby="landAuthTitle">
     <div class="auth-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
         <strong style="font-size:19px;" id="landAuthTitle">Sign in to CeloraPRO</strong>
         <button type="button" id="landAuthCloseBtn" style="color:var(--muted);font-size:16px;" aria-label="Close">✕</button>
       </div>
       <div id="landAuthErr" style="color:#F87171;font-size:12.5px;margin-bottom:8px;min-height:16px;"></div>
-      <input class="land-field" id="landAuthName" placeholder="Full name" style="display:none;" autocomplete="name" />
-      <input class="land-field" id="landAuthEmail" type="email" placeholder="Email address" autocomplete="email" />
-      <input class="land-field" id="landAuthPass" type="password" placeholder="Password" autocomplete="current-password" />
+      <input class="land-field" id="landAuthName" placeholder="Full name" style="display:none;" autocomplete="name" aria-label="Full name" />
+      <input class="land-field" id="landAuthEmail" type="email" placeholder="Email address" autocomplete="email" aria-label="Email address" />
+      <input class="land-field" id="landAuthPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
       <div id="landAuthOtpRow" style="display:none;gap:8px;margin-bottom:10px;">
-        <input class="land-field" id="landAuthOtp" placeholder="6-digit email code" style="margin:0;flex:1;" />
+        <input class="land-field" id="landAuthOtp" placeholder="6-digit email code" style="margin:0;flex:1;" autocomplete="one-time-code" inputmode="numeric" aria-label="6-digit email code" />
         <button type="button" class="btn ghost" id="landSendOtpBtn" style="padding:8px 12px;font-size:12.5px;">Send code</button>
       </div>
       <label id="landAuthConsentRow" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:2px 0 12px;cursor:pointer;">
@@ -889,7 +913,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       const STYLES = [
         { name: "Pastoral Watercolor", desc: "sunlit gouache",   src: "/static/celora_samples/sample_painted_anime.jpg" },
@@ -1124,7 +1148,15 @@
         if (refParam && refParam.trim()) localStorage.setItem("celora_pending_ref", refParam.trim().toUpperCase().slice(0, 16));
       } catch (_) {}
 
-      let token = localStorage.getItem("celora_token") || localStorage.getItem("cs_auth_token") || "";
+      // #15: never persist the auth token. A legacy stored token is taken
+      // into memory for this page only, then erased; the httpOnly session
+      // cookie (credentials:"include") is the durable credential.
+      let token = "";
+      try {
+        token = localStorage.getItem("celora_token") || localStorage.getItem("cs_auth_token") || "";
+        localStorage.removeItem("celora_token");
+        localStorage.removeItem("cs_auth_token");
+      } catch (_) {}
       let user = null;
       try { user = JSON.parse(localStorage.getItem("celora_user") || localStorage.getItem("cs_user") || "null"); } catch (_) {}
 
@@ -1132,7 +1164,7 @@
       let authMode = "login";
 
       function syncAccountUI(u) {
-        const signedIn = Boolean(u && token);
+        const signedIn = Boolean(u); // cookie session counts; token is memory-only
         const isPro = Boolean(signedIn && (u.is_pro || u.is_owner));
         if (signedIn) {
           const nm = (u.fullname || u.name || u.email || "U").trim();
@@ -1155,8 +1187,8 @@
       }
       syncAccountUI(user);
 
-      if (token) {
-        fetch("/api/auth/me", { headers: { Authorization: "Bearer " + token }, credentials: "include" })
+      {
+        fetch("/api/auth/me", { headers: token ? { Authorization: "Bearer " + token } : {}, credentials: "include" })
           .then((r) => r.json())
           .then((d) => {
             if (d && (d.ok || d.authenticated) && d.user) {
@@ -1201,7 +1233,7 @@
         err.textContent = "";
         try {
           const ep = authMode === "forgot" ? "/api/auth/forgot-password" : "/api/auth/send-otp";
-          const r = await fetch(ep, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+          const r = await fetch(ep, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ email }) });
           const d = await r.json();
           if (!r.ok || !d.ok) throw new Error(d.error || "Could not send code");
           err.style.color = "#4ADE80"; err.textContent = "6-digit code sent to " + email;
@@ -1216,7 +1248,7 @@
         try {
           if (authMode === "forgot") {
             if (!otp_code || !password) { err.textContent = "Enter your 6-digit code and new password."; return; }
-            const r = await fetch("/api/auth/reset-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, otp_code, new_password: password }) });
+            const r = await fetch("/api/auth/reset-password", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ email, otp_code, new_password: password }) });
             const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || "Reset failed");
             openLandAuth("login"); err.style.color = "#4ADE80"; err.textContent = "Password updated — please sign in."; return;
           }
@@ -1229,7 +1261,7 @@
             : { email, password, device_name: "CeloraPRO Web" };
           const r = await fetch(ep, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
           const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || "Authentication failed");
-          if (d.token) { token = d.token; localStorage.setItem("celora_token", d.token); }
+          if (d.token) { token = d.token; } // memory only (#15); cookie carries the session
           if (d.user) { user = d.user; localStorage.setItem("celora_user", JSON.stringify(d.user)); }
           authModal.classList.remove("open"); syncAccountUI(user);
         } catch (e) { err.textContent = e.message || "Sign in failed"; }
@@ -1247,7 +1279,7 @@
         if (!email) { msg.textContent = "Enter your email address first."; return; }
         if (!$("waitlistConsent").checked) { msg.textContent = "Please tick the 18+ privacy consent box to join."; return; }
         try {
-          const r = await fetch("/api/waitlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+          const r = await fetch("/api/waitlist", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ email }) });
           const d = await r.json();
           msg.textContent = d.ok ? "You are on the CeloraPRO early access list!" : (d.error || "Could not join right now.");
           if (d.ok) $("waitlistEmail").value = "";
@@ -1273,17 +1305,47 @@
         activeAnims.forEach((a) => { try { a.cancel(); } catch (_) {} }); activeAnims = [];
       }
 
+      let revealSafety = 0;
+      let revealDone = false;
+      function finishReveal() {
+        if (revealDone) return;
+        revealDone = true;
+        clearTimeout(revealSafety);
+        if (window.__celoraRevealSafety) { clearTimeout(window.__celoraRevealSafety); window.__celoraRevealSafety = 0; }
+        clearPending();
+        const page = $("page"), skip = document.querySelector(".skip-link");
+        // Same frame: unclip, restore interaction, swap fly logo for the
+        // real nav logo (body.landed hides #fly/#veil) — no flash, no gap.
+        if (page) { page.style.clipPath = "none"; page.inert = false; page.removeAttribute("aria-hidden"); }
+        if (skip) skip.inert = false;
+        document.documentElement.classList.remove("reveal-pending");
+        document.body.classList.remove("revealing");
+        document.body.classList.add("landed");
+      }
+
       function runReveal() {
         clearPending();
+        revealDone = false;
         const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
         document.body.classList.remove("landed", "play", "revealing");
-        if (reduced) { document.body.classList.add("landed"); return; }
+        if (reduced || typeof Element.prototype.animate !== "function") { finishReveal(); return; }
+        // #9: hard safety deadline (normal reveal ends ~1.6s). If any
+        // animation/timer/font step stalls, the page still lands usable.
+        revealSafety = setTimeout(finishReveal, 2600);
+        try { runRevealAnim(); } catch (_) { finishReveal(); }
+      }
+
+      function runRevealAnim() {
 
         const fly = $("fly"), flyLockup = $("flyLockup"), flyMark = $("flyMark"), flyBlades = $("flyBlades");
         const flyWordMask = $("flyWordMask"), flyWordInner = $("flyWordInner"), flyPro = $("flyPro"), flySub = $("flySub");
         const veil = $("veil"), page = $("page"), navLogo = $("navLogo");
 
         document.body.classList.add("revealing");
+        // #10: nothing under the veil is focusable/clickable mid-reveal.
+        page.inert = true; page.setAttribute("aria-hidden", "true");
+        const skipLink = document.querySelector(".skip-link");
+        if (skipLink) skipLink.inert = true;
         fly.style.display = "block"; veil.style.display = "block"; veil.style.opacity = "1";
         flyWordMask.style.maxWidth = "none"; flyWordMask.style.marginLeft = "0.3em"; flyWordMask.style.opacity = "1";
         flyWordInner.style.transform = "translateX(0)"; flyPro.style.opacity = "1"; flyPro.style.transform = "translateY(-0.52em) scale(1)";
@@ -1358,12 +1420,8 @@
             { clipPath: "circle(155% at 16% 10%)" }
           ], { duration: 720, easing: "cubic-bezier(0.65, 0, 0.15, 1)", fill: "forwards" }));
           track(veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, delay: 140, fill: "forwards" }));
-          glide.onfinish = () => {
-            document.body.classList.remove("revealing");
-            document.body.classList.add("landed");
-            page.style.clipPath = "none";
-            clearPending();
-          };
+          glide.onfinish = finishReveal;
+          glide.oncancel = () => { if (!revealDone) finishReveal(); };
         }, 920));
       }
 

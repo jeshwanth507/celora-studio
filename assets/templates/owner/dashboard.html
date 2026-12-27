@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <title>Celora Command — Mission Control</title>
-    <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
+    <script nonce="{{ csp_nonce }}">/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
   (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#F7F4EE':'#0E1015');}catch(e){document.documentElement.dataset.theme='dark';}})();
   </script>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
-  <style>
+  <style nonce="{{ csp_nonce }}">
     :root {
       --bg: #05060B;
       --bg-2: #090C16;
@@ -1219,10 +1219,10 @@ body.is-syncing #refreshAllBtn{box-shadow:0 0 0 3px rgba(108,92,231,.22),0 0 22p
 
   <div id="toastStack" class="toast-stack"></div>
 
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       const $ = (id) => document.getElementById(id);
-      let token = localStorage.getItem('celora_token') || '';
+      let token = ''; try{localStorage.removeItem('celora_token');localStorage.removeItem('cs_auth_token');}catch(e){}
       let userFilter = 'all';
       let actEventFilter = '';
       let creationFilter = 'all';
@@ -1353,7 +1353,7 @@ body.is-syncing #refreshAllBtn{box-shadow:0 0 0 3px rgba(108,92,231,.22),0 0 22p
       async function api(path, opts) {
         const headers = Object.assign({ 'Content-Type': 'application/json' }, (opts && opts.headers) || {});
         if (token) headers['Authorization'] = 'Bearer ' + token;
-        const res = await fetch(path, Object.assign({}, opts || {}, { headers }));
+        const res = await fetch(path, Object.assign({ credentials: 'include' }, opts || {}, { headers }));
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
           throw new Error(data.error || `Request failed (${res.status})`);
@@ -1364,7 +1364,7 @@ body.is-syncing #refreshAllBtn{box-shadow:0 0 0 3px rgba(108,92,231,.22),0 0 22p
       async function downloadCsv(kind) {
         try {
           const res = await fetch(`/api/owner/export/${kind}.csv`, {
-            headers: token ? { Authorization: 'Bearer ' + token } : {},
+            credentials: 'include', headers: token ? { Authorization: 'Bearer ' + token } : {},
           });
           if (!res.ok) throw new Error('Export failed');
           const blob = await res.blob();
@@ -2095,7 +2095,7 @@ body.is-syncing #refreshAllBtn{box-shadow:0 0 0 3px rgba(108,92,231,.22),0 0 22p
         btn.textContent = 'Verifying Enclave...';
         try {
           const res = await fetch('/api/auth/login', {
-            method: 'POST',
+            method: 'POST', credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               email: $('oEmail').value.trim(),
@@ -2107,7 +2107,7 @@ body.is-syncing #refreshAllBtn{box-shadow:0 0 0 3px rgba(108,92,231,.22),0 0 22p
           if (!res.ok || !data.ok) throw new Error(data.error || 'Sign in failed');
           if (!data.user || !data.user.is_owner) throw new Error('Access denied.');
           token = data.token;
-          localStorage.setItem('celora_token', token);
+          localStorage.removeItem('celora_token');
     
       const sidebarEl = document.querySelector('.sidebar');
       const pinBtn = $('pinSidebarBtn');
@@ -2152,7 +2152,7 @@ body.is-syncing #refreshAllBtn{box-shadow:0 0 0 3px rgba(108,92,231,.22),0 0 22p
 
       $('signOutBtn').addEventListener('click', () => {
         token = '';
-        localStorage.removeItem('celora_token');
+        try{fetch('/api/auth/logout',{method:'POST',credentials:'include',headers:token?{Authorization:'Bearer '+token}:{}});}catch(e){} localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token');
         $('appShell').style.display = 'none';
         $('gateWrap').style.display = 'flex';
         toast('Command Center locked');

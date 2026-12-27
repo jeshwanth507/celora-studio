@@ -6,6 +6,7 @@ Celora Security & CORS Middleware.
 - Provides same-origin verification for cookie-authenticated mutating API calls.
 """
 
+import secrets
 from urllib.parse import urlparse
 
 from django.conf import settings
@@ -55,11 +56,15 @@ def apply_cors_headers(response, request=None):
     return response
 
 
+def csp_nonce(request):
+    return {"csp_nonce": getattr(request, "csp_nonce", "")}
+
 class CeloraSecurityMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        request.csp_nonce = secrets.token_urlsafe(18)
         # Fast-path preflight OPTIONS for API routes with strict origin checking
         if request.method == "OPTIONS" and request.path.startswith("/api/"):
             resp = HttpResponse(status=204)
@@ -91,8 +96,8 @@ class CeloraSecurityMiddleware:
         if not request.path.startswith(admin_prefix):
             csp = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline' https://accounts.google.com; "
-                "style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com; "
+                f"script-src 'self' 'nonce-{getattr(request, 'csp_nonce', '')}' https://accounts.google.com; "
+                f"style-src-elem 'self' 'nonce-{getattr(request, 'csp_nonce', '')}' https://accounts.google.com https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; "
                 "font-src 'self' data: https://fonts.gstatic.com; "
                 "img-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co; "
                 "media-src 'self' data: blob: https://celora-studio.onrender.com https://celorastudio.qd.je https://www.celorastudio.qd.je https://*.supabase.co; "

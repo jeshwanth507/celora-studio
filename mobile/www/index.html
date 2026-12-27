@@ -33,18 +33,22 @@
   <link rel="stylesheet" href="celora-motion.css" />
   <script>
     window.__CELORA_RAW_VER = '__CELORA_APP_VERSION__';
-    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.4' : window.__CELORA_RAW_VER;
+    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.5' : window.__CELORA_RAW_VER;
   </script>
   <link rel="stylesheet" href="celora-shared-fx.css" />
   <link rel="stylesheet" href="celora-micro.css" />
   <link rel="stylesheet" href="celora-ivory-lime.css" />
   <style id="celoraVu2InlineStyle">
+    html, body { background: #FAF8F3; }
+    html[data-theme="dark"], html[data-theme="dark"] body { background: #08090B; }
     .celora-launch-veil {
       position: fixed;
       inset: 0;
       z-index: 99990;
       background: #FAF8F3;
-      pointer-events: none;
+      /* #10: veil blocks taps to the app beneath during the reveal;
+         finish() hides it and removes inert (safety timeout below). */
+      pointer-events: auto;
     }
     [data-theme="dark"] .celora-launch-veil {
       background: #08090B;
@@ -143,6 +147,30 @@
       margin-top: 6px;
       box-sizing: border-box;
     }
+    /* #7 indeterminate progress: sliding segment, no invented % */
+    #progFill.prog-indeterminate {
+      width: 40% !important;
+      animation: celora-prog-slide 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes celora-prog-slide {
+      from { transform: translateX(0); }
+      to { transform: translateX(150%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #progFill.prog-indeterminate { animation: none; }
+    }
+    /* #21 a11y basics (mobile shell) */
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid #4A6400;
+      outline-offset: 2px;
+    }
+    [data-theme="dark"] button:focus-visible, [data-theme="dark"] a:focus-visible,
+    [data-theme="dark"] input:focus-visible, [data-theme="dark"] select:focus-visible,
+    [data-theme="dark"] textarea:focus-visible, [data-theme="dark"] [tabindex]:focus-visible {
+      outline-color: #CDF22B;
+    }
+    #progCancelBtn:disabled { opacity: 0.55; }
     .celora-pro-lime-card {
       display: flex;
       align-items: center;
@@ -202,7 +230,7 @@
   <!-- Celora Aperture C Expanding Launch Reveal (runs on every cold open) -->
   <div class="celora-launch-veil" id="celoraLaunchSplash" aria-hidden="true"></div>
   <div class="celora-launch-fly" id="celoraLaunchFly" aria-hidden="true">
-    <svg class="fly-mark" viewBox="0 0 64 64" width="28" height="28" xmlns="http://www.w3.org/2000/svg">
+    <svg class="fly-mark" viewBox="0 0 64 64" width="28" height="28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
       <path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
       <g class="fly-blades" id="celoraFlyBlades" stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round">
         <path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" />
@@ -220,17 +248,43 @@
       var mask = document.getElementById('celoraLaunchWordMask');
       var word = document.getElementById('celoraLaunchWord');
       var blades = document.getElementById('celoraFlyBlades');
-      if (!veil || !fly || !mask || !word) return;
+      if (!veil || !fly || !mask || !word) {
+        // Never leave a tap-blocking veil over a working app.
+        if (veil) veil.style.display = 'none';
+        if (fly) fly.style.display = 'none';
+        document.body.classList.add('celora-landed');
+        return;
+      }
 
       var done = false;
+      var safetyTimer = null;
+      var inerted = [];
+      // #10: while the splash is up the app beneath must not receive
+      // taps, keys or screen-reader focus. Inert everything except the
+      // splash itself; finish() always removes it (incl. safety path).
+      function applyInert() {
+        if (done || !('inert' in document.body)) return;
+        Array.prototype.forEach.call(document.body.children, function (el) {
+          if (el === veil || el === fly || el.tagName === 'SCRIPT') return;
+          if (!el.inert) { el.inert = true; inerted.push(el); }
+        });
+      }
       function finish() {
         if (done) return;
         done = true;
+        if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+        inerted.forEach(function (el) { try { el.inert = false; } catch (_) {} });
+        inerted = [];
         document.body.classList.remove('celora-revealing');
         document.body.classList.add('celora-landed');
         veil.style.display = 'none';
         fly.style.display = 'none';
       }
+      // Safety first: even if animation setup throws, the app is
+      // released (inert removed, veil hidden) within 2.2s. Tapping
+      // the veil also skips straight to the app.
+      safetyTimer = setTimeout(finish, 2200);
+      veil.addEventListener('click', finish);
 
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (reduced || !fly.animate) {
@@ -239,6 +293,7 @@
       }
 
       document.body.classList.add('celora-revealing');
+      applyInert();
 
       function runAppReveal() {
         if (done) return;
@@ -321,20 +376,26 @@
         }, 900);
       }
 
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function () {
-          requestAnimationFrame(function () { requestAnimationFrame(runAppReveal); });
-        }, { once: true });
-      } else {
-        requestAnimationFrame(function () { requestAnimationFrame(runAppReveal); });
+      function startReveal() {
+        applyInert(); // shell exists by now; cover it too
+        try {
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              try { runAppReveal(); } catch (_) { finish(); }
+            });
+          });
+        } catch (_) { finish(); }
       }
-      // Guaranteed safety release
-      setTimeout(finish, 2200);
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startReveal, { once: true });
+      } else {
+        startReveal();
+      }
     })();
   </script>
   <!-- Hidden File Inputs -->
-  <input id="filePhotoInput" type="file" accept="image/*" style="display:none" />
-  <input id="fileCameraInput" type="file" accept="image/*" capture="environment" style="display:none" />
+  <input id="filePhotoInput" type="file" accept="image/*" aria-label="Choose a photo" tabindex="-1" style="display:none" />
+  <input id="fileCameraInput" type="file" accept="image/*" capture="environment" aria-label="Take a photo" tabindex="-1" style="display:none" />
 
   <!-- =========================================================
        MAIN APP SHELL (Home · Styles · Create · Library · Device)
@@ -359,23 +420,23 @@
       </div>
       <div class="lg-pill top-actions-pill">
         <button class="top-icon-btn pro-star" id="topProBtn" aria-label="Celora Pro status" title="Celora Pro">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
         </button>
         <button class="top-icon-btn" id="topNotifBtn" aria-label="Notifications">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
         </button>
         <button class="top-icon-btn" id="topCloudBtn" aria-label="Cloud Sync">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
           <span class="cloud-dot" id="cloudSyncDot"></span>
         </button>
         <button class="top-icon-btn" id="topMoreBtn" aria-label="More options">
-          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
         </button>
       </div>
     </header>
 
     <!-- Tab Views Container -->
-    <main id="main-content" class="views-wrap">
+    <main id="main-content" class="views-wrap" tabindex="-1">
       <!-- TAB 1: HOME -->
       <section class="tab-view active" id="viewHome">
         <div class="home-intro">
@@ -399,7 +460,7 @@
         <div class="celora-privacy-card" id="mobPrivacyCard" role="region" aria-label="Photo privacy notice">
           <div class="celora-privacy-body">
             <span class="celora-privacy-ico" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </span>
             <div>
               <div class="celora-privacy-title">Your photos, your edits</div>
@@ -432,18 +493,18 @@
           <div>
             <button class="lib-title-btn" id="deviceAlbumBtn">
               <span id="deviceAlbumLabel">Recents</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="lib-count" id="deviceCountLabel">0 photos</div>
           </div>
           <div class="lib-tools">
-            <button id="deviceFilterBtn" aria-label="Filter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>
-            <button id="deviceSortBtn" aria-label="Sort"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></button>
+            <button id="deviceFilterBtn" aria-label="Filter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>
+            <button id="deviceSortBtn" aria-label="Sort"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg></button>
           </div>
         </div>
         <div class="photo-grid" id="devicePhotoGrid"></div>
         <div class="empty-state" id="deviceEmptyState" style="display:none">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
           <h3>Import photos from your device</h3>
           <p>Use Create below to pick photos or capture with your camera.</p>
         </div>
@@ -455,12 +516,12 @@
           <div>
             <button class="lib-title-btn" id="cloudAlbumBtn">
               <span id="cloudAlbumLabel">Library</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="lib-count" id="cloudCountLabel">0 items</div>
           </div>
           <div class="lib-tools">
-            <button id="cloudRefreshBtn" aria-label="Refresh Cloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+            <button id="cloudRefreshBtn" aria-label="Refresh Cloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
           </div>
         </div>
         <div class="celora-retention-bar" id="mobRetentionBar" style="display:none;" role="status" aria-live="polite">
@@ -468,14 +529,14 @@
           <span class="celora-retention-pill" id="mobRetentionPill">7-day cloud window</span>
         </div>
         <div class="celora-filter-bar" id="mobCloudFilterBar" style="padding:0 16px;">
-          <button class="celora-filter-chip active" data-mf="all">All</button>
-          <button class="celora-filter-chip" data-mf="favorites">★ Favorites</button>
-          <button class="celora-filter-chip" data-mf="photos">Photos</button>
+          <button class="celora-filter-chip active" data-mf="all" aria-pressed="true">All</button>
+          <button class="celora-filter-chip" data-mf="favorites" aria-pressed="false">★ Favorites</button>
+          <button class="celora-filter-chip" data-mf="photos" aria-pressed="false">Photos</button>
         </div>
         <div class="photo-grid" id="cloudPhotoGrid"></div>
         <div class="empty-state" id="cloudEmptyState">
           <div class="celora-empty-drop">
-            <div class="celora-empty-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>
+            <div class="celora-empty-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>
             <div class="celora-empty-title">No cloud creations yet</div>
             <div class="celora-empty-sub">Select a photo to edit or stylize — your saved edits sync here automatically.</div>
             <div class="celora-empty-actions">
@@ -488,16 +549,16 @@
 
       <!-- TAB 4: STYLES (AI STYLES & PRESETS SHOWCASE) -->
       <section class="tab-view" id="viewStyles">
-        <div class="page-intro"><h1>Styles</h1><p>A focused collection of film looks and AI styles for your photos.</p></div>
+        <div class="page-intro"><h2>Styles</h2><p>A focused collection of film looks and AI styles for your photos.</p></div>
         <div class="chip-row" id="stylesFilterChips">
-          <button class="chip-btn active" data-cat="All">All</button>
-          <button class="chip-btn" data-cat="Favorites">★ Favorites</button>
-          <button class="chip-btn" data-cat="Recent">Recent</button>
-          <button class="chip-btn" data-cat="Signature">Signature HD</button>
-          <button class="chip-btn" data-cat="Instant">Instant</button>
-          <button class="chip-btn" data-cat="Color">Color</button>
-          <button class="chip-btn" data-cat="Creative">Creative</button>
-          <button class="chip-btn" data-cat="B&W">B&W</button>
+          <button class="chip-btn active" data-cat="All" aria-pressed="true">All</button>
+          <button class="chip-btn" data-cat="Favorites" aria-pressed="false">★ Favorites</button>
+          <button class="chip-btn" data-cat="Recent" aria-pressed="false">Recent</button>
+          <button class="chip-btn" data-cat="Signature" aria-pressed="false">Signature HD</button>
+          <button class="chip-btn" data-cat="Instant" aria-pressed="false">Instant</button>
+          <button class="chip-btn" data-cat="Color" aria-pressed="false">Color</button>
+          <button class="chip-btn" data-cat="Creative" aria-pressed="false">Creative</button>
+          <button class="chip-btn" data-cat="B&W" aria-pressed="false">B&W</button>
         </div>
         <div class="masonry-grid" id="stylesMasonryGrid"></div>
       </section>
@@ -506,34 +567,34 @@
     <!-- Floating Split Import / Camera Pill FAB (shown on Device & CeloraPRO tabs) -->
     <div class="split-fab" id="splitFab">
       <button id="fabImportBtn" aria-label="Import photos">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
       </button>
       <span class="fab-div"></span>
       <button id="fabCameraBtn" aria-label="Take photo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
       </button>
     </div>
 
     <!-- Floating Liquid Glass Bottom Dock -->
     <nav class="lg-pill bottom-dock" id="bottomDock" aria-label="Main navigation">
-      <button class="dock-btn active" data-tab="home" aria-label="Home">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-9Z"/></svg>
+      <button class="dock-btn active" data-tab="home" aria-label="Home" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-9Z"/></svg>
         <span>Home</span>
       </button>
       <button class="dock-btn" data-tab="styles" aria-label="Styles">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="16" cy="15" r="1"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="16" cy="15" r="1"/></svg>
         <span>Styles</span>
       </button>
       <button class="dock-btn dock-create" data-action="create" aria-label="Create">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
         <span>Create</span>
       </button>
       <button class="dock-btn" data-tab="cloud" aria-label="Library">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17 5-5 3 3 3-3 3 3"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17 5-5 3 3 3-3 3 3"/></svg>
         <span id="mobCloudTabLbl">Library</span>
       </button>
       <button class="dock-btn" data-tab="device" aria-label="Device">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
         <span>Device</span>
       </button>
     </nav>
@@ -546,20 +607,20 @@
     <!-- Floating Top Controls -->
     <div class="ed-topbar">
       <button class="lg-pill ed-back-btn" id="edBackBtn" aria-label="Back">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
       <div class="lg-pill ed-top-capsule">
         <button id="edUndoBtn" aria-label="Undo & Versions">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
         </button>
         <button id="edShareBtn" aria-label="Share">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
         </button>
         <button id="edSaveBtn" aria-label="Save to device">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </button>
         <button id="edMoreBtn" aria-label="More editor actions">
-          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
         </button>
       </div>
     </div>
@@ -569,9 +630,9 @@
 
     <!-- Canvas Stage -->
     <div class="ed-stage" id="edStage">
-      <canvas class="ed-histogram" id="edHistogram" width="128" height="54"></canvas>
+      <canvas class="ed-histogram" id="edHistogram" width="128" height="54" aria-hidden="true"></canvas>
       <div class="ed-canvas-wrap" id="edCanvasWrap">
-        <canvas id="editorCanvas"></canvas>
+        <canvas id="editorCanvas" role="img" aria-label="Photo being edited"></canvas>
         <canvas id="splitBeforeCanvas"></canvas>
         <div class="split-wipe-overlay" id="splitWipeOverlay">
           <span class="split-tag left">Before</span>
@@ -600,78 +661,78 @@
       <!-- Modal Confirm Bar (for Crop, Presets, Profiles, Curve, Grading, Color Mix) -->
       <div class="ed-confirm-bar" id="edConfirmBar">
         <button id="edConfirmCancel" aria-label="Cancel">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
         <span class="ed-confirm-title" id="edConfirmTitle">Presets</span>
         <button id="edConfirmOk" aria-label="Apply">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" focusable="false"><polyline points="20 6 9 17 4 12"/></svg>
         </button>
       </div>
 
       <!-- Tier 2 Bar (Edit sub-tools) -->
       <div class="ed-tier2-bar" id="edTier2Bar">
-        <button class="t2-btn" data-t2="auto">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+        <button class="t2-btn" data-t2="auto" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
           <span>Auto</span>
         </button>
-        <button class="t2-btn active" data-t2="light">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <button class="t2-btn active" data-t2="light" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           <span>Light</span>
         </button>
-        <button class="t2-btn" data-t2="color">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+        <button class="t2-btn" data-t2="color" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
           <span>Color</span>
         </button>
-        <button class="t2-btn" data-t2="blur">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+        <button class="t2-btn" data-t2="blur" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
           <span>Blur</span>
         </button>
-        <button class="t2-btn" data-t2="effects">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/></svg>
+        <button class="t2-btn" data-t2="effects" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/></svg>
           <span>Effects</span>
         </button>
-        <button class="t2-btn" data-t2="detail">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 21 20 3 20"/></svg>
+        <button class="t2-btn" data-t2="detail" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><polygon points="12 3 21 20 3 20"/></svg>
           <span>Detail</span>
         </button>
-        <button class="t2-btn" data-t2="optics">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M12 3a9 9 0 0 1 0 18"/></svg>
+        <button class="t2-btn" data-t2="optics" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M12 3a9 9 0 0 1 0 18"/></svg>
           <span>Optics</span>
         </button>
-        <button class="t2-btn" data-t2="profiles">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <button class="t2-btn" data-t2="profiles" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           <span>Profiles</span>
         </button>
       </div>
 
       <!-- Tier 1 Primary Bar -->
       <div class="ed-tier1-bar" id="edTier1Bar">
-        <button class="t1-btn" data-t1="ai" title="AI Styles">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+        <button class="t1-btn" data-t1="ai" title="AI Styles" aria-label="AI Styles" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
         </button>
-        <button class="t1-btn" data-t1="presets" title="Presets">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>
+        <button class="t1-btn" data-t1="presets" title="Presets" aria-label="Presets" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>
         </button>
-        <button class="t1-btn" data-t1="retouch" title="AI Portrait Retouch">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/></svg>
+        <button class="t1-btn" data-t1="retouch" title="AI Portrait Retouch" aria-label="AI Portrait Retouch" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/></svg>
         </button>
-        <button class="t1-btn" data-t1="crop" title="Crop">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>
+        <button class="t1-btn" data-t1="crop" title="Crop" aria-label="Crop" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>
         </button>
-        <button class="t1-btn active" data-t1="edit" title="Edit">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2.2" fill="currentColor"/></svg>
+        <button class="t1-btn active" data-t1="edit" title="Edit" aria-label="Edit" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2.2" fill="currentColor"/></svg>
         </button>
-        <button class="t1-btn" data-t1="masking" title="Smart Masking">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg>
+        <button class="t1-btn" data-t1="masking" title="Smart Masking" aria-label="Smart Masking" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
-        <button class="t1-btn" style="position:relative;" data-t1="remove" title="Object Remove"><span class="celora-pro-micro-badge">PRO</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg>
+        <button class="t1-btn" style="position:relative;" data-t1="remove" title="Object Remove" aria-label="Object Remove" aria-pressed="false"><span class="celora-pro-micro-badge">PRO</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg>
         </button>
-        <button class="t1-btn" data-t1="layers" title="Layers &amp; Subject Lift">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+        <button class="t1-btn" data-t1="layers" title="Layers &amp; Subject Lift" aria-label="Layers &amp; Subject Lift" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>
         </button>
-        <button class="t1-btn" style="position:relative;" data-t1="enhance" title="AI Upscale &amp; Background Studio"><span class="celora-pro-micro-badge">PRO</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+        <button class="t1-btn" style="position:relative;" data-t1="enhance" title="AI Upscale &amp; Background Studio" aria-label="AI Upscale &amp; Background Studio" aria-pressed="false"><span class="celora-pro-micro-badge">PRO</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
         </button>
       </div>
     </div>
@@ -684,8 +745,8 @@
   <div class="lg-popover" id="topMorePop" style="top:calc(var(--safe-top) + 52px); right:16px;">
     <button class="pop-item" id="popSelectBtn"><span>Select photos</span></button>
     <div class="pop-sep"></div>
-    <button class="pop-item active" id="popSquareGridBtn"><span>Square grid</span></button>
-    <button class="pop-item" id="popJustifiedGridBtn"><span>Justified grid</span></button>
+    <button class="pop-item active" id="popSquareGridBtn" aria-pressed="true"><span>Square grid</span></button>
+    <button class="pop-item" id="popJustifiedGridBtn" aria-pressed="false"><span>Justified grid</span></button>
     <div class="pop-sep"></div>
     <button class="pop-item" id="popOpenSettingsBtn"><span>App settings</span></button>
   </div>
@@ -734,7 +795,7 @@
       <div class="sheet-header">
         <span style="width:32px"></span>
         <h3 class="sheet-title">App settings</h3>
-        <button class="sheet-close" data-close="settingsSheet">✕</button>
+        <button class="sheet-close" data-close="settingsSheet" aria-label="Close settings">✕</button>
       </div>
       <div class="sheet-body">
         <div class="set-profile">
@@ -757,7 +818,7 @@
           </div>
           <div id="mobRefRedeemWrap" style="margin-top:8px;">
             <div style="display:flex;gap:6px;">
-              <input id="mobRefRedeemInput" type="text" placeholder="Enter friend's code" style="flex:1;min-width:0;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid rgba(128,128,128,0.28);background:rgba(0,0,0,0.18);color:inherit;font-size:12px;text-transform:uppercase;box-sizing:border-box;" />
+              <input id="mobRefRedeemInput" type="text" aria-label="Friend's referral code" autocomplete="off" autocapitalize="characters" placeholder="Enter friend's code" style="flex:1;min-width:0;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid rgba(128,128,128,0.28);background:rgba(0,0,0,0.18);color:inherit;font-size:12px;text-transform:uppercase;box-sizing:border-box;" />
               <button class="ed-chip-btn" id="mobRefRedeemBtn" style="min-height:36px;padding:6px 12px;font-size:12px;white-space:nowrap;flex:none;">Redeem</button>
             </div>
             <div id="mobRefRedeemMsg" style="font-size:11.5px;margin-top:5px;"></div>
@@ -769,16 +830,16 @@
         </div>
         <div class="mascot-picker" id="settingsMascotPicker"></div>
 
-        <div class="set-row" id="setReduceTransparencyRow" style="cursor:pointer;" role="switch" aria-checked="false" aria-label="Reduce transparency" data-reduce-transparency-toggle>
+        <div class="set-row" id="setReduceTransparencyRow" style="cursor:pointer;" role="switch" tabindex="0" aria-checked="false" aria-label="Reduce transparency" data-reduce-transparency-toggle>
           <div>
             <div>Reduce transparency</div>
             <div style="font-size:11.5px;color:var(--muted);">Solid charcoal chrome, no glass blur</div>
           </div>
           <span class="ios-switch" id="setReduceTransparencySwitch"></span>
         </div>
-        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.4</span></button>
+        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.5</span></button>
         <button class="set-row" id="setProBtn"><span class="set-row-l"><span>Celora Pro features</span></span><span style="color:var(--muted)">›</span></button>
-                <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;">
+                <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;" role="switch" tabindex="0" aria-checked="true" aria-label="Pro Render Engine">
           <div>
             <div>Pro Render Engine</div>
             <div style="font-size:11.5px;color:var(--muted);" id="setProEngineSub">Pro engine active</div>
@@ -805,7 +866,7 @@
       <div class="sheet-header">
         <span style="width:32px"></span>
         <h3 class="sheet-title">Albums</h3>
-        <button class="sheet-close" data-close="albumsSheet">✕</button>
+        <button class="sheet-close" data-close="albumsSheet" aria-label="Close albums">✕</button>
       </div>
       <div class="sheet-body">
         <div style="font-size:16px;font-weight:600;margin:4px 0 12px;">Library albums</div>
@@ -818,13 +879,13 @@
   <div class="sheet-backdrop fullscreen" id="notifSheet">
     <div class="sheet-panel">
       <div class="sheet-header">
-        <button class="sheet-close" data-close="notifSheet">✕</button>
+        <button class="sheet-close" data-close="notifSheet" aria-label="Close notifications">✕</button>
         <h3 class="sheet-title">Notifications</h3>
         <span style="width:32px"></span>
       </div>
       <div class="sheet-body">
         <div class="empty-state" style="padding-top:140px;">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" focusable="false"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <h3>All caught up</h3>
           <p>Activity, AI render completions, and update alerts will appear here.</p>
         </div>
@@ -844,18 +905,18 @@
         <img id="sharePreviewImg" class="share-preview-img" alt="Export preview" />
       <div style="margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
         <div style="display:flex;gap:8px;margin-bottom:8px;">
-          <select id="mobExpFmt" style="flex:1;background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:7px 8px;color:#fff;font-size:12px;">
+          <select id="mobExpFmt" aria-label="Export format" style="flex:1;background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:7px 8px;color:#fff;font-size:12px;">
             <option value="image/jpeg">JPG (Balanced)</option>
             <option value="image/png">PNG (Lossless)</option>
             <option value="image/webp">WebP (Compact)</option>
           </select>
-          <select id="mobExpDim" style="flex:1;background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:7px 8px;color:#fff;font-size:12px;">
+          <select id="mobExpDim" aria-label="Export size" style="flex:1;background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:7px 8px;color:#fff;font-size:12px;">
             <option value="2048">2048px Web</option>
             <option value="4096">Original HD</option>
             <option value="1080">1080px Social</option>
           </select>
         </div>
-        <input id="mobExpSig" type="text" placeholder="Optional creator signature (leave blank for none)" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);background:rgba(0,0,0,0.3);color:#fff;font-size:12px;" />
+        <input id="mobExpSig" type="text" aria-label="Creator signature (optional)" placeholder="Optional creator signature (leave blank for none)" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);background:rgba(0,0,0,0.3);color:#fff;font-size:12px;" />
         <div class="celora-export-group">
           <div class="celora-export-label">Export Preset</div>
           <div class="celora-export-presets" id="mobExpPresets" role="group" aria-label="Export presets">
@@ -876,15 +937,15 @@
       </div>
         <div class="share-circles">
           <button class="share-circle-btn" id="shareNativeBtn">
-            <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>
+            <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>
             <span>Share</span>
           </button>
           <button class="share-circle-btn" id="shareBorderBtn">
-            <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg></span>
+            <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg></span>
             <span>Add border</span>
           </button>
           <button class="share-circle-btn" id="sharePngBtn">
-            <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+            <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
             <span>PNG HD</span>
           </button>
         </div>
@@ -915,7 +976,7 @@
       <div class="sheet-header">
         <span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--blue-soft);color:var(--blue-bright);">UPDATE</span>
         <h3 class="sheet-title">New CeloraPRO Release</h3>
-        <button class="sheet-close" data-close="updateSheet">✕</button>
+        <button class="sheet-close" data-close="updateSheet" aria-label="Close update">✕</button>
       </div>
       <div class="sheet-body">
         <div id="updateVerLine" style="font-family:var(--font-mono);font-size:13px;color:var(--blue-bright);margin-bottom:8px;"></div>
@@ -929,18 +990,18 @@
   </div>
 
   <!-- Progress Modal (Save Photo / AI Render) -->
-  <div class="sheet-backdrop" id="progressModal">
+  <div class="sheet-backdrop" id="progressModal" role="dialog" aria-modal="true" aria-labelledby="progTitle" aria-describedby="progSub">
     <div class="progress-card">
       <div class="celora-golden-orb" aria-hidden="true">
         <div class="celora-lottie celora-lottie-lg" data-celora-lottie data-lottie-src="lottie/celora-processing.json"></div>
       </div>
       <div style="font-size:16px;font-weight:600;" id="progTitle">Save Photo</div>
       <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:8px;">
-        <span id="progSub">Exporting...</span>
-        <span id="progPct">0%</span>
+        <span id="progSub" aria-live="polite" aria-atomic="true">Exporting...</span>
+        <span id="progPct" aria-hidden="true"></span>
       </div>
-      <div class="prog-bar" id="progBar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="prog-fill" id="progFill"></div></div>
-      <button class="btn-ghost" id="progCancelBtn">Cancel</button>
+      <div class="prog-bar" id="progBar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><div class="prog-fill prog-indeterminate" id="progFill"></div></div>
+      <button type="button" class="btn-ghost" id="progCancelBtn">Cancel</button>
     </div>
   </div>
 
@@ -959,16 +1020,16 @@
       </div>
       <div class="auth-card-body">
         <div class="auth-err" id="authErr"></div>
-        <input class="auth-field" id="authName" type="text" placeholder="Full name" style="display:none" autocomplete="name" />
-        <input class="auth-field" id="authEmail" type="email" placeholder="Email address" autocomplete="email" />
-        <input class="auth-field" id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
+        <input class="auth-field" id="authName" type="text" aria-label="Full name" placeholder="Full name" style="display:none" autocomplete="name" />
+        <input class="auth-field" id="authEmail" type="email" aria-label="Email address" inputmode="email" placeholder="Email address" autocomplete="email" />
+        <input class="auth-field" id="authPass" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" />
         <div id="authOtpRow" style="display:none;gap:8px;margin-bottom:10px;">
-          <input class="auth-field" id="authOtp" type="text" placeholder="6-digit code" style="margin:0;flex:1" />
+          <input class="auth-field" id="authOtp" type="text" aria-label="6-digit verification code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" style="margin:0;flex:1" />
           <button class="ed-chip-btn" id="sendOtpBtn" type="button">Send code</button>
         </div>
         <label id="authConsentRow" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:4px 0 12px;text-align:left;">
-          <input type="checkbox" id="authConsent" style="margin-top:2px;accent-color:var(--blue);" />
-          <span>I accept Celora's <a href="https://celorastudio.qd.je/terms/" target="_blank" style="color:var(--blue-bright);text-decoration:underline;">Terms &amp; Conditions</a> and acknowledge the <a href="https://celorastudio.qd.je/privacy/" target="_blank" style="color:var(--blue-bright);text-decoration:underline;">Privacy Policy</a>.</span>
+          <input type="checkbox" id="authConsent" aria-label="Accept Terms and Conditions and acknowledge the Privacy Policy" style="margin-top:2px;accent-color:var(--blue);" />
+          <span>I accept Celora's <a href="https://celorastudio.qd.je/terms/" target="_blank" rel="noopener noreferrer" style="color:var(--blue-bright);text-decoration:underline;">Terms &amp; Conditions</a> and acknowledge the <a href="https://celorastudio.qd.je/privacy/" target="_blank" rel="noopener noreferrer" style="color:var(--blue-bright);text-decoration:underline;">Privacy Policy</a>.</span>
         </label>
         <button class="btn-blue" id="authSubmitBtn" style="margin-top:4px;">Sign In</button>
         <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:13px;">
@@ -992,12 +1053,12 @@
               <div style="font-size:11.5px;color:#C7C7D1;">Full Web Darkroom &amp; Unlimited AI</div>
             </div>
           </div>
-          <button id="proGateCloseBtn" style="color:#fff;font-size:18px;padding:4px 8px;">✕</button>
+          <button id="proGateCloseBtn" aria-label="Close Celora Pro" style="color:#fff;font-size:18px;padding:4px 8px;">✕</button>
         </div>
       </div>
       <div class="auth-card-body">
         <div style="font-size:12.5px;color:#C7C7D1;margin-bottom:12px;line-height:1.5;">Your Mobile Darkroom &amp; AI Photo Styles are free—upgrade to CeloraPRO to unlock Full Web Studio Darkroom, Batch Export, and Unlimited HD AI Styles.</div>
-        <input class="auth-field" id="proGateEmail" type="email" placeholder="Your email for early Pro access" />
+        <input class="auth-field" id="proGateEmail" type="email" aria-label="Email for early Pro access" inputmode="email" autocomplete="email" placeholder="Your email for early Pro access" />
         <button class="btn-blue" id="proGateJoinBtn">Join CeloraPRO Waitlist</button>
         <div id="proGateMsg" style="font-size:12px;color:#4ADE80;margin-top:8px;min-height:16px;text-align:center;"></div>
       </div>
@@ -1054,7 +1115,7 @@
     <div class="auth-card" style="max-width:340px;padding:20px;">
       <div style="font-size:17px;font-weight:700;color:#F87171;margin-bottom:8px;">Delete Account Permanently</div>
       <div style="font-size:12.5px;color:#C7C7D1;line-height:1.5;margin-bottom:12px;">This permanently deletes your CeloraPRO account and all cloud creations. Type <strong style="color:#fff;">DELETE</strong> below to confirm.</div>
-      <input class="auth-field" id="mobDelAccInput" type="text" placeholder="Type DELETE" autocomplete="off" style="margin-bottom:10px;" />
+      <input class="auth-field" id="mobDelAccInput" type="text" aria-label="Type DELETE to confirm account deletion" placeholder="Type DELETE" autocomplete="off" style="margin-bottom:10px;" />
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <button class="ed-chip-btn" id="mobDelAccCancelBtn" style="padding:10px;">Cancel</button>
         <button class="btn-blue" id="mobDelAccConfirmBtn" disabled style="background:#EF4444;opacity:0.45;padding:10px;">Delete</button>
@@ -1067,7 +1128,7 @@
     <div class="auth-card" style="max-width:360px;padding:18px;max-height:78vh;overflow:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <strong style="font-size:16px;">Cloud Trash &amp; Restore</strong>
-        <button id="mobTrashCloseBtn" style="color:var(--muted);font-size:16px;padding:4px 8px;">✕</button>
+        <button id="mobTrashCloseBtn" aria-label="Close cloud trash" style="color:var(--muted);font-size:16px;padding:4px 8px;">✕</button>
       </div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Restorable for 7 days before permanent purge.</div>
       <div id="mobTrashList" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;"></div>
@@ -1083,7 +1144,7 @@
     <div class="auth-card" style="max-width:360px;padding:18px;max-height:78vh;overflow:auto;text-align:left;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <strong style="font-size:16px;">Open-Source Notices</strong>
-        <button id="mobNoticesCloseBtn" style="color:var(--muted);font-size:16px;padding:4px 8px;">✕</button>
+        <button id="mobNoticesCloseBtn" aria-label="Close open-source licenses" style="color:var(--muted);font-size:16px;padding:4px 8px;">✕</button>
       </div>
       <div style="font-size:12px;color:#C7C7D1;line-height:1.6;">
         <p style="margin:0 0 8px;">Celora Studio incorporates open-source software and AI inference runtimes. All trademarks belong to their respective owners.</p>

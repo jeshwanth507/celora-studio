@@ -1374,3 +1374,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .toast-pill{white-space:normal!important;text-align:center;max-width:min(92vw,520px);}
 :focus-visible{outline:2px solid #CDF22B!important;outline-offset:2px;}
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;}}
+
+/* #21 gallery keyboard access + focus contrast (light theme: lime alone
+   on ivory is too low-contrast, so pair a dark outline with a lime ring) */
+.media-tile-open{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;background:transparent;border:0;cursor:pointer}
+.media-tile .celora-fav-btn,.media-tile .celora-remix-btn,.media-tile .celora-share-btn{z-index:3}
+.media-tile .tile-badge,.media-tile .celora-ai-badge,.media-tile .celora-exp-badge,.media-tile .cm-select-check{pointer-events:none}
+.media-tile-open:focus-visible{outline:3px solid #08090B!important;outline-offset:-3px;box-shadow:inset 0 0 0 5px #CDF22B}
+html[data-theme="dark"] .media-tile-open:focus-visible{outline-color:#FAF8F3!important}
+html[data-theme="light"] :focus-visible{outline:3px solid #08090B!important;outline-offset:2px;box-shadow:0 0 0 5px #CDF22B}
+.celora-load-more-btn[disabled]{opacity:.55;cursor:wait}

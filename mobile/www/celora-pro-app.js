@@ -9,7 +9,20 @@
   // Batch 6: send the device timezone on every Celora API request so the
   // free daily AI quota resets at the user's local midnight.
   const _celoraNativeFetch = window.fetch.bind(window);
+  // #8: every network fetch gets a timeout, even call sites that pass no
+  // signal. Long AI/export endpoints get a generous budget; a caller
+  // signal (user cancel / _mobFetchWithTimeout) is honoured by combining
+  // it with the timeout controller, never replaced. blob:/data:/local
+  // sample reads are not network waits and are left alone.
+  function _fetchTimeoutMs(url) {
+    if (!/^https?:\/\//i.test(url)) return 0;
+    if (/\/api\/(inpaint|retouch|expand|bg-remove|upscale|mask\/auto|image)\b/.test(url)) return 180000;
+    if (/\/api\/(creations\/save|account\/export)\b/.test(url)) return 180000;
+    if (/\/api\/creations\//.test(url)) return 120000;
+    return 30000;
+  }
   window.fetch = function (input, init) {
+    let _timeoutCtrl = null, _timeoutTimer = null, _callerSignal = null, _onCallerAbort = null;
     try {
       const url = typeof input === 'string' ? input : (input && input.url) || '';
       if (url.indexOf('/api/') !== -1) {
@@ -25,8 +38,41 @@
           init.headers = headers;
         }
       }
+      const timeoutMs = _fetchTimeoutMs(url);
+      if (timeoutMs && typeof AbortController !== 'undefined') {
+        _callerSignal = (init && init.signal) || (input && input.signal) || null;
+        _timeoutCtrl = new AbortController();
+        _timeoutTimer = setTimeout(() => {
+          try { _timeoutCtrl.abort(new DOMException('Request timed out', 'TimeoutError')); }
+          catch (_) { try { _timeoutCtrl.abort(); } catch (__) {} }
+        }, timeoutMs);
+        if (_callerSignal) {
+          if (_callerSignal.aborted) _timeoutCtrl.abort(_callerSignal.reason);
+          else {
+            _onCallerAbort = () => { try { _timeoutCtrl.abort(_callerSignal.reason); } catch (_) { _timeoutCtrl.abort(); } };
+            _callerSignal.addEventListener('abort', _onCallerAbort, { once: true });
+          }
+        }
+        if (typeof Request !== 'undefined' && input instanceof Request && !init) {
+          input = new Request(input, { signal: _timeoutCtrl.signal });
+        } else {
+          init = Object.assign({}, init || {}, { signal: _timeoutCtrl.signal });
+        }
+      }
     } catch (_) {}
-    return _celoraNativeFetch(input, init);
+    const _cleanup = () => {
+      if (_timeoutTimer) clearTimeout(_timeoutTimer);
+      if (_callerSignal && _onCallerAbort) {
+        try { _callerSignal.removeEventListener('abort', _onCallerAbort); } catch (_) {}
+      }
+    };
+    // On resolve the timer/listener stay armed so a hung body read
+    // (r.json()/blob()) still times out / honours user cancel; firing
+    // after the body is consumed is a no-op for that request.
+    return _celoraNativeFetch(input, init).then(
+      (res) => res,
+      (err) => { _cleanup(); throw err; }
+    );
   };
 
 
@@ -40,7 +86,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.4';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.5';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -94,6 +140,59 @@
   // =========================================================
   // PERSISTENT APP STATE
   // =========================================================
+  // #15: auth token lives in memory (app.token). Persistence prefers the
+  // Capacitor Preferences plugin (native store, outside WebView
+  // localStorage) when the installed build provides it; the legacy
+  // localStorage copy is then migrated and purged. NOTE: Preferences is
+  // NOT in mobile/package.json in this build, so until that plugin is
+  // added (outside this change's file scope) persistToken falls back to
+  // localStorage to keep the user signed in across cold starts.
+  function _capPreferences() {
+    try {
+      const prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+      return (prefs && prefs.get && prefs.set && prefs.remove) ? prefs : null;
+    } catch (_) { return null; }
+  }
+  let _tokenPersistChain = Promise.resolve();
+  function _purgeLegacyToken() {
+    try { localStorage.removeItem('celora_token'); localStorage.removeItem('cs_auth_token'); } catch (_) {}
+  }
+  function persistToken(token) {
+    const value = token || '';
+    const prefs = _capPreferences();
+    window.__celoraTokenStorage = prefs ? 'capacitor-preferences' : 'localstorage-fallback';
+    _tokenPersistChain = _tokenPersistChain.then(async () => {
+      if (prefs) {
+        try {
+          if (value) await prefs.set({ key: 'celora_token', value });
+          else await prefs.remove({ key: 'celora_token' });
+          _purgeLegacyToken();
+          return;
+        } catch (_) { /* fall through to fallback below */ }
+      }
+      try {
+        if (value) localStorage.setItem('celora_token', value);
+        else _purgeLegacyToken();
+      } catch (_) {}
+    });
+    return _tokenPersistChain;
+  }
+  async function hydrateTokenFromPreferences() {
+    const prefs = _capPreferences();
+    window.__celoraTokenStorage = prefs ? 'capacitor-preferences' : 'localstorage-fallback';
+    if (!prefs) return;
+    try {
+      const got = await prefs.get({ key: 'celora_token' });
+      const stored = got && got.value ? String(got.value) : '';
+      if (stored) {
+        app.token = stored;
+        _purgeLegacyToken();
+      } else if (app.token) {
+        await persistToken(app.token); // migrate legacy copy, then purge it
+      }
+    } catch (_) {}
+  }
+
   const app = {
     serverUrl: validateServerUrl(localStorage.getItem('celora_server_url') || localStorage.getItem('cs_server_url') || DEFAULT_SERVER_URL),
     token: localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '',
@@ -257,38 +356,104 @@
     if (!wasOpen) el.classList.add('open');
   }
 
-  let _sheetReturnFocus = null;
+  // #11: focus guard. Re-opening an already-open sheet (progress ticks
+  // call showProgress -> openSheet every poll) must not steal focus or
+  // overwrite the return-focus target; opening a sheet must not yank
+  // focus out of a text field the user is typing in; closing restores
+  // focus only when focus is inside the closing sheet (or nowhere).
+  const _sheetReturnFocus = new Map();
+  const _sheetStack = [];
+  function _sheetPanel(el) { return el.querySelector('.sheet-panel') || el; }
   function openSheet(id) {
     closeAllPopovers();
     const el = $(id);
-    if (!el) return;
-    _sheetReturnFocus = document.activeElement;
+    if (!el || el.classList.contains('open')) return;
+    const panel = _sheetPanel(el);
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true');
+    if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+    const active = document.activeElement;
+    _sheetReturnFocus.set(id,
+      (active && active !== document.body && !el.contains(active)) ? active : null);
     el.classList.add('open');
     document.body.classList.add('sheet-open');
-    const panel = el.querySelector('.sheet-panel') || el;
-    panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
-    if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
-    // Focus dialog container (not text inputs) to prevent mobile keyboard jump / focus steal
-    setTimeout(()=>{ try { panel.focus({ preventScroll: true }); } catch(_){} }, 30);
-    panel.onkeydown = (ev) => {
-      if (ev.key === 'Escape' && id !== 'progressModal') { closeSheet(id); return; }
-      if (ev.key !== 'Tab') return;
-      const f=[...panel.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null);
-      if(!f.length)return;
-      const firstEl=f[0],lastEl=f[f.length-1];
-      if(ev.shiftKey&&document.activeElement===firstEl){ev.preventDefault();lastEl.focus();}
-      else if(!ev.shiftKey&&document.activeElement===lastEl){ev.preventDefault();firstEl.focus();}
-    };
+    if (_sheetStack.indexOf(id) === -1) _sheetStack.push(id);
+    const typing = active && (active.isContentEditable ||
+      /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName || ''));
+    if (!typing && !(active && panel.contains(active))) {
+      setTimeout(() => {
+        // Re-check at fire time: user may have tapped a field meanwhile.
+        const now = document.activeElement;
+        const nowTyping = now && (now.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(now.tagName || ''));
+        if (el.classList.contains('open') && !nowTyping && !panel.contains(now)) {
+          try { panel.focus({ preventScroll: true }); } catch (_) {}
+        }
+      }, 30);
+    }
   }
   function closeSheet(id) {
     const el = $(id);
     if (el) el.classList.remove('open');
+    const idx = _sheetStack.indexOf(id);
+    if (idx !== -1) _sheetStack.splice(idx, 1);
     if (!document.querySelector('.sheet-backdrop.open')) document.body.classList.remove('sheet-open');
-    if (_sheetReturnFocus && _sheetReturnFocus.isConnected && _sheetReturnFocus.focus) {
-      try { _sheetReturnFocus.focus({ preventScroll: true }); } catch(_){}
+    const ret = _sheetReturnFocus.get(id);
+    _sheetReturnFocus.delete(id);
+    const active = document.activeElement;
+    const focusInside = !!(el && active && el.contains(active));
+    if (ret && ret.isConnected && ret.focus &&
+        (focusInside || !active || active === document.body)) {
+      try { ret.focus({ preventScroll: true }); } catch (_) {}
     }
-    _sheetReturnFocus = null;
   }
+  // One trap for the topmost open sheet (replaces per-panel onkeydown,
+  // which missed focus that the guard deliberately left in a field).
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' && ev.key !== 'Tab') return;
+    let topId = null;
+    for (let i = _sheetStack.length - 1; i >= 0; i--) {
+      const el = $(_sheetStack[i]);
+      if (el && el.classList.contains('open')) { topId = _sheetStack[i]; break; }
+    }
+    if (!topId) return;
+    if (ev.key === 'Escape') {
+      if (topId !== 'progressModal') closeSheet(topId);
+      return;
+    }
+    const panel = _sheetPanel($(topId));
+    const f = [...panel.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')]
+      .filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) { ev.preventDefault(); return; }
+    const firstEl = f[0], lastEl = f[f.length - 1];
+    if (!panel.contains(document.activeElement)) {
+      ev.preventDefault(); (ev.shiftKey ? lastEl : firstEl).focus();
+    } else if (ev.shiftKey && document.activeElement === firstEl) {
+      ev.preventDefault(); lastEl.focus();
+    } else if (!ev.shiftKey && document.activeElement === lastEl) {
+      ev.preventDefault(); firstEl.focus();
+    }
+  });
+
+  // #21: keep aria-pressed in step with .active on filter chips (their
+  // click handlers live in other mobile scripts), and make role=switch
+  // rows operable with Enter/Space, not just tap.
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('.chip-btn,.celora-filter-chip');
+    if (!b || !b.parentElement) return;
+    const group = b.parentElement;
+    setTimeout(() => {
+      group.querySelectorAll('.chip-btn,.celora-filter-chip').forEach((x) => {
+        x.setAttribute('aria-pressed', x.classList.contains('active') ? 'true' : 'false');
+      });
+    }, 0);
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const sw = ev.target.closest && ev.target.closest('[role="switch"]');
+    if (!sw) return;
+    ev.preventDefault();
+    sw.click();
+  });
 
   // Fix-2: in-app prompt sheet replaces window.prompt (look codes,
   // profile edit, referral link, delete-account OTP/password).
@@ -382,18 +547,71 @@
 
   // Batch J: removed dead showComingSoon() helper (all tools live)
 
-  function showProgress(title, sub, pct) {
-    $('progTitle').textContent = title;
-    $('progSub').textContent = sub;
-    $('progPct').textContent = Math.round(pct) + '%';
-    $('progFill').style.width = Math.min(100, Math.max(0, pct)) + '%';
-    var progBar = $('progBar'); if (progBar) progBar.setAttribute('aria-valuenow', String(Math.round(Math.min(100, Math.max(0, pct)))));
+  // #7/#8: honest progress. pct is a REAL percentage (server-reported or
+  // count-based) or null/undefined for indeterminate (stage label only,
+  // no invented %). Within one showing the bar is monotonic: a lower or
+  // missing later value never moves it backwards. Cancel is real only
+  // when the caller supplies opts.onCancel (or an AI job is running);
+  // otherwise the button is disabled and relabelled "Please wait…"
+  // instead of pretending to cancel work that keeps running.
+  let _progMaxPct = null;
+  let _progCancelHandler = null;
+  function showProgress(title, sub, pct, opts) {
+    const modal = $('progressModal');
+    if (!modal || !modal.classList.contains('open')) {
+      _progMaxPct = null;
+      _progCancelHandler = null;
+    }
+    if (opts && Object.prototype.hasOwnProperty.call(opts, 'onCancel')) {
+      _progCancelHandler = typeof opts.onCancel === 'function' ? opts.onCancel : null;
+    }
+    const titleEl = $('progTitle'), subEl = $('progSub');
+    if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+    if (subEl && subEl.textContent !== sub) subEl.textContent = sub;
+    const pctEl = $('progPct'), fillEl = $('progFill'), barEl = $('progBar');
+    if (typeof pct === 'number' && isFinite(pct)) {
+      const clamped = Math.min(100, Math.max(0, pct));
+      _progMaxPct = _progMaxPct == null ? clamped : Math.max(_progMaxPct, clamped);
+    }
+    if (_progMaxPct != null) {
+      const shown = Math.round(_progMaxPct);
+      if (pctEl) pctEl.textContent = shown + '%';
+      if (fillEl) { fillEl.classList.remove('prog-indeterminate'); fillEl.style.width = _progMaxPct + '%'; }
+      if (barEl) { barEl.setAttribute('aria-valuenow', String(shown)); barEl.removeAttribute('aria-valuetext'); }
+    } else {
+      if (pctEl) pctEl.textContent = '';
+      if (fillEl) { fillEl.classList.add('prog-indeterminate'); fillEl.style.width = ''; }
+      if (barEl) { barEl.removeAttribute('aria-valuenow'); barEl.setAttribute('aria-valuetext', sub || 'Working'); }
+    }
+    const cancelBtn = $('progCancelBtn');
+    if (cancelBtn) {
+      const done = _progMaxPct != null && _progMaxPct >= 100;
+      const cancellable = !done && (!!_progCancelHandler || !!ed._aiJobRunning);
+      cancelBtn.disabled = !cancellable;
+      cancelBtn.textContent = done ? 'Done' : cancellable ? 'Cancel' : 'Please wait…';
+      cancelBtn.setAttribute('aria-disabled', cancellable ? 'false' : 'true');
+    }
     openSheet('progressModal');
   }
 
   function hideProgress() {
     ed._aiJobRunning = false;
+    _progCancelHandler = null;
+    _progMaxPct = null;
     closeSheet('progressModal');
+  }
+
+  // Single honest cancel path for the button and Android Back.
+  function requestProgressCancel() {
+    if (_progCancelHandler) {
+      const btn = $('progCancelBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Cancelling…'; }
+      _progCancelHandler();
+      return true;
+    }
+    if (ed._aiJobRunning) { cancelAiJob(); return true; }
+    showToast('Still working — please wait');
+    return false;
   }
 
   function isVideoItem(item) {
@@ -450,6 +668,8 @@
     closeAllPopovers();
     document.querySelectorAll('.dock-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
+      if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
     const map = { home: 'viewHome', device: 'viewDevice', cloud: 'viewCloud', styles: 'viewStyles' };
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -936,12 +1156,15 @@
     const stamp = Date.now();
     const failedIds = [];
     let saved = 0;
+    let batchSaveCancelled = false;
     let savedToDocs = 0;
     let savedViaDownload = 0;
     try {
       for (let i = 0; i < items.length; i += 1) {
+        if (batchSaveCancelled) break;
         showProgress('Saving creations', 'Saving ' + (i + 1) + ' of ' + items.length + '…',
-          Math.round((i / items.length) * 100));
+          Math.round((i / items.length) * 100),
+          { onCancel: () => { batchSaveCancelled = true; showToast('Cancelling after this item…'); } });
         try {
           const where = await mobSaveOneCreation(items[i], i, stamp);
           if (where === 'documents') savedToDocs += 1;
@@ -951,8 +1174,12 @@
           failedIds.push(items[i].id);
         }
       }
-      showProgress('Saving creations', 'Saved ' + saved + ' of ' + items.length, 100);
-      await new Promise((r) => setTimeout(r, 350));
+      if (!batchSaveCancelled) {
+        showProgress('Saving creations', 'Saved ' + saved + ' of ' + items.length, 100);
+        await new Promise((r) => setTimeout(r, 350));
+      } else {
+        showToast('Save cancelled — ' + saved + ' of ' + items.length + ' saved');
+      }
     } finally {
       hideProgress();
       mobBatchSaveBusy = false;
@@ -1144,15 +1371,20 @@
     if (items.length > 50) { showToast('ZIP export is limited to 50 items'); return; }
     mobBatchSaveBusy = true; updateMobSelectBar();
     const entries = []; const stamp = Date.now(); let failed = 0;
+    let zipCancelled = false;
     try {
       for (let i = 0; i < items.length; i += 1) {
-        showProgress('ZIP export', 'Packing ' + (i + 1) + ' of ' + items.length + '…', Math.round((i / items.length) * 100));
+        if (zipCancelled) break;
+        showProgress('ZIP export', 'Packing ' + (i + 1) + ' of ' + items.length + '…',
+          Math.round((i / items.length) * 100),
+          { onCancel: () => { zipCancelled = true; showToast('Cancelling after this item…'); } });
         try {
           const blob = await mobFetchCreationBlob(items[i]);
           entries.push({ name: mobSaveFilename(items[i], blob, i, stamp), data: new Uint8Array(await blob.arrayBuffer()) });
         } catch (_) { failed += 1; }
       }
     } finally { hideProgress(); mobBatchSaveBusy = false; updateMobSelectBar(); }
+    if (zipCancelled) { showToast('ZIP export cancelled — nothing saved'); return; }
     if (!entries.length) { showToast('ZIP export failed — nothing packed'); return; }
     const where = await mobSaveBlobToDevice(Engine.buildZipBlob(entries), 'celora_export_' + stamp + '.zip', { documents: true });
     haptic('SUCCESS');
@@ -2527,7 +2759,10 @@
     $('wbLoupe').classList.remove('show');
     $('cropOverlay').classList.toggle('show', t1 === 'crop');
 
-    document.querySelectorAll('.t1-btn').forEach((b) => b.classList.toggle('active', b.dataset.t1 === t1));
+    document.querySelectorAll('.t1-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.t1 === t1);
+      b.setAttribute('aria-pressed', b.dataset.t1 === t1 ? 'true' : 'false');
+    });
     if (t1 === 'crop' || t1 === 'presets') {
       ed.snapshotBeforeModal = Engine.cloneState(ed.state);
       setConfirmMode(true, t1 === 'crop' ? 'Crop' : 'Presets');
@@ -2556,7 +2791,10 @@
     ed.subModal = null;
     ed.wbEyedropper = false;
     $('wbLoupe').classList.remove('show');
-    document.querySelectorAll('.t2-btn').forEach((b) => b.classList.toggle('active', b.dataset.t2 === t2));
+    document.querySelectorAll('.t2-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.t2 === t2);
+      b.setAttribute('aria-pressed', b.dataset.t2 === t2 ? 'true' : 'false');
+    });
     if (t2 === 'profiles') {
       ed.snapshotBeforeModal = Engine.cloneState(ed.state);
       setConfirmMode(true, 'Profiles');
@@ -3707,9 +3945,12 @@
       inp.onchange = async () => {
         const files = Array.from(inp.files || []);
         if (!files.length) return;
-        showProgress('Batch Apply', 'Processing 1 of ' + files.length + '...', 20);
+        let batchApplyCancelled = false;
+        showProgress('Batch Apply', 'Processing 1 of ' + files.length + '...', 0,
+          { onCancel: () => { batchApplyCancelled = true; showToast('Cancelling after this photo…'); } });
         const entries = [];
         for (let i = 0; i < files.length; i++) {
+          if (batchApplyCancelled) break;
           const f = files[i];
           const url = URL.createObjectURL(f);
           try {
@@ -3722,12 +3963,13 @@
             const dataUrl = Engine.exportImage(img, ed.state, { format: 'image/jpeg', quality: 0.9, maxDim: 1600 });
             const base = (f.name || ('photo_' + (i + 1))).replace(/\.[^.]+$/, '');
             entries.push({ name: base + '_celora.jpg', dataUrl });
-            showProgress('Batch Apply', 'Processed ' + (i + 1) + ' of ' + files.length + '...', Math.round(((i + 1) / files.length) * 90));
+            showProgress('Batch Apply', 'Processed ' + (i + 1) + ' of ' + files.length + '...', Math.round(((i + 1) / files.length) * 100));
           } catch (_) {} finally {
             URL.revokeObjectURL(url);
           }
         }
         hideProgress();
+        if (batchApplyCancelled) return showToast('Batch Apply cancelled — nothing saved');
         if (!entries.length) return showToast('No valid images processed');
         const zipBlob = Engine.buildZipBlob(entries);
         const savedVia = await mobSaveBlobToDevice(zipBlob, 'celora_batch_' + Date.now() + '.zip', { documents: true });
@@ -4094,10 +4336,10 @@
   async function requestServerJobCancel(jobId) {
     if (!jobId || !app.token) return 0;
     try {
-      const r = await fetch(app.serverUrl + '/api/job/' + encodeURIComponent(jobId) + '/cancel', {
+      const r = await _mobFetchWithTimeout(app.serverUrl + '/api/job/' + encodeURIComponent(jobId) + '/cancel', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + app.token },
-      });
+      }, 10000);
       return r.status;
     } catch (_) {
       return 0;
@@ -4153,10 +4395,10 @@
     ed.jobCancelled = false;
     ed.currentJobId = '';
     ed._aiJobRunning = true;
-    let maxPct = 12;
+    let maxPct = null; // #7: no seeded %; null = indeterminate until server reports
     const isStale = () => (myToken !== ed._aiRunToken || ed.jobCancelled);
     const blendOriginalImg = endpoint === '/api/image' ? ed.img : null;
-    showProgress('Celora AI', 'Uploading to studio...', maxPct);
+    showProgress('Celora AI', 'Uploading to studio...', maxPct, { onCancel: () => cancelAiJob() });
     try {
       const fd = new FormData();
       let styleId = ed.aiSelectedStyle || 'cloud_ghibli';
@@ -4217,8 +4459,11 @@
         if (!pr.ok) continue;
         const pd = await pr.json().catch(() => ({}));
         if (isStale()) throw new Error('Cancelled');
-        const srvPct = typeof pd.percent === 'number' ? pd.percent : 0;
-        if (srvPct > maxPct) maxPct = Math.min(99, srvPct);
+        const srvPct = typeof pd.percent === 'number' && isFinite(pd.percent) ? pd.percent : null;
+        if (srvPct != null) {
+          const capped = Math.min(99, Math.max(0, srvPct));
+          maxPct = maxPct == null ? capped : Math.max(maxPct, capped);
+        }
         showProgress('CeloraPRO AI', pd.stage || 'Rendering style...', maxPct);
         if (pd.status === 'done' || pd.status === 'completed') {
           if (isStale()) throw new Error('Cancelled');
@@ -4244,9 +4489,14 @@
       throw new Error('Render timed out. Please try again.');
     } catch (err) {
       if (myToken === ed._aiRunToken) hideProgress();
-      const cancelled = isStale() || (err && (err.message === 'Cancelled' || err.name === 'AbortError'));
+      // A timeout abort is not a user cancel: only jobCancelled counts.
+      const cancelled = isStale() || (err && (err.message === 'Cancelled' ||
+        (err.name === 'AbortError' && ed.jobCancelled)));
       if (!cancelled) {
-        const msg = (!navigator.onLine) ? 'You appear to be offline' : (err && err.message ? err.message : 'AI error');
+        const msg = (!navigator.onLine) ? 'You appear to be offline'
+          : (err && (err.name === 'TimeoutError' || err.name === 'AbortError'))
+            ? 'Request timed out — please try again'
+            : (err && err.message ? err.message : 'AI error');
         showToast(msg);
       }
     } finally {
@@ -4342,7 +4592,7 @@
   async function saveBeforeAfterCardToDevice() {
     if (!ed.img) return;
     closeSheet('shareSheet');
-    showProgress('Share Card', 'Building Before / After card...', 55);
+    showProgress('Share Card', 'Building Before / After card...', null, { onCancel: null });
     await new Promise((r) => setTimeout(r, 80));
     try {
       const fmtSel = $('mobExpFmt') ? $('mobExpFmt').value : 'image/jpeg';
@@ -4378,7 +4628,7 @@
     ed._exporting = true;
     const o = opts || {};
     closeSheet('shareSheet');
-    showProgress('Save Photo', o.addBorder ? 'Adding border & exporting...' : 'Exporting 1 of 1...', 45);
+    showProgress('Save Photo', o.addBorder ? 'Adding border & exporting...' : 'Exporting 1 of 1...', null, { onCancel: null });
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
     try {
       const fmtSel = $('mobExpFmt') ? $('mobExpFmt').value : (o.png ? 'image/png' : 'image/jpeg');
@@ -4418,7 +4668,7 @@
           sc.width = 0; sc.height = 0;
         }
       }
-      showProgress('Save Photo', 'Saving...', 82);
+      showProgress('Save Photo', 'Saving...', null);
       await new Promise((r) => setTimeout(r, 16));
 
       // Queue local edits list update (defer DOM re-render until after file I/O)
@@ -4764,6 +5014,7 @@
   ];
   function clearMobUserState() {
     app.token = '';
+    persistToken(''); // #15: also removes the Preferences copy
     app.user = null;
     app.cloudItems = [];
     (app.devicePhotos || []).forEach((it) => {
@@ -4926,6 +5177,7 @@
       if (pro) {
         peRow.style.display = 'flex';
         const on = getProEngineFlag() === '1';
+        peRow.setAttribute('aria-checked', on ? 'true' : 'false');
         if ($('setProEngineSwitch')) $('setProEngineSwitch').classList.toggle('on', on);
         if ($('setProEngineSub')) $('setProEngineSub').textContent = on ? 'Pro engine active' : 'Standard mode';
       } else {
@@ -5242,14 +5494,18 @@
     $('popSquareGridBtn').addEventListener('click', () => {
       app.gridMode = 'square';
       $('popSquareGridBtn').classList.add('active');
+      $('popSquareGridBtn').setAttribute('aria-pressed', 'true');
       $('popJustifiedGridBtn').classList.remove('active');
+      $('popJustifiedGridBtn').setAttribute('aria-pressed', 'false');
       closeAllPopovers();
       renderAllLibraries();
     });
     $('popJustifiedGridBtn').addEventListener('click', () => {
       app.gridMode = 'justified';
       $('popJustifiedGridBtn').classList.add('active');
+      $('popJustifiedGridBtn').setAttribute('aria-pressed', 'true');
       $('popSquareGridBtn').classList.remove('active');
+      $('popSquareGridBtn').setAttribute('aria-pressed', 'false');
       closeAllPopovers();
       renderAllLibraries();
     });
@@ -5760,11 +6016,7 @@
     // Progress Cancel — Fix-3 (H13): AI jobs are cancelled on the
     // server; non-cancellable progress (save/batch) is not hidden
     // invisibly while it keeps running.
-    $('progCancelBtn').addEventListener('click', () => {
-      if (ed._aiJobRunning) cancelAiJob();
-      else if (!ed._exporting) hideProgress();
-      else showToast('Still working — please wait');
-    });
+    $('progCancelBtn').addEventListener('click', () => { requestProgressCancel(); });
 
     // Settings Actions
     window.addEventListener('offline', () => showToast('Offline — local editing still works'));
@@ -6087,7 +6339,7 @@
         if (prevEmail && nextEmail && prevEmail !== nextEmail) clearMobUserState();
         app.token = d.token;
         app.user = d.user || { email };
-        localStorage.setItem('celora_token', app.token);
+        persistToken(app.token); // #15: Preferences when available, else fallback
         localStorage.setItem('celora_user', JSON.stringify(app.user));
         $('authScreen').classList.remove('open');
         updateSettingsUI();
@@ -6192,13 +6444,10 @@
         case 'auth-modal': openAuthModal.classList.remove('open'); return;
         case 'auth-screen': $('authScreen').classList.remove('open'); return;
         case 'progress-cancel':
-          // Only the AI stylize poll honours jobCancelled; other progress
-          // (save/batch) cannot stop, so Back must not hide it invisibly.
-          if (ed._aiJobRunning) {
-            cancelAiJob();
-          } else {
-            showToast('Still working — please wait');
-          }
+          // #8: Back cancels only work that can really stop (AI job,
+          // batch loops between items); otherwise it says so and the
+          // progress stays visible instead of hiding running work.
+          requestProgressCancel();
           return;
         case 'media-player': closeMediaPlayer(); return;
         case 'popover': closeAllPopovers(); return;
@@ -6245,12 +6494,18 @@
   updateSettingsUI();
   renderAllLibraries();
   renderStylesShowcase();
-  if (!app.token) {
-    loadServerStyles();
-    openAuthScreen('login');
-  } else {
-    Promise.allSettled([loadServerStyles(), refreshUserProfile(), loadCloudHistory()]);
-  }
+  // #15: restore a Preferences-held token (if the plugin exists) before
+  // deciding whether to show the auth screen; resolves immediately when
+  // the plugin is absent and the legacy copy was already read above.
+  hydrateTokenFromPreferences().then(() => {
+    updateSettingsUI();
+    if (!app.token) {
+      loadServerStyles();
+      openAuthScreen('login');
+    } else {
+      Promise.allSettled([loadServerStyles(), refreshUserProfile(), loadCloudHistory()]);
+    }
+  });
   window.addEventListener('offline', () => showToast('Offline — local editing still works; AI resumes online'));
   window.addEventListener('online', () => {
     showToast('Back online — syncing Cloud');

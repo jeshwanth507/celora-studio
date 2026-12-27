@@ -24,6 +24,7 @@
 
   async function celoraFetch(url, opts, timeoutMs) {
     opts = Object.assign({}, opts || {});
+    if (!opts.credentials) opts.credentials = 'include'; // #15 cookie session
     opts.headers = Object.assign({}, opts.headers || {});
     if (!opts.headers['X-User-Timezone']) opts.headers['X-User-Timezone'] = celoraTimezone();
     const method = ((opts && opts.method) || 'GET').toUpperCase();
@@ -135,8 +136,18 @@
     { key: 'export', label: 'Export your creation' },
   ];
 
+  // #15: a legacy persisted token is taken into memory for this page
+  // only and erased from storage; the httpOnly cookie is the durable
+  // credential (every request sends credentials:'include').
+  let _legacyToken = '';
+  try {
+    _legacyToken = localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '';
+    localStorage.removeItem('celora_token');
+    localStorage.removeItem('cs_auth_token');
+  } catch (_) {}
+
   const app = {
-    token: localStorage.getItem('celora_token') || localStorage.getItem('cs_auth_token') || '',
+    token: _legacyToken,
     user: null,
     authMode: 'login',
     view: 'home',
@@ -144,6 +155,7 @@
     album: 'All Photos',
     search: '',
     photos: [],
+    cloudOffset: 0, cloudHasMore: false, cloudLoadingMore: false,
     checklist: loadJson('celora_st_checklist', { upload: true }),
     userPresets: loadJson('celora_st_presets', []),
     copiedState: null,
@@ -502,7 +514,8 @@
     }
   }
 
-  async function syncCloudGallery(silent) {
+  const CLOUD_PAGE = 60;
+  async function syncCloudGallery(silent, append) {
     if (!app.user) {
       if (!silent) {
         openAuthModal('login');
@@ -510,7 +523,10 @@
       }
       return;
     }
-    const showSkel = !app.photos.length;
+    if (append && (app.cloudLoadingMore || !app.cloudHasMore)) return;
+    if (append) app.cloudLoadingMore = true;
+    updateLoadMoreBtn();
+    const showSkel = !append && !app.photos.length;
     if (showSkel) {
       ['stRecentGrid', 'stPhotosGrid'].forEach((gid) => {
         const g = $(gid);
@@ -520,13 +536,15 @@
       });
     }
     try {
-      const res = await celoraFetch('/api/history?limit=60&offset=0', { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      const offset = append ? app.cloudOffset : 0;
+      const res = await celoraFetch('/api/history?limit=' + CLOUD_PAGE + '&offset=' + offset, { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
       if (!res.ok) throw new Error('Sync failed');
       const data = await safeJson(res);
       if (typeof data.trash_count === 'number' && $('stTrashBadge')) {
         $('stTrashBadge').textContent = String(data.trash_count);
       }
-      const items = (data.history || data.items || []).map((item) => {
+      const rawItems = data.history || data.items || [];
+      const items = rawItems.map((item) => {
         const url = item.output_url || item.url || item.result_url || '';
         const isVid = /\.mp4(\?|$)/i.test(url) || (item.kind || '').includes('video') || (item.mode || '').includes('video');
         const isGif = /\.gif(\?|$)/i.test(url) || (item.kind || '').includes('gif');
@@ -543,18 +561,40 @@
           cloud: true,
         };
       }).filter((x) => x && x.url);
-      mergePhotos(items);
-      if (!silent) showToast('Synced ' + items.length + ' cloud items');
+      // #14: advance by the RAW page size (video/gif rows filtered out
+      // below still occupy server offsets), or pages would repeat/skip.
+      app.cloudOffset = offset + rawItems.length;
+      app.cloudHasMore = typeof data.has_more === 'boolean' ? data.has_more
+        : (typeof data.total === 'number' ? app.cloudOffset < data.total
+        : rawItems.length === CLOUD_PAGE);
+      mergePhotos(items, append);
+      if (!silent) showToast(append
+        ? (items.length ? 'Loaded ' + items.length + ' more cloud items' : 'No more cloud items')
+        : 'Synced ' + items.length + ' cloud items');
     } catch (_) {
-      if (!silent) showToast('Could not refresh cloud gallery');
+      if (!silent) showToast(append ? 'Could not load more — check connection and retry' : 'Could not refresh cloud gallery');
+    } finally {
+      app.cloudLoadingMore = false;
+      updateLoadMoreBtn();
     }
   }
 
-  function mergePhotos(cloudItems) {
-    const locals = app.photos.filter((p) => p.local);
+  function updateLoadMoreBtn() {
+    const btn = $('stLoadMoreBtn');
+    if (!btn) return;
+    btn.style.display = (app.user && app.cloudHasMore) ? 'block' : 'none';
+    btn.disabled = !!app.cloudLoadingMore;
+    btn.textContent = app.cloudLoadingMore ? 'Loading more…' : 'Load more from Cloud Gallery';
+    btn.setAttribute('aria-busy', app.cloudLoadingMore ? 'true' : 'false');
+  }
+
+  function mergePhotos(cloudItems, append) {
+    // Append keeps everything already shown (locals + earlier pages);
+    // a fresh sync keeps only locals and replaces the cloud set.
+    const base = append ? app.photos.slice() : app.photos.filter((p) => p.local);
     const seen = new Set();
     const combined = [];
-    [...locals, ...cloudItems].forEach((p) => {
+    [...base, ...cloudItems].forEach((p) => {
       const key = p.jobId ? 'job:'+p.jobId : p.url; // Fix-4 signed URLs change; dedupe by job
       if (!p.url || seen.has(key)) return;
       seen.add(key);
@@ -586,6 +626,7 @@
       }
     });
     app.photos = [];
+    app.cloudOffset = 0; app.cloudHasMore = false; app.cloudLoadingMore = false;
     app.userPresets = [];
     app.checklist = { upload: true };
     app.copiedState = null;
@@ -1103,11 +1144,14 @@
   function makeMediaTile(photo) {
     const tile = document.createElement('div');
     tile.className = 'media-tile';
+    tile.setAttribute('role', 'listitem');
     const fKey = getPhotoFavKey(photo);
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
     favBtn.className = 'celora-fav-btn' + (favIds.has(fKey) ? ' is-fav' : '');
     favBtn.title = favIds.has(fKey) ? 'Remove from Favorites' : 'Add to Favorites';
+    favBtn.setAttribute('aria-label', favBtn.title + ': ' + (photo.title || 'Photo'));
+    favBtn.setAttribute('aria-pressed', favIds.has(fKey) ? 'true' : 'false');
     favBtn.textContent = favIds.has(fKey) ? '★' : '☆';
     favBtn.addEventListener('click', (ev) => { ev.stopPropagation(); toggleFavPhoto(photo); });
     tile.appendChild(favBtn);
@@ -1125,6 +1169,7 @@
       shareBtn.type = 'button';
       shareBtn.className = 'celora-share-btn';
       shareBtn.title = 'Create expiring share link';
+      shareBtn.setAttribute('aria-label', 'Create expiring share link for ' + (photo.title || 'Photo'));
       shareBtn.textContent = '↗';
       shareBtn.style.cssText = 'position:absolute;top:6px;right:6px;z-index:4;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(8,9,11,0.56);color:#FAF8F3;backdrop-filter:blur(6px);cursor:pointer;';
       shareBtn.addEventListener('click', (ev) => { ev.stopPropagation(); shareCreation(photo.jobId); });
@@ -1174,6 +1219,18 @@
     chk.textContent = webSelectedKeys.has(fKey) ? '✓' : '';
     tile.appendChild(chk);
     if (webSelectedKeys.has(fKey)) tile.classList.add('selected');
+
+    // #21: a real button covering the tile makes it keyboard-operable
+    // (Enter/Space) with a proper name; fav/remix/share sit above it.
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'media-tile-open';
+    const selected = webSelectedKeys.has(fKey);
+    openBtn.setAttribute('aria-label', webSelectMode
+      ? ((selected ? 'Deselect ' : 'Select ') + (photo.title || 'Photo'))
+      : ('Open ' + (photo.title || 'Photo') + ' in editor'));
+    if (webSelectMode) openBtn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    tile.appendChild(openBtn);
 
     tile.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
@@ -1298,6 +1355,7 @@
       return;
     }
     list.forEach((p) => grid.appendChild(makeMediaTile(p)));
+    updateLoadMoreBtn();
   }
 
   const STYLE_FAV_KEY = 'celora_fav_styles_v1';
@@ -1373,6 +1431,7 @@
     list.forEach((c) => {
       const tile = document.createElement('div');
       tile.className = 'media-tile';
+      tile.setAttribute('role', 'listitem');
       const isFav = favSet.has(c.key);
       tile.innerHTML = '<img src="' + escapeHtml(safeMediaUrl(c.thumb)) + '" alt="' + escapeHtml(c.name) + '" />' +
         '<button type="button" class="style-fav-btn" aria-label="Favorite ' + escapeHtml(c.name) + '" aria-pressed="' + isFav + '" style="position:absolute;top:6px;right:6px;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(8,9,11,0.56);color:' + (isFav ? '#CDF22B' : '#FAF8F3') + ';font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">' + (isFav ? '★' : '☆') + '</button>' +
@@ -1381,6 +1440,11 @@
         ev.stopPropagation();
         toggleFavStyle(c.key, c.name);
       });
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'media-tile-open';
+      openBtn.setAttribute('aria-label', 'Open ' + c.name);
+      tile.appendChild(openBtn);
       tile.addEventListener('click', c.onOpen);
       grid.appendChild(tile);
     });
@@ -3172,6 +3236,20 @@
       stLbl.style.cssText = 'font-size:12px;color:var(--muted);text-align:center;margin:6px 0 2px;';
       stLbl.textContent = app.aiStatus || 'Rendering AI creation...';
       root.appendChild(stLbl);
+      const prog = document.createElement('div');
+      prog.id = 'stAiProgress';
+      prog.setAttribute('role', 'progressbar');
+      prog.setAttribute('aria-label', 'AI generation progress');
+      prog.setAttribute('aria-valuemin', '0');
+      prog.setAttribute('aria-valuemax', '100');
+      if (app.aiServerPct != null) prog.setAttribute('aria-valuenow', String(app.aiServerPct));
+      prog.style.cssText = 'height:6px;border-radius:999px;background:rgba(127,127,127,0.25);overflow:hidden;margin:6px 0;';
+      const progFill = document.createElement('div');
+      progFill.id = 'stAiProgressFill';
+      progFill.style.cssText = 'height:100%;border-radius:999px;background:#CDF22B;transition:width 0.4s ease;width:' +
+        (app.aiServerPct != null ? app.aiServerPct : 0) + '%;';
+      prog.appendChild(progFill);
+      root.appendChild(prog);
       const lottieEl = document.createElement('div');
       lottieEl.className = 'celora-lottie celora-lottie-lg';
       lottieEl.setAttribute('data-celora-lottie', '');
@@ -4266,7 +4344,8 @@
     app.aiBusy = true;
     app.aiCancelRequested = false;
     app.aiJobId = '';
-    app.aiJobPct = 10;
+    app.aiJobPct = 0;
+    app.aiServerPct = null; // #7: no invented percentages
     app.aiStatus = 'Uploading photo...';
     renderInspector();
     try {
@@ -4280,7 +4359,8 @@
       fd.append('async', '1');
       fd.append('use_pro_token', getProEngineFlag());
       const endpoint = '/api/image';
-      const res = await celoraFetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
+      // #8: uploads on slow links need longer than the 45s default.
+      const res = await celoraFetch(endpoint, { method: 'POST', body: fd, credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) }, 120000);
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Generation request failed');
 
@@ -4291,11 +4371,9 @@
       }
       let resultUrl = data.output_url || data.url || data.result_url || (data.result && (data.result.output_url || data.result.url)) || '';
       if (!resultUrl && data.job_id) {
-        app.aiJobPct = Math.max(app.aiJobPct || 10, 18);
         app.aiStatus = 'Rendering AI creation...';
         const liveEl = $('stAiLiveStatus');
         if (liveEl) liveEl.textContent = app.aiStatus;
-        if (window.CeloraMicro && window.CeloraMicro.setWebLiquidProgress) window.CeloraMicro.setWebLiquidProgress(app.aiJobPct, false);
         resultUrl = await pollAiJob(data.job_id);
       }
       if (!resultUrl) throw new Error('No output URL returned');
@@ -4323,6 +4401,8 @@
     } catch (err) {
       app.aiStatus = err.message || 'Generation failed';
       showToast(app.aiStatus);
+      // A client-side timeout does not mean the server job died.
+      if (/timed out/i.test(app.aiStatus)) syncCloudGallery(true);
     } finally {
       app.aiBusy = false;
       app.aiJobId = '';
@@ -4331,31 +4411,60 @@
   }
 
   async function pollAiJob(jobId) {
-    for (let i = 0; i < 90; i++) {
+    // #8: wall-clock deadline (not a fixed poll count a hung request can
+    // stretch), short per-poll timeout, and transient network/5xx errors
+    // retry instead of failing a job that is still rendering server-side.
+    const deadline = Date.now() + 5 * 60 * 1000;
+    const started = Date.now();
+    let failures = 0;
+    while (Date.now() < deadline) {
       if (app.aiCancelRequested) throw new Error('AI job cancelled');
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await celoraFetch('/api/job/' + encodeURIComponent(jobId), { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) });
-      if (!res.ok) continue;
-      const data = await safeJson(res);
-      if (data.status === 'failed' || data.status === 'cancelled' || data.error) throw new Error(data.error || (data.status === 'cancelled' ? 'AI job cancelled' : 'AI job failed'));
-      const out = data.output_url || data.url || data.result_url || (data.result && (data.result.output_url || data.result.url));
-      if (data.stage || data.percent != null) {
-        const srvPct = data.percent != null ? Math.round(Number(data.percent) || 0) : 0;
-        if (srvPct > (app.aiJobPct || 0)) app.aiJobPct = Math.min(99, srvPct);
-        app.aiStatus = (data.stage || 'Rendering AI creation...') + (app.aiJobPct ? ' ' + app.aiJobPct + '%' : '');
+      if (app.aiCancelRequested) throw new Error('AI job cancelled');
+      let data;
+      try {
+        const res = await celoraFetch('/api/job/' + encodeURIComponent(jobId),
+          { credentials: 'include', headers: authHeaders({ 'X-Pro-Engine': getProEngineFlag() }) }, 15000);
+        if (!res.ok && res.status >= 500) throw new Error('poll ' + res.status);
+        if (!res.ok) continue;
+        data = await safeJson(res);
+        failures = 0;
+      } catch (err) {
+        if (app.aiCancelRequested) throw new Error('AI job cancelled');
+        failures += 1;
+        const secs = Math.round((Date.now() - started) / 1000);
+        app.aiStatus = 'Connection hiccup — still checking on your render… ' + secs + 's';
         const liveEl = $('stAiLiveStatus');
         if (liveEl) liveEl.textContent = app.aiStatus;
-        if (window.CeloraMicro && window.CeloraMicro.setWebLiquidProgress && app.aiJobPct > 0) {
-          window.CeloraMicro.setWebLiquidProgress(app.aiJobPct, false);
-        }
+        continue;
+      }
+      if (data.status === 'failed' || data.status === 'cancelled' || data.error) throw new Error(data.error || (data.status === 'cancelled' ? 'AI job cancelled' : 'AI job failed'));
+      const out = data.output_url || data.url || data.result_url || (data.result && (data.result.output_url || data.result.url));
+      const secs = Math.round((Date.now() - started) / 1000);
+      if (data.percent != null && isFinite(Number(data.percent))) {
+        const srvPct = Math.max(0, Math.min(99, Math.round(Number(data.percent))));
+        if (app.aiServerPct == null || srvPct > app.aiServerPct) app.aiServerPct = srvPct;
+        app.aiJobPct = app.aiServerPct;
+      }
+      app.aiStatus = (data.stage || 'Rendering AI creation...')
+        + (app.aiServerPct != null ? ' ' + app.aiServerPct + '%' : '')
+        + ' · ' + secs + 's';
+      const liveEl = $('stAiLiveStatus');
+      if (liveEl) liveEl.textContent = app.aiStatus;
+      const prog = $('stAiProgress'), fill = $('stAiProgressFill');
+      if (prog && app.aiServerPct != null) prog.setAttribute('aria-valuenow', String(app.aiServerPct));
+      if (fill && app.aiServerPct != null) fill.style.width = app.aiServerPct + '%';
+      if (window.CeloraMicro && window.CeloraMicro.setWebLiquidProgress && app.aiServerPct != null) {
+        window.CeloraMicro.setWebLiquidProgress(app.aiServerPct, false);
       }
       if (out && (data.status === 'completed' || data.status === 'done' || data.status === 'succeeded' || !data.status)) {
         app.aiJobPct = 100;
+        app.aiServerPct = 100;
         if (window.CeloraMicro && window.CeloraMicro.setWebLiquidProgress) window.CeloraMicro.setWebLiquidProgress(100, true);
         return out;
       }
     }
-    throw new Error('Generation timed out');
+    throw new Error('Generation timed out after 5 minutes — it may still finish; check your Library in a bit.');
   }
 
   // =========================================================================
@@ -4494,10 +4603,7 @@
       });
       const data = await safeJson(res);
       if (!res.ok || !data.ok) throw new Error(data.error || 'Authentication failed');
-      if (data.token) {
-        app.token = data.token;
-        try { localStorage.setItem('celora_token', data.token); } catch (_) {}
-      }
+      if (data.token) app.token = data.token; // memory only (#15), never stored
       $('stAuthModal').classList.remove('open');
       document.body.classList.remove('studio-locked');
       await fetchAuthAndCloud();
@@ -4520,6 +4626,7 @@
 
     // Top bar
     $('stSyncBtn').addEventListener('click', () => syncCloudGallery(false));
+    if ($('stLoadMoreBtn')) $('stLoadMoreBtn').addEventListener('click', () => syncCloudGallery(false, true));
     $('stShortcutsBtn').addEventListener('click', () => $('stShortcutsModal').classList.add('open'));
     if ($('stUsagePill')) {
       $('stUsagePill').addEventListener('click', (ev) => {
@@ -5668,18 +5775,23 @@
 
 
 // Batch L: Offline-aware status notifications (local darkroom stays 100% usable offline)
-window.addEventListener('offline', () => {
+// #19: honest wording — only work already open on this device is safe
+// offline; sign-in, cloud gallery and AI all need the network.
+function celoraNetToast(msg, ms) {
   try {
     const t = document.getElementById('stToast');
-    if (t) { t.textContent = 'Offline — local editing still works; AI tools resume online'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3600); }
+    if (t) { t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), ms); }
   } catch (_) {}
+}
+window.addEventListener('offline', () => {
+  celoraNetToast('You are offline — edits already open stay on this device; sign-in, Cloud Gallery and AI are paused until you reconnect.', 5200);
 });
 window.addEventListener('online', () => {
-  try {
-    const t = document.getElementById('stToast');
-    if (t) { t.textContent = 'Back online — Cloud & AI ready'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); }
-  } catch (_) {}
+  celoraNetToast('Back online — Cloud Gallery and AI can reconnect now.', 3000);
 });
+if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  setTimeout(() => celoraNetToast('You are offline — sign-in, Cloud Gallery and AI need a connection; only edits already open on this device are available.', 5200), 600);
+}
 
 /* P2 #53: Register Celora Studio PWA Service Worker for offline darkroom shell */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -5687,3 +5799,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
+
+;(function(){var k=document.getElementById('stCmdKbd');if(!k)return;var f=function(){window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));};k.addEventListener('click',f);k.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();f();}});})();

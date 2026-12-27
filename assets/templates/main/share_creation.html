@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{% if expired %}Link Expired — Celora Studio{% else %}{{ style_used }} — Shared from Celora Studio{% endif %}</title>
   <meta name="theme-color" content="#FAF8F3" />
-  <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
+  <script nonce="{{ csp_nonce }}">/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
   (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FAF8F3');}catch(e){document.documentElement.dataset.theme='dark';}})();
   </script>
   <meta name="robots" content="noindex, nofollow" />
@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="stylesheet" href="/static/css/celora-theme.css" />
   <link rel="stylesheet" href="/static/css/celora-ivory-lime.css" />
-  <style>
+  <style nonce="{{ csp_nonce }}">
     :root { --bg:#09090B; --surface:#121318; --border:rgba(255,255,255,0.1); --text:#F4F4F5; --muted:#A1A1AA; --blue:#2563EB; }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,-apple-system,sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }

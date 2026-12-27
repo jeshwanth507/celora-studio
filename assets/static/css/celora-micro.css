@@ -13,6 +13,8 @@ html[data-theme="light"]{
   --cm-skel-hi:rgba(8,9,11,.14); --cm-danger:#B91C1C; --cm-ok:#15803D;
   --cm-ring:#08090B; --cm-track:rgba(8,9,11,.14); --cm-unfilled-txt:#08090B;
 }
+/* #21 a11y basics: visible keyboard focus everywhere micro ships */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,[role="switch"]:focus-visible{outline:2px solid var(--cm-gold-text);outline-offset:2px}
 /* 1 skeleton */
 .cm-skel{aspect-ratio:1/1;border-radius:14px;background:linear-gradient(100deg,var(--cm-skel) 40%,var(--cm-skel-hi) 50%,var(--cm-skel) 60%);background-size:200% 100%;animation:cm-shimmer 1.4s linear infinite;pointer-events:none}
 @keyframes cm-shimmer{to{background-position:-200% 0}}
@@ -143,3 +145,17 @@ input.cm-invalid{outline:2px solid var(--cm-danger);outline-offset:1px}
   .cm-morph-btn.cm-morphing .cm-morph-ind{opacity:0!important}
   .cm-thinking-dots{display:none!important}
 }
+
+/* #7 indeterminate liquid: no invented %, gentle pulse + ellipsis.
+   The stage label under the circle carries the honest status. */
+.cm-liquid-indeterminate .cm-liquid-fill{transform:translateY(58%);animation:cm-liquid-pulse 1.6s ease-in-out infinite}
+.cm-liquid-indeterminate .cm-odo{display:none!important}
+.cm-liquid-indeterminate .cm-liquid-num-base::after{content:"\2026";font-size:26px;line-height:1}
+.cm-liquid-indeterminate .cm-liquid-num-clip{display:none!important}
+@keyframes cm-liquid-pulse{0%,100%{transform:translateY(62%)}50%{transform:translateY(50%)}}
+@media (prefers-reduced-motion:reduce){
+  .cm-liquid-indeterminate .cm-liquid-fill{animation:none!important;transform:translateY(58%)}
+}
+/* Mobile progress modal already shows the stage label (#progSub, live
+   region); the liquid's thinking line would duplicate it verbatim. */
+#progressModal .cm-thinking{display:none!important}

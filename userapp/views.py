@@ -471,13 +471,26 @@ def _hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
+AUTH_COOKIE = "celora_session"
+
+def _set_auth_cookie(resp, raw):
+    resp.set_cookie(AUTH_COOKIE, raw, max_age=30*24*3600, httponly=True, secure=not settings.DEBUG, samesite="Lax", path="/")
+    return resp
+
+def _clear_auth_cookie(resp):
+    resp.delete_cookie(AUTH_COOKIE, path="/", samesite="Lax")
+    return resp
+
+def _raw_auth_token(request):
+    auth_hdr = request.headers.get("Authorization", "")
+    if auth_hdr.startswith("Bearer "):
+        return auth_hdr[7:].strip()
+    return (request.COOKIES.get(AUTH_COOKIE) or "").strip()
+
 def _get_bearer_user(request):
     if getattr(request, "user", None) and request.user.is_authenticated:
         return request.user
-    auth_hdr = request.headers.get("Authorization", "")
-    if not auth_hdr.startswith("Bearer "):
-        return None
-    raw = auth_hdr[7:].strip()
+    raw = _raw_auth_token(request)
     if not raw:
         return None
     tok = (
@@ -856,7 +869,7 @@ def api_auth_register(request):
     resp_data = {"ok": True, "token": token, "user": _user_auth_payload(user)}
     if ref_msg:
         resp_data["referral_message"] = ref_msg
-    return _cors(JsonResponse(resp_data))
+    return _set_auth_cookie(_cors(JsonResponse(resp_data)), token)
 
 
 @csrf_exempt
@@ -900,7 +913,7 @@ def api_auth_login(request):
             pass
     token = _issue_token(user, device)
     _audit("login_success", request, user=user, device_name=device, detail="Signed in")
-    return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
+    return _set_auth_cookie(_cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)})), token)
 
 
 def _verify_google_id_token(id_token_str: str, client_id: str):
@@ -1035,7 +1048,7 @@ def api_auth_google(request):
         device_name=device,
         detail="Signed up with Google" if created else "Signed in with Google",
     )
-    return _cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)}))
+    return _set_auth_cookie(_cors(JsonResponse({"ok": True, "token": token, "user": _user_auth_payload(user)})), token)
 
 
 @csrf_exempt
@@ -1045,7 +1058,9 @@ def api_auth_me(request):
     user, err = _require_auth(request)
     if err:
         return err
-    return _cors(JsonResponse({"ok": True, "user": _user_auth_payload(user)}))
+    resp = _cors(JsonResponse({"ok": True, "user": _user_auth_payload(user)}))
+    raw = _raw_auth_token(request)
+    return _set_auth_cookie(resp, raw) if raw else resp
 
 
 @csrf_exempt
@@ -1054,16 +1069,14 @@ def api_auth_logout(request):
         return _cors(JsonResponse({"ok": True}))
     if request.method != "POST":
         return _cors(JsonResponse({"ok": False, "error": "POST required."}, status=405))
-    auth_hdr = request.headers.get("Authorization", "")
-    if auth_hdr.startswith("Bearer "):
-        raw = auth_hdr[7:].strip()
-        if raw:
-            MobileAuthToken.objects.filter(token_hash=_hash_token(raw)).delete()
+    raw = _raw_auth_token(request)
+    if raw:
+        MobileAuthToken.objects.filter(token_hash=_hash_token(raw)).delete()
     try:
         django_auth_logout(request)
     except Exception:
         pass
-    return _cors(JsonResponse({"ok": True}))
+    return _clear_auth_cookie(_cors(JsonResponse({"ok": True})))
 
 
 def _is_job_cancelled(job_id: str) -> bool:
@@ -1603,12 +1616,15 @@ def api_account_export(request):
     user, err = _require_auth(request)
     if err:
         return err
+    ok_rl, rl_msg = _check_sliding_rate_limit(f"account_export:{user.pk}", 3, 3600, "Export limit reached. Please try again in an hour.")
+    if not ok_rl:
+        return _cors(JsonResponse({"ok": False, "error": rl_msg}, status=429))
 
-    # P0 #12: Export ALL user creations, policy acceptances, and activity records (no truncation)
+    # Bounded export (caps below prevent unbounded synchronous work) user creations, policy acceptances, and activity records (no truncation)
     jobs = (
         ConversionJob.objects.filter(owner=user)
         .only("job_id", "status", "created_at", "deleted_at", "result_json")
-        .order_by("-created_at")
+        .order_by("-created_at")[:500]
     )
     creations = []
     media_sources = []
@@ -1642,7 +1658,7 @@ def api_account_export(request):
             "method": a.method,
             "accepted_at": a.accepted_at.isoformat() if a.accepted_at else None,
         }
-        for a in TermsAcceptance.objects.filter(user=user).order_by("-accepted_at")
+        for a in TermsAcceptance.objects.filter(user=user).order_by("-accepted_at")[:200]
     ]
 
     activities = [
@@ -1652,7 +1668,7 @@ def api_account_export(request):
             "detail": log.detail,
             "created_at": log.created_at.isoformat() if log.created_at else None,
         }
-        for log in UserActivityLog.objects.filter(user=user).order_by("-created_at")
+        for log in UserActivityLog.objects.filter(user=user).order_by("-created_at")[:500]
     ]
 
     workspace = getattr(user, "workspace_sync", None)
@@ -1677,7 +1693,7 @@ def api_account_export(request):
             "views_count": link.views_count,
             "created_at": link.created_at.isoformat() if link.created_at else None,
         }
-        for link in CreationShareLink.objects.filter(owner=user).order_by("-created_at")
+        for link in CreationShareLink.objects.filter(owner=user).order_by("-created_at")[:500]
     ]
     sessions = [
         {

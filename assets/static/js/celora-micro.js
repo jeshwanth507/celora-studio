@@ -6,6 +6,27 @@
   var reduced = function () { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; };
   var $ = function (id) { return document.getElementById(id); };
 
+  /* #12: observers are scoped to the app/studio containers that can
+     actually contain the target nodes — never document.body subtree,
+     which fired on every DOM change anywhere (toasts, sparks, canvas
+     overlays). Nested roots are de-duplicated. If no known container
+     exists on this page, no observer is installed at all. */
+  function scopedRoots() {
+    var sels = ['.studio-shell', '#appShell', '#editorScreen', '#mobSelectBar',
+      '#stSelectBar', '.sheet-backdrop', '.auth-screen', '.lg-popover'];
+    var roots = [];
+    sels.forEach(function (sel) {
+      document.querySelectorAll(sel).forEach(function (el) {
+        var covered = roots.some(function (r) { return r === el || r.contains(el); });
+        if (!covered) roots.push(el);
+      });
+    });
+    return roots;
+  }
+  function observeScoped(observer, opts) {
+    scopedRoots().forEach(function (root) { observer.observe(root, opts); });
+  }
+
   /* 1. Skeletons: fill empty grids, remove when real content arrives. */
   var GRIDS = ['stRecentGrid','stPhotosGrid','stStylesGrid','cloudPhotoGrid','devicePhotoGrid','stylesMasonryGrid'];
   var GRID_EMPTY = { cloudPhotoGrid: 'cloudEmptyState', devicePhotoGrid: 'deviceEmptyState' };
@@ -65,32 +86,12 @@
     });
   }
   function steppers() {
-    var modal = $('progressModal');
-    if (modal && !modal.querySelector('.cm-stepper')) {
-      var card = modal.querySelector('.progress-card') || modal;
-      var cancelBtn = $('progCancelBtn');
-      var w = makeStepper(); if (cancelBtn && cancelBtn.parentNode === card) card.insertBefore(w, cancelBtn); else card.appendChild(w); setStep(w, 1);
-      var progPctEl = $('progPct');
-      if (progPctEl) {
-        new MutationObserver(function () {
-          var pct = parseInt(progPctEl.textContent, 10) || 0;
-          setStep(w, pct >= 100 ? 2 : pct > 0 ? 1 : 0);
-        }).observe(progPctEl, { subtree: true, characterData: true, childList: true });
-      }
-    }
-    // Web: AI busy Lottie appears dynamically in inspector (rAF-throttled).
-    var stepRaf = 0;
-    new MutationObserver(function () {
-      if (stepRaf) return;
-      stepRaf = requestAnimationFrame(function () {
-        stepRaf = 0;
-        document.querySelectorAll('.celora-lottie-lg:not([data-cm-step])').forEach(function (el) {
-          if (el.closest('#progressModal')) return;
-          el.dataset.cmStep = '1'; var w = makeStepper(); setStep(w, 1);
-          el.parentNode.insertBefore(w, el.nextSibling);
-        });
-      });
-    }).observe(document.body, { childList: true, subtree: true });
+    /* #7: the fixed Upload -> Processing -> Done stepper claimed stages
+       the app does not actually know (save/share/batch are not uploads,
+       and a server stage label is the only honest stage signal). It is
+       no longer auto-inserted; progress shows a real % or an
+       indeterminate indicator plus the caller's stage label instead.
+       makeStepper/setStep stay exported for compatibility only. */
   }
 
   /* 3. Selection stack visual inside existing select bars. */
@@ -149,7 +150,9 @@
     m.textContent = msg ? ((ok ? '✓ ' : '⚠ ') + msg) : '';
     input.classList.toggle('cm-valid', !!ok && !!msg); input.classList.toggle('cm-invalid', !ok && !!msg);
     input.setAttribute('aria-invalid', ok ? 'false' : 'true');
-    input.setAttribute('aria-describedby', m.id);
+    var describedBy = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    if (describedBy.indexOf(m.id) === -1) describedBy.push(m.id);
+    input.setAttribute('aria-describedby', describedBy.join(' '));
   }
   function inputs() {
     document.addEventListener('input', function (e) {
@@ -240,7 +243,7 @@
 
 
   /* ==================== C-2 MICRO-INTERACTIONS (App + Web) ==================== */
-  var THINK_STAGES = ['Analysing photo', 'Applying style', 'Finishing touches'];
+  var THINK_STAGES = ['Working', 'Working', 'Finishing touches']; // legacy setStage(idx) only; prefer setStageLabel(text)
   var cometUid = 0;
 
   /* 4. Comet Ring (16-20px thin ring with glowing Neon Lime comet head) */
@@ -250,9 +253,7 @@
     var span = document.createElement('span');
     span.className = 'cm-comet';
     span.style.setProperty('--cm-comet-sz', sz + 'px');
-    span.setAttribute('role', 'status');
-    span.setAttribute('aria-busy', 'true');
-    span.setAttribute('aria-label', 'Loading');
+    span.setAttribute('aria-hidden', 'true'); // decorative; button label/aria-busy announces state
     span.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
         '<defs>' +
@@ -334,8 +335,13 @@
       curStage = s;
       live.textContent = THINK_STAGES[s];
     }
+    function setStageLabel(text) {
+      var label = String(text || '').replace(/[.…]+\s*$/, '').trim() || 'Working';
+      if (live.textContent !== label) live.textContent = label;
+      curStage = -1;
+    }
     setStage(initialStage || 0);
-    return { el: wrap, setStage: setStage };
+    return { el: wrap, setStage: setStage, setStageLabel: setStageLabel };
   }
 
   /* 1. Liquid Fill (Neon Lime wave + dual-layer clipped Odometer + honest progress) */
@@ -376,74 +382,83 @@
     circle.appendChild(clipLayer);
 
     var thinking = createThinkingText(0);
+    wrap.classList.add('cm-liquid-indeterminate');
+    circle.removeAttribute('aria-valuenow');
+    circle.setAttribute('aria-valuetext', 'Working');
     wrap.appendChild(circle);
     wrap.appendChild(thinking.el);
 
     var currentPct = 0;
-    var crawlTimer = null;
+    var hasRealPct = false;
     var isDone = false;
 
     function render(pct) {
       var clamped = isDone ? Math.min(100, Math.max(0, pct)) : Math.min(99, Math.max(0, pct));
+      // #7 monotonic: within one showing, never move backwards.
+      if (hasRealPct && clamped < currentPct) clamped = currentPct;
       currentPct = clamped;
+      hasRealPct = true;
+      wrap.classList.remove('cm-liquid-indeterminate');
       var rounded = Math.round(clamped);
       circle.style.setProperty('--cm-pct', clamped.toFixed(1) + '%');
       circle.setAttribute('aria-valuenow', String(rounded));
+      circle.removeAttribute('aria-valuetext');
       odoBase.setValue(rounded);
       odoClip.setValue(rounded);
-      // Sync Thinking Text stage cleanly: 0-20 upload/analyse, 20-90 processing, 90+ finishing
-      var stIdx = rounded >= 90 ? 2 : rounded >= 20 ? 1 : 0;
-      thinking.setStage(stIdx);
+      // No stage is inferred from the percentage; the caller/server
+      // stage label (setStageLabel) is the only stage signal.
     }
 
-    function setProgress(pct, doneFlag) {
+    function setIndeterminate(label) {
+      if (isDone) return;
+      if (hasRealPct) { // keep last real % rather than regressing
+        if (label) thinking.setStageLabel(label);
+        return;
+      }
+      wrap.classList.add('cm-liquid-indeterminate');
+      circle.removeAttribute('aria-valuenow');
+      circle.setAttribute('aria-valuetext', label || 'Working');
+      if (label) thinking.setStageLabel(label);
+    }
+
+    function setProgress(pct, doneFlag, label) {
       if (doneFlag) {
         isDone = true;
-        stopCrawl();
         render(100);
+        thinking.setStageLabel('Complete');
         return;
       }
       isDone = false;
-      var num = Number(pct) || 0;
-      // Honest progress: clamp to 99 until doneFlag is true
-      render(Math.min(99, num));
+      if (typeof pct !== 'number' || !isFinite(pct)) { setIndeterminate(label); return; }
+      render(Math.min(99, pct));
+      if (label) thinking.setStageLabel(label);
     }
 
-    function startStageCrawl() {
-      if (crawlTimer) return; // already crawling: don't reset progress
-      stopCrawl();
-      isDone = false;
-      render(8);
-      var startTs = Date.now();
-      crawlTimer = setInterval(function () {
-        if (isDone || !wrap.isConnected) { stopCrawl(); return; }
-        var elapsed = (Date.now() - startTs) / 1000;
-        // Honest stage curve: 0-20% upload (~1.2s), 20-90% processing (asymptotic), never hits 100 before done
-        var target;
-        if (elapsed < 1.2) {
-          target = 8 + (elapsed / 1.2) * 12;
-        } else {
-          var t = elapsed - 1.2;
-          target = 20 + 72 * (1 - Math.exp(-t / 9.5));
-        }
-        if (target > currentPct) render(Math.min(94, target));
-      }, 240);
-    }
-
-    function stopCrawl() {
-      if (crawlTimer) { clearInterval(crawlTimer); crawlTimer = null; }
-    }
+    /* Back-compat name only: this used to run a fake time-based crawl
+       (8% -> 94% on a timer). It now shows an honest indeterminate
+       state until a real percentage arrives. */
+    function startStageCrawl(label) { setIndeterminate(label); }
+    function stopCrawl() { /* no timer exists any more */ }
 
     function reset() {
-      stopCrawl();
       isDone = false;
-      render(0);
+      hasRealPct = false;
+      currentPct = 0;
+      wrap.classList.remove('cm-liquid-indeterminate');
+      circle.style.setProperty('--cm-pct', '0%');
+      circle.setAttribute('aria-valuenow', '0');
+      circle.removeAttribute('aria-valuetext');
+      odoBase.setValue(0);
+      odoClip.setValue(0);
+      thinking.setStageLabel('Working');
     }
 
     return {
       el: wrap,
       setProgress: setProgress,
+      setIndeterminate: setIndeterminate,
       setStage: thinking.setStage,
+      setStageLabel: thinking.setStageLabel,
       startStageCrawl: startStageCrawl,
       stopCrawl: stopCrawl,
       reset: reset
@@ -468,60 +483,53 @@
           card.insertBefore(liq.el, card.firstChild);
         }
         var lastOpen = null;
-        var lastPctKey = null;
+        var lastKey = null;
         var syncModal = function () {
           var isOpen = modal.classList.contains('open');
           var pctNode = $('progPct');
-          var rawPct = parseInt((pctNode || {}).textContent, 10);
-          var pctKey = isNaN(rawPct) ? 'nan' : String(rawPct);
-          if (isOpen === lastOpen && pctKey === lastPctKey) return;
+          var subNode = $('progSub');
+          var pctText = pctNode ? pctNode.textContent.trim() : '';
+          var subText = subNode ? subNode.textContent.trim() : '';
+          // #7: only an exact "NN%" is a real percentage; empty means
+          // indeterminate (stage label only), never a fake crawl.
+          var rawPct = /^\d+%$/.test(pctText) ? parseInt(pctText, 10) : null;
+          var key = (isOpen ? '1' : '0') + '|' + pctText + '|' + subText;
+          if (key === lastKey) return;
           lastOpen = isOpen;
-          lastPctKey = pctKey;
-          var stepper = modal.querySelector('.cm-stepper');
-          if (!isOpen) {
-            liq.stopCrawl();
-            liq.reset();
-            return;
-          }
-          if (!isNaN(rawPct) && rawPct > 0) {
-            liq.stopCrawl();
-            liq.setProgress(rawPct, rawPct >= 100);
-            if (stepper) setStep(stepper, rawPct >= 90 ? 2 : rawPct >= 20 ? 1 : 0);
-          } else {
-            liq.startStageCrawl();
-            if (stepper) setStep(stepper, 0);
-          }
+          lastKey = key;
+          if (!isOpen) { liq.reset(); return; }
+          if (rawPct != null) liq.setProgress(rawPct, rawPct >= 100, subText);
+          else liq.setIndeterminate(subText);
         };
-        // Observe ONLY modal's own class attribute (no subtree!) + #progPct text separately
-        // so internal Liquid Fill / Stepper DOM updates can NEVER re-trigger syncModal.
+        // Observe ONLY modal's own class + the two label nodes (scoped,
+        // no subtree) so Liquid Fill DOM updates cannot re-trigger this.
         new MutationObserver(syncModal).observe(modal, {
           attributes: true,
           attributeFilter: ['class']
         });
-        var progPctNode = $('progPct');
-        if (progPctNode) {
-          new MutationObserver(syncModal).observe(progPctNode, {
-            subtree: true,
-            characterData: true,
-            childList: true
+        ['progPct', 'progSub'].forEach(function (id) {
+          var node = $(id);
+          if (node) new MutationObserver(syncModal).observe(node, {
+            subtree: true, characterData: true, childList: true
           });
-        }
+        });
       }
     }
 
-    // B. Web Studio dynamic .celora-lottie-lg AI processing panel (rAF-throttled + real-% feed)
+    // B. Web Studio dynamic .celora-lottie-lg AI processing panel.
+    // #12: observed only inside the studio/app containers, not body.
     var activeWebLiq = null;
-    var activeWebStepper = null;
     window.__celoraSetWebLiquid = function (pct, doneFlag) {
       if (!activeWebLiq || !activeWebLiq.el.isConnected) return;
-      if (typeof pct === 'number' && !isNaN(pct) && pct > 0) {
-        activeWebLiq.stopCrawl();
-        activeWebLiq.setProgress(pct, !!doneFlag);
-        if (activeWebStepper) setStep(activeWebStepper, pct >= 90 ? 2 : pct >= 20 ? 1 : 0);
+      if (doneFlag) { activeWebLiq.setProgress(100, true); return; }
+      if (typeof pct === 'number' && isFinite(pct) && pct > 0) {
+        activeWebLiq.setProgress(pct, false);
+      } else {
+        activeWebLiq.setIndeterminate();
       }
     };
     var liqRaf = 0;
-    new MutationObserver(function () {
+    var liqObserver = new MutationObserver(function () {
       if (liqRaf) return;
       liqRaf = requestAnimationFrame(function () {
         liqRaf = 0;
@@ -535,21 +543,13 @@
           activeWebLiq = liq;
           parent.insertBefore(liq.el, el);
           var initPct = parseInt(el.getAttribute('data-init-pct') || '0', 10) || 0;
+          // #7: no crawl when the server has not reported a real %.
           if (initPct > 0) liq.setProgress(initPct, false);
-          else liq.startStageCrawl();
-          var stepper = parent.querySelector('.cm-stepper');
-          activeWebStepper = stepper || null;
-          if (stepper) {
-            setStep(stepper, initPct >= 90 ? 2 : initPct >= 20 ? 1 : 0);
-            var stTimer = setInterval(function () {
-              if (!liq.el.isConnected) { clearInterval(stTimer); return; }
-              var pct = parseInt(liq.el.querySelector('.cm-liquid').getAttribute('aria-valuenow'), 10) || 0;
-              setStep(stepper, pct >= 90 ? 2 : pct >= 20 ? 1 : 0);
-            }, 300);
-          }
+          else liq.setIndeterminate();
         });
       });
-    }).observe(document.body, { childList: true, subtree: true });
+    });
+    observeScoped(liqObserver, { childList: true, subtree: true });
   }
 
   /* 3. Button Morph (Generate / Apply buttons, App + Web) */
@@ -558,6 +558,9 @@
     btn.dataset.cmMorphReady = '1';
     if (window.getComputedStyle) { var br = getComputedStyle(btn).borderRadius; if (br) btn.style.setProperty('--cm-btn-r', br); }
     btn.classList.add('cm-morph-btn');
+    btn.addEventListener('click', function (e) {
+      if (btn.dataset.cmMorphing === '1') { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
     var origText = btn.textContent.trim();
     btn.dataset.cmOrigLabel = origText;
     // Wrap existing label nodes cleanly
@@ -576,7 +579,10 @@
     prepareMorphButton(btn);
     btn.dataset.cmMorphing = '1';
     btn.setAttribute('aria-busy', 'true');
-    btn.disabled = true;
+    // #21: disabling the focused button drops focus to <body>; keep it
+    // focusable with aria-disabled (clicks are blocked above) instead.
+    if (document.activeElement === btn) btn.setAttribute('aria-disabled', 'true');
+    else btn.disabled = true;
     var lbl = btn.querySelector('.cm-morph-lbl');
     if (reduced()) {
       if (lbl) lbl.textContent = 'Working\u2026';
@@ -596,6 +602,7 @@
     if (!btn || btn.dataset.cmMorphing !== '1') return;
     btn.dataset.cmMorphing = '0';
     btn.removeAttribute('aria-busy');
+    btn.removeAttribute('aria-disabled');
     btn.disabled = false;
     btn.classList.remove('cm-morphing');
     var lbl = btn.querySelector('.cm-morph-lbl');
@@ -665,7 +672,7 @@
       });
       pendingButtons.clear();
     }
-    new MutationObserver(function (mutations) {
+    var morphObserver = new MutationObserver(function (mutations) {
       for (var i = 0; i < mutations.length; i++) {
         var m = mutations[i];
         if (m.type === 'childList') {
@@ -680,7 +687,9 @@
       if (!morphRaf && (pendingSpinnerNodes.length || pendingButtons.size)) {
         morphRaf = requestAnimationFrame(flushMorphMutations);
       }
-    }).observe(document.body, {
+    });
+    // #12: scoped to app/studio containers, not whole-document.
+    observeScoped(morphObserver, {
       childList: true,
       subtree: true,
       attributes: true,
