@@ -33,107 +33,115 @@
   <link rel="stylesheet" href="celora-motion.css" />
   <script>
     window.__CELORA_RAW_VER = '__CELORA_APP_VERSION__';
-    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.0' : window.__CELORA_RAW_VER;
+    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.1' : window.__CELORA_RAW_VER;
   </script>
   <link rel="stylesheet" href="celora-shared-fx.css" />
   <link rel="stylesheet" href="celora-micro.css" />
   <link rel="stylesheet" href="celora-ivory-lime.css" />
   <style id="celoraVu2InlineStyle">
-    .celora-launch-splash {
+    .celora-launch-veil {
       position: fixed;
       inset: 0;
-      z-index: 99999;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 16px;
+      z-index: 99990;
       background: #FAF8F3;
-      color: #08090B;
-      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s;
-    }
-    [data-theme="dark"] .celora-launch-splash {
-      background: #08090B;
-      color: #FAF8F3;
-    }
-    .celora-launch-splash.hide {
-      opacity: 0;
-      visibility: hidden;
       pointer-events: none;
     }
-    .celora-launch-ring {
-      width: 72px;
-      height: 72px;
-      display: grid;
-      place-items: center;
+    [data-theme="dark"] .celora-launch-veil {
+      background: #08090B;
     }
-    .celora-launch-ring svg {
-      display: block;
-      animation: celoraSplashPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-    .celora-launch-brand {
-      display: flex;
-      flex-direction: column;
+    .celora-launch-fly {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 99995;
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
-    }
-    .celora-launch-title {
+      color: #08090B;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 26px;
       font-weight: 800;
+      font-size: 20px;
       letter-spacing: -0.04em;
       line-height: 1;
+      white-space: nowrap;
+      pointer-events: none;
+      transform-origin: left center;
+      will-change: transform, opacity;
+    }
+    [data-theme="dark"] .celora-launch-fly {
+      color: #FAF8F3;
+    }
+    .celora-launch-fly svg.fly-mark {
+      width: 28px;
+      height: 28px;
+      flex: none;
+      display: block;
+      overflow: visible;
+    }
+    .celora-launch-fly .fly-blades {
+      transform-origin: 32px 32px;
+    }
+    .celora-launch-word-mask {
+      display: inline-flex;
+      align-items: center;
+      overflow: hidden;
+      max-width: 0;
+      margin-left: 0;
+      opacity: 0;
+    }
+    .celora-launch-word {
       display: inline-flex;
       align-items: baseline;
-      gap: 5px;
+      gap: 4px;
     }
-    .celora-launch-title em {
+    .celora-launch-word em {
       font-style: normal;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
       letter-spacing: 0.06em;
-      padding: 2px 7px;
+      padding: 2px 6px;
       border-radius: 999px;
       background: #CDF22B;
       color: #08090B;
       transform: translateY(-4px);
+      display: inline-block;
     }
-    .celora-launch-bar {
-      width: 120px;
-      height: 3px;
-      border-radius: 999px;
-      background: rgba(128, 128, 128, 0.22);
-      overflow: hidden;
+    body.celora-revealing #topMascotBtn,
+    body.celora-revealing #mobBrandWordmark {
+      opacity: 0;
     }
-    .celora-launch-bar-fill {
-      width: 100%;
-      height: 100%;
-      background: #CDF22B;
-      transform-origin: left center;
-      animation: celoraSplashBar 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    @keyframes celoraSplashPop {
-      from { opacity: 0; transform: scale(0.84); }
-      to { opacity: 1; transform: scale(1); }
-    }
-    @keyframes celoraSplashBar {
-      from { transform: scaleX(0); }
-      to { transform: scaleX(1); }
+    body.celora-landed .celora-launch-veil,
+    body.celora-landed .celora-launch-fly {
+      display: none !important;
     }
     @media (prefers-reduced-motion: reduce) {
-      .celora-launch-ring svg, .celora-launch-bar-fill { animation: none !important; }
-      .celora-launch-splash { transition: none !important; }
+      .celora-launch-veil, .celora-launch-fly { display: none !important; }
+      body.celora-revealing #topMascotBtn,
+      body.celora-revealing #mobBrandWordmark { opacity: 1 !important; }
     }
     #topMascotBtn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
+      width: 32px;
+      height: 32px;
+      flex: none;
       padding: 0;
       border-radius: 10px;
       background: transparent;
       color: inherit;
+    }
+    #progressModal .progress-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+    #progressModal .progress-card .btn-ghost {
+      width: 100%;
+      min-height: 44px;
+      margin-top: 6px;
+      box-sizing: border-box;
     }
     .celora-pro-lime-card {
       display: flex;
@@ -191,42 +199,132 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
-  <!-- Celora Opening Launch Animation -->
-  <div class="celora-launch-splash" id="celoraLaunchSplash" aria-hidden="true">
-    <div class="celora-launch-ring" style="display:grid;place-items:center;">
-      <svg viewBox="0 0 64 64" width="54" height="54" xmlns="http://www.w3.org/2000/svg" aria-label="Celora Aperture C">
-        <path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
-        <g stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round">
-          <path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" />
-        </g>
-        <circle cx="32" cy="32" r="4.2" fill="#CDF22B" />
-      </svg>
-    </div>
-    <div class="celora-launch-brand">
-      <div class="celora-launch-title">Celora<em>PRO</em></div>
-      <div class="celora-launch-bar"><div class="celora-launch-bar-fill"></div></div>
-    </div>
+  <!-- Celora Aperture C Expanding Launch Reveal (runs on every cold open) -->
+  <div class="celora-launch-veil" id="celoraLaunchSplash" aria-hidden="true"></div>
+  <div class="celora-launch-fly" id="celoraLaunchFly" aria-hidden="true">
+    <svg class="fly-mark" viewBox="0 0 64 64" width="28" height="28" xmlns="http://www.w3.org/2000/svg">
+      <path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
+      <g class="fly-blades" id="celoraFlyBlades" stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round">
+        <path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" />
+      </g>
+      <circle cx="32" cy="32" r="4.2" fill="#CDF22B" />
+    </svg>
+    <span class="celora-launch-word-mask" id="celoraLaunchWordMask">
+      <span class="celora-launch-word" id="celoraLaunchWord">celora<em>PRO</em></span>
+    </span>
   </div>
   <script id="celoraSplashHideScript">
     (function () {
-      var el = document.getElementById('celoraLaunchSplash');
-      if (!el) return;
+      var veil = document.getElementById('celoraLaunchSplash');
+      var fly = document.getElementById('celoraLaunchFly');
+      var mask = document.getElementById('celoraLaunchWordMask');
+      var word = document.getElementById('celoraLaunchWord');
+      var blades = document.getElementById('celoraFlyBlades');
+      if (!veil || !fly || !mask || !word) return;
+
       var done = false;
-      function hideSplash() {
+      function finish() {
         if (done) return;
         done = true;
-        el.classList.add('hide');
-        setTimeout(function () {
-          el.style.display = 'none';
-        }, 460);
+        document.body.classList.remove('celora-revealing');
+        document.body.classList.add('celora-landed');
+        veil.style.display = 'none';
+        fly.style.display = 'none';
       }
+
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduced) {
-        hideSplash();
-      } else {
-        window.addEventListener('load', function () { setTimeout(hideSplash, 520); }, { once: true });
-        setTimeout(hideSplash, 1150);
+      if (reduced || !fly.animate) {
+        finish();
+        return;
       }
+
+      document.body.classList.add('celora-revealing');
+
+      function runAppReveal() {
+        if (done) return;
+        var targetBtn = document.getElementById('topMascotBtn');
+        var vw = window.innerWidth || 390;
+        var vh = window.innerHeight || 844;
+        var targetX = 16;
+        var targetY = 16;
+        if (targetBtn) {
+          var r = targetBtn.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            targetX = r.left + (r.width - 28) / 2;
+            targetY = r.top + (r.height - 28) / 2;
+          }
+        }
+
+        // Measure expanded word width cleanly
+        mask.style.maxWidth = 'none';
+        mask.style.marginLeft = '9px';
+        mask.style.opacity = '1';
+        var wordW = Math.ceil(word.getBoundingClientRect().width) + 8;
+        var fullW = 28 + 9 + wordW;
+        mask.style.maxWidth = '0px';
+        mask.style.marginLeft = '0px';
+        mask.style.opacity = '0';
+
+        var scale = Math.min(2.15, Math.max(1.55, (vw * 0.62) / Math.max(fullW, 120)));
+        var startX = (vw - 28 * scale) / 2;
+        var startY = (vh - 28 * scale) / 2 - 14;
+        var expandedX = (vw - fullW * scale) / 2;
+
+        fly.style.transform = 'translate3d(' + startX + 'px,' + startY + 'px,0) scale(' + scale + ')';
+
+        // Phase 1: Aperture C appears & spins blades
+        fly.animate([
+          { opacity: 0, transform: 'translate3d(' + startX + 'px,' + (startY + 12) + 'px,0) scale(' + (scale * 0.84) + ')' },
+          { opacity: 1, transform: 'translate3d(' + startX + 'px,' + startY + 'px,0) scale(' + scale + ')' }
+        ], { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+
+        if (blades && blades.animate) {
+          blades.animate([
+            { transform: 'rotate(-75deg)' },
+            { transform: 'rotate(0deg)' }
+          ], { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+        }
+
+        // Phase 2: Expand Aperture C into "celora PRO"
+        setTimeout(function () {
+          if (done) return;
+          fly.animate([
+            { transform: 'translate3d(' + startX + 'px,' + startY + 'px,0) scale(' + scale + ')' },
+            { transform: 'translate3d(' + expandedX + 'px,' + startY + 'px,0) scale(' + scale + ')' }
+          ], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+
+          mask.animate([
+            { maxWidth: '0px', marginLeft: '0px', opacity: 0 },
+            { maxWidth: wordW + 'px', marginLeft: '9px', opacity: 1 }
+          ], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+        }, 320);
+
+        // Phase 3: Fly & dock into top-left corner while revealing the app
+        setTimeout(function () {
+          if (done) return;
+          var glide = fly.animate([
+            { transform: 'translate3d(' + expandedX + 'px,' + startY + 'px,0) scale(' + scale + ')' },
+            { transform: 'translate3d(' + targetX + 'px,' + targetY + 'px,0) scale(1)' }
+          ], { duration: 640, easing: 'cubic-bezier(0.65, 0, 0.15, 1)', fill: 'forwards' });
+
+          veil.animate([
+            { opacity: 1 },
+            { opacity: 0 }
+          ], { duration: 500, delay: 120, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+
+          glide.onfinish = finish;
+        }, 900);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+          requestAnimationFrame(function () { requestAnimationFrame(runAppReveal); });
+        }, { once: true });
+      } else {
+        requestAnimationFrame(function () { requestAnimationFrame(runAppReveal); });
+      }
+      // Guaranteed safety release
+      setTimeout(finish, 2200);
     })();
   </script>
   <!-- Hidden File Inputs -->
@@ -241,7 +339,7 @@
     <header class="top-bar">
       <div style="display:flex;align-items:center;gap:9px;min-width:0;">
         <button class="top-mascot-btn" id="topMascotBtn" aria-label="Celora Studio">
-          <svg viewBox="0 0 64 64" width="32" height="32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;pointer-events:none;">
+          <svg data-aperture-c="1" viewBox="0 0 64 64" width="28" height="28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;pointer-events:none;">
             <path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
             <g stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round">
               <path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" />
@@ -650,12 +748,12 @@
           </div>
           <div class="celora-ref-code-row">
             <span class="celora-ref-code" id="mobRefCodeVal">--------</span>
-            <button class="ed-chip-btn" id="mobCopyRefBtn" style="padding:4px 10px;font-size:11.5px;">Copy Link</button>
+            <button class="ed-chip-btn" id="mobCopyRefBtn" style="min-height:36px;padding:6px 12px;font-size:12px;white-space:nowrap;flex:none;">Copy Link</button>
           </div>
           <div id="mobRefRedeemWrap" style="margin-top:8px;">
             <div style="display:flex;gap:6px;">
-              <input id="mobRefRedeemInput" type="text" placeholder="Enter friend's code" style="flex:1;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(0,0,0,0.32);color:#fff;font-size:12px;text-transform:uppercase;" />
-              <button class="ed-chip-btn" id="mobRefRedeemBtn" style="padding:6px 11px;font-size:12px;">Redeem</button>
+              <input id="mobRefRedeemInput" type="text" placeholder="Enter friend's code" style="flex:1;min-width:0;min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid rgba(128,128,128,0.28);background:rgba(0,0,0,0.18);color:inherit;font-size:12px;text-transform:uppercase;box-sizing:border-box;" />
+              <button class="ed-chip-btn" id="mobRefRedeemBtn" style="min-height:36px;padding:6px 12px;font-size:12px;white-space:nowrap;flex:none;">Redeem</button>
             </div>
             <div id="mobRefRedeemMsg" style="font-size:11.5px;margin-top:5px;"></div>
           </div>
@@ -673,7 +771,7 @@
           </div>
           <span class="ios-switch" id="setReduceTransparencySwitch"></span>
         </div>
-        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.0</span></button>
+        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.1</span></button>
         <button class="set-row" id="setProBtn"><span class="set-row-l"><span>Celora Pro features</span></span><span style="color:var(--muted)">›</span></button>
                 <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;">
           <div>

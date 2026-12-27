@@ -197,7 +197,9 @@
 
     .navbtns { display: flex; align-items: center; gap: 8px; position: relative; }
     .pill {
-      border: 1px solid var(--line); border-radius: 999px; padding: 8px 13px;
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 36px; box-sizing: border-box;
+      border: 1px solid var(--line); border-radius: 999px; padding: 0 14px;
       font-size: 12.5px; font-weight: 600; background: var(--card);
       transition: transform 0.15s var(--ease), border-color 0.2s ease; white-space: nowrap;
     }
@@ -244,7 +246,8 @@
     .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 24px 0 14px; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      background: var(--ink); color: var(--bg); padding: 13px 22px;
+      min-height: 46px; box-sizing: border-box;
+      background: var(--ink); color: var(--bg); padding: 0 22px;
       border-radius: 999px; font-weight: 700; font-size: 14.5px;
       transition: transform 0.22s var(--ease), background 0.18s ease; white-space: nowrap;
     }
@@ -406,9 +409,9 @@
     .plan-list li { display: flex; gap: 10px; align-items: flex-start; }
     .plan-check { color: var(--lime-text); font-weight: 800; flex: none; }
 
-    .waitlist-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .waitlist-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .waitlist-input {
-      flex: 1 1 200px; padding: 11px 15px; border-radius: 999px;
+      flex: 1 1 200px; min-height: 46px; box-sizing: border-box; padding: 0 16px; border-radius: 999px;
       border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); font-size: 14px;
     }
     .waitlist-consent { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 10px; cursor: pointer; }
@@ -474,6 +477,14 @@
     }
     @media (max-width: 560px) {
       .section { padding: 56px 0; }
+      nav.topbar-inner { height: 58px; gap: 8px; }
+      .nav-logo { font-size: 19px; }
+      .navbtns { gap: 6px; }
+      .pill { height: 32px; padding: 0 10px; font-size: 11.5px; }
+      .acc-btn { width: 32px; height: 32px; font-size: 12px; }
+    }
+    @media (max-width: 480px) {
+      .cta .btn, .apk-strip .btn, .waitlist-row .btn { width: 100%; }
     }
     @media (prefers-reduced-motion: reduce) {
       #fly, #veil { display: none !important; }
@@ -525,7 +536,7 @@
           <div class="nav-links">
             <a href="#compare">AI Styles</a>
             <a href="#darkroom">Darkroom</a>
-            <a href="#mobile">Android v2.1</a>
+            <a href="#mobile">Android v2.1.1</a>
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
           </div>
@@ -562,11 +573,11 @@
               <span class="hl">finished art.</span>
             </h1>
             <p class="sub rv" style="--d:1.72s">
-              Celora turns one photo into a styled, graded artwork — then lets you fine-tune every pixel in the same workspace. Synced across Web Studio and Android v2.1.
+              Celora turns one photo into a styled, graded artwork — then lets you fine-tune every pixel in the same workspace. Synced across Web Studio and Android v2.1.1.
             </p>
             <div class="cta rv" style="--d:1.80s">
               <a href="/studio/" class="btn lime">Open CeloraPRO Studio →</a>
-              <a href="/download/android" class="btn" id="heroApkBtn" target="_blank" rel="noopener">Download Android v2.1</a>
+              <a href="/download/android" class="btn" id="heroApkBtn" target="_blank" rel="noopener">Download Android v2.1.1</a>
             </div>
           </div>
 
@@ -677,7 +688,7 @@
           <div class="sec-head">
             <div>
               <p class="kicker"><b>Web + Android</b>&nbsp; One account · Two surfaces</p>
-              <h2>Shoot on Android v2.1. <em class="serif-it">Finish on Web.</em></h2>
+              <h2>Shoot on Android v2.1.1. <em class="serif-it">Finish on Web.</em></h2>
               <p class="sec-sub">
                 Access your recent renders across Web Studio and Android with zero watermarks and automatic system Light/Dark mode.
               </p>
@@ -696,18 +707,18 @@
               <p>Dial in RGB curves, 8-channel HSL, 3-wheel grading, and zero-flicker split before/after inspection right beside your AI renders.</p>
             </div>
             <div class="info-card">
-              <span class="info-kicker">03 · Android v2.1 + Web</span>
+              <span class="info-kicker">03 · Android v2.1.1 + Web</span>
               <h3>Phone on the go, desktop darkroom</h3>
-              <p>Edit on Celora Android v2.1 and continue creating inside Web Studio with the same account.</p>
+              <p>Edit on Celora Android v2.1.1 and continue creating inside Web Studio with the same account.</p>
             </div>
           </div>
 
           <div class="apk-strip">
             <div>
-              <strong style="font-size:16px; display:block;">Celora Android v2.1 Signed Release</strong>
-              <span id="apkVerNote" style="font-size:13.5px; color:var(--muted);">Latest signed Mobile v2.1 release · auto-updates in app</span>
+              <strong style="font-size:16px; display:block;">Celora Android v2.1.1 Signed Release</strong>
+              <span id="apkVerNote" style="font-size:13.5px; color:var(--muted);">Latest signed Mobile v2.1.1 release · auto-updates in app</span>
             </div>
-            <a class="btn lime" id="mobileApkBtn" href="/download/android" target="_blank" rel="noopener">Download Celora v2.1 APK</a>
+            <a class="btn lime" id="mobileApkBtn" href="/download/android" target="_blank" rel="noopener">Download Celora v2.1.1 APK</a>
           </div>
         </div>
       </section>
@@ -730,7 +741,7 @@
                 <p style="font-size:14.5px; color:var(--muted);">Everything you need to stylize and export clean HD photos.</p>
                 <ul class="plan-list">
                   <li><span class="plan-check">✓</span><span>Celora AI Photo Styles in Web Studio (with free account)</span></li>
-                  <li><span class="plan-check">✓</span><span>Full Darkroom Editor on Celora Android v2.1</span></li>
+                  <li><span class="plan-check">✓</span><span>Full Darkroom Editor on Celora Android v2.1.1</span></li>
                   <li><span class="plan-check">✓</span><span>HD JPG &amp; PNG exports with zero watermarks</span></li>
                   <li><span class="plan-check">✓</span><span>Cloud Gallery access across Web &amp; Mobile</span></li>
                 </ul>
@@ -793,10 +804,10 @@
             </div>
             <div class="faq-item">
               <button type="button" class="faq-q" aria-expanded="false">
-                <span>How do Android v2.1 updates and account sync work?</span>
+                <span>How do Android v2.1.1 updates and account sync work?</span>
                 <span class="faq-icon">+</span>
               </button>
-              <div class="faq-a-wrap"><div class="faq-a"><p>Celora v2.1 checks for new signed releases on launch. Sign in with the same account on Android and Web Studio to access your Cloud Gallery renders.</p></div></div>
+              <div class="faq-a-wrap"><div class="faq-a"><p>Celora v2.1.1 checks for new signed releases on launch. Sign in with the same account on Android and Web Studio to access your Cloud Gallery renders.</p></div></div>
             </div>
           </div>
         </div>
@@ -824,7 +835,7 @@
             <a href="/studio/">Web Studio</a>
             <a href="#compare">AI Styles</a>
             <a href="#darkroom">Darkroom Bench</a>
-            <a href="#mobile">Android App v2.1</a>
+            <a href="#mobile">Android App v2.1.1</a>
             <a href="#pricing">Pricing</a>
           </div>
           <div class="footer-col">
@@ -1351,23 +1362,16 @@
             document.body.classList.remove("revealing");
             document.body.classList.add("landed");
             page.style.clipPath = "none";
-            try { sessionStorage.setItem("celora_reveal_seen", "1"); } catch (_) {}
             clearPending();
           };
         }, 920));
       }
 
-      // Play once per session automatically
-      let seen = false;
-      try { seen = sessionStorage.getItem("celora_reveal_seen") === "1"; } catch (_) {}
-      if (!seen) {
-        const fontReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-        Promise.race([fontReady, new Promise((res) => setTimeout(res, 350))]).then(() => {
-          requestAnimationFrame(() => requestAnimationFrame(runReveal));
-        });
-      } else {
-        document.body.classList.add("landed");
-      }
+      // Play Aperture C expanding reveal on every page load / refresh (respects reduced-motion)
+      const fontReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+      Promise.race([fontReady, new Promise((res) => setTimeout(res, 350))]).then(() => {
+        requestAnimationFrame(() => requestAnimationFrame(runReveal));
+      });
 
       // Desktop cursor glow + gentle contact strip drift
       const fine = matchMedia("(pointer: fine)").matches;

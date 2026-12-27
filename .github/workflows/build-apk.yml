@@ -67,12 +67,13 @@ jobs:
       - name: Inject App Version, Install Dependencies & Sync Capacitor
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
-          CELORA_VERSION_NAME: 2.1.${{ github.run_number }}
         run: |
+          CELORA_VERSION_NAME=$(python3 -c 'import re, pathlib; m = re.search(r"versionName\s+\"([^\"]+)\"", pathlib.Path("mobile/android/app/build.gradle").read_text()); assert m, "versionName missing"; print(m.group(1))')
+          export CELORA_VERSION_NAME
           export CELORA_VERSION_CODE=$((200 + GITHUB_RUN_NUMBER))
           echo "CELORA_VERSION_CODE=${CELORA_VERSION_CODE}" >> "$GITHUB_ENV"
           echo "CELORA_VERSION_NAME=${CELORA_VERSION_NAME}" >> "$GITHUB_ENV"
-          echo "RELEASE_TAG=v${CELORA_VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=v${CELORA_VERSION_NAME}" >> "$GITHUB_ENV" 
           python3 - <<'PY'
           import os
           from pathlib import Path
@@ -107,7 +108,7 @@ jobs:
           path = Path("android/app/build.gradle")
           text = path.read_text()
           text = re.sub(r"versionCode\s+.*", f"versionCode {200 + run_number}", text, count=1)
-          text = re.sub(r"versionName\s+.*", f'versionName "2.1.{run_number}"', text, count=1)
+          # Preserve clean semantic versionName from build.gradle (do not overwrite with run_number)
           path.write_text(text)
           PY
           cd android

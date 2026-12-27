@@ -62,7 +62,8 @@
     var modal = $('progressModal');
     if (modal && !modal.querySelector('.cm-stepper')) {
       var card = modal.querySelector('.progress-card') || modal;
-      var w = makeStepper(); card.appendChild(w); setStep(w, 1);
+      var cancelBtn = $('progCancelBtn');
+      var w = makeStepper(); if (cancelBtn && cancelBtn.parentNode === card) card.insertBefore(w, cancelBtn); else card.appendChild(w); setStep(w, 1);
       new MutationObserver(function () {
         var pct = parseInt(($('progPct') || {}).textContent, 10) || 0;
         setStep(w, pct >= 100 ? 2 : pct > 0 ? 1 : 0);
@@ -223,7 +224,401 @@
     });
   }
 
-  function init() { skeletons(); steppers(); stacks(); hold(); empties(); inputs(); toasts(); expand(); icons(); masks(); }
+
+  /* ==================== C-2 MICRO-INTERACTIONS (App + Web) ==================== */
+  var THINK_STAGES = ['Analysing photo', 'Applying style', 'Finishing touches'];
+  var cometUid = 0;
+
+  /* 4. Comet Ring (16-20px thin ring with glowing Neon Lime comet head) */
+  function createCometRing(size) {
+    var sz = Math.max(14, Math.min(28, size || 18));
+    var id = 'cmCometGrad' + (++cometUid);
+    var span = document.createElement('span');
+    span.className = 'cm-comet';
+    span.style.setProperty('--cm-comet-sz', sz + 'px');
+    span.setAttribute('role', 'status');
+    span.setAttribute('aria-busy', 'true');
+    span.setAttribute('aria-label', 'Loading');
+    span.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+        '<defs>' +
+          '<linearGradient id="' + id + '" x1="0%" y1="0%" x2="100%" y2="0%">' +
+            '<stop offset="0%" stop-color="#CDF22B" stop-opacity="0"/>' +
+            '<stop offset="70%" stop-color="#CDF22B" stop-opacity="0.72"/>' +
+            '<stop offset="100%" stop-color="#CDF22B" stop-opacity="1"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        '<circle cx="12" cy="12" r="9" stroke="var(--cm-track, rgba(128,128,128,0.22))" stroke-width="2.2"/>' +
+        '<path d="M12 3 A9 9 0 0 1 21 12" stroke="url(#' + id + ')" stroke-width="2.4" stroke-linecap="round"/>' +
+        '<circle cx="21" cy="12" r="1.7" fill="#CDF22B"/>' +
+      '</svg>';
+    return span;
+  }
+
+  /* 2. Odometer (vertical rolling tabular digits) */
+  function createOdometer(initialPct, standalone) {
+    var root = document.createElement('span');
+    root.className = 'cm-odo' + (standalone ? ' cm-odo-standalone' : '');
+    root.setAttribute('aria-hidden', 'true');
+    var cols = [];
+    for (var c = 0; c < 3; c++) {
+      var col = document.createElement('span');
+      col.className = 'cm-odo-col';
+      var strip = document.createElement('span');
+      strip.className = 'cm-odo-strip';
+      var digits = '';
+      for (var d = 0; d <= 9; d++) digits += '<span>' + d + '</span>';
+      strip.innerHTML = digits;
+      col.appendChild(strip);
+      root.appendChild(col);
+      cols.push({ col: col, strip: strip });
+    }
+    var unit = document.createElement('span');
+    unit.className = 'cm-odo-unit';
+    unit.textContent = '%';
+    root.appendChild(unit);
+
+    function setValue(val) {
+      var n = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+      var str = String(n);
+      // Show only active digits cleanly without jitter
+      var pad = str.length === 1 ? [null, null, Number(str[0])]
+              : str.length === 2 ? [null, Number(str[0]), Number(str[1])]
+              : [Number(str[0]), Number(str[1]), Number(str[2])];
+      for (var i = 0; i < 3; i++) {
+        if (pad[i] === null) {
+          cols[i].col.style.display = 'none';
+        } else {
+          cols[i].col.style.display = 'inline-block';
+          cols[i].strip.style.setProperty('--cm-d', pad[i]);
+        }
+      }
+    }
+    setValue(initialPct || 0);
+    return { el: root, setValue: setValue };
+  }
+
+  /* 5. Thinking Text (synced to C-1 stepper stages, polite aria-live on stage change only) */
+  function createThinkingText(initialStage) {
+    var wrap = document.createElement('div');
+    wrap.className = 'cm-thinking';
+    var live = document.createElement('span');
+    live.className = 'cm-thinking-stage';
+    live.setAttribute('aria-live', 'polite');
+    live.setAttribute('aria-atomic', 'true');
+    var dots = document.createElement('span');
+    dots.className = 'cm-thinking-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.innerHTML = '<i>.</i><i>.</i><i>.</i>';
+    wrap.appendChild(live);
+    wrap.appendChild(dots);
+
+    var curStage = -1;
+    function setStage(idx) {
+      var s = Math.max(0, Math.min(THINK_STAGES.length - 1, Number(idx) || 0));
+      if (s === curStage) return;
+      curStage = s;
+      live.textContent = THINK_STAGES[s];
+    }
+    setStage(initialStage || 0);
+    return { el: wrap, setStage: setStage };
+  }
+
+  /* 1. Liquid Fill (Neon Lime wave + dual-layer clipped Odometer + honest progress) */
+  function createLiquidFill() {
+    var wrap = document.createElement('div');
+    wrap.className = 'cm-liquid-wrap';
+
+    var circle = document.createElement('div');
+    circle.className = 'cm-liquid';
+    circle.setAttribute('role', 'progressbar');
+    circle.setAttribute('aria-valuemin', '0');
+    circle.setAttribute('aria-valuemax', '100');
+    circle.setAttribute('aria-valuenow', '0');
+
+    var fill = document.createElement('div');
+    fill.className = 'cm-liquid-fill';
+    var waveSvg =
+      '<svg class="cm-liquid-wave" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true">' +
+        '<path d="M0 7 Q25 0 50 7 T100 7 T150 7 T200 7 L200 14 L0 14 Z" fill="#CDF22B"/>' +
+      '</svg>' +
+      '<svg class="cm-liquid-wave cm-wave-b" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true">' +
+        '<path d="M0 7 Q25 14 50 7 T100 7 T150 7 T200 7 L200 14 L0 14 Z" fill="#CDF22B"/>' +
+      '</svg>';
+    fill.innerHTML = waveSvg + '<div class="cm-liquid-body"></div>';
+
+    var baseLayer = document.createElement('div');
+    baseLayer.className = 'cm-liquid-num-layer cm-liquid-num-base';
+    var odoBase = createOdometer(0, false);
+    baseLayer.appendChild(odoBase.el);
+
+    var clipLayer = document.createElement('div');
+    clipLayer.className = 'cm-liquid-num-layer cm-liquid-num-clip';
+    var odoClip = createOdometer(0, false);
+    clipLayer.appendChild(odoClip.el);
+
+    circle.appendChild(fill);
+    circle.appendChild(baseLayer);
+    circle.appendChild(clipLayer);
+
+    var thinking = createThinkingText(0);
+    wrap.appendChild(circle);
+    wrap.appendChild(thinking.el);
+
+    var currentPct = 0;
+    var crawlTimer = null;
+    var isDone = false;
+
+    function render(pct) {
+      var clamped = isDone ? Math.min(100, Math.max(0, pct)) : Math.min(99, Math.max(0, pct));
+      currentPct = clamped;
+      var rounded = Math.round(clamped);
+      circle.style.setProperty('--cm-pct', clamped.toFixed(1) + '%');
+      circle.setAttribute('aria-valuenow', String(rounded));
+      odoBase.setValue(rounded);
+      odoClip.setValue(rounded);
+      // Sync Thinking Text stage cleanly: 0-20 upload/analyse, 20-90 processing, 90+ finishing
+      var stIdx = rounded >= 90 ? 2 : rounded >= 20 ? 1 : 0;
+      thinking.setStage(stIdx);
+    }
+
+    function setProgress(pct, doneFlag) {
+      if (doneFlag) {
+        isDone = true;
+        stopCrawl();
+        render(100);
+        return;
+      }
+      isDone = false;
+      var num = Number(pct) || 0;
+      // Honest progress: clamp to 99 until doneFlag is true
+      render(Math.min(99, num));
+    }
+
+    function startStageCrawl() {
+      if (crawlTimer) return; // already crawling: don't reset progress
+      stopCrawl();
+      isDone = false;
+      render(8);
+      var startTs = Date.now();
+      crawlTimer = setInterval(function () {
+        if (isDone || !wrap.isConnected) { stopCrawl(); return; }
+        var elapsed = (Date.now() - startTs) / 1000;
+        // Honest stage curve: 0-20% upload (~1.2s), 20-90% processing (asymptotic), never hits 100 before done
+        var target;
+        if (elapsed < 1.2) {
+          target = 8 + (elapsed / 1.2) * 12;
+        } else {
+          var t = elapsed - 1.2;
+          target = 20 + 72 * (1 - Math.exp(-t / 9.5));
+        }
+        if (target > currentPct) render(Math.min(94, target));
+      }, 240);
+    }
+
+    function stopCrawl() {
+      if (crawlTimer) { clearInterval(crawlTimer); crawlTimer = null; }
+    }
+
+    function reset() {
+      stopCrawl();
+      isDone = false;
+      render(0);
+    }
+
+    return {
+      el: wrap,
+      setProgress: setProgress,
+      setStage: thinking.setStage,
+      startStageCrawl: startStageCrawl,
+      stopCrawl: stopCrawl,
+      reset: reset
+    };
+  }
+
+  /* Wire Liquid Fill + Odometer + Thinking Text into Mobile #progressModal & Web Studio */
+  function attachLiquidProcessing() {
+    // A. Mobile #progressModal
+    var modal = $('progressModal');
+    if (modal && !modal.dataset.cmLiquidMounted) {
+      modal.dataset.cmLiquidMounted = '1';
+      var card = modal.querySelector('.progress-card');
+      if (card) {
+        var liq = createLiquidFill();
+        var orb = card.querySelector('.celora-golden-orb');
+        if (orb && orb.parentNode) {
+          card.classList.add('cm-liquid-active');
+          var pctEl = $('progPct'); if (pctEl && pctEl.parentNode && pctEl.parentNode !== card) pctEl.parentNode.classList.add('cm-legacy-pct-row');
+          orb.parentNode.insertBefore(liq.el, orb);
+        } else {
+          card.insertBefore(liq.el, card.firstChild);
+        }
+        var syncModal = function () {
+          var isOpen = modal.classList.contains('open');
+          var rawPct = parseInt(($('progPct') || {}).textContent, 10);
+          var stepper = modal.querySelector('.cm-stepper');
+          if (!isOpen) {
+            liq.stopCrawl();
+            return;
+          }
+          if (!isNaN(rawPct) && rawPct > 0) {
+            liq.stopCrawl();
+            liq.setProgress(rawPct, rawPct >= 100);
+            if (stepper) setStep(stepper, rawPct >= 90 ? 2 : rawPct >= 20 ? 1 : 0);
+          } else {
+            liq.startStageCrawl();
+            if (stepper) setStep(stepper, 0);
+          }
+        };
+        new MutationObserver(syncModal).observe(modal, {
+          attributes: true,
+          attributeFilter: ['class'],
+          subtree: true,
+          characterData: true,
+          childList: true
+        });
+      }
+    }
+
+    // B. Web Studio dynamic .celora-lottie-lg AI processing panel
+    new MutationObserver(function () {
+      document.querySelectorAll('.celora-lottie-lg').forEach(function (el) {
+        if (el.dataset.cmLiquid || el.closest('#progressModal')) return;
+        el.dataset.cmLiquid = '1';
+        var parent = el.parentNode;
+        if (!parent) return;
+        parent.classList.add('cm-liquid-active');
+        var liq = createLiquidFill();
+        parent.insertBefore(liq.el, el);
+        liq.startStageCrawl();
+        var stepper = parent.querySelector('.cm-stepper');
+        if (stepper) {
+          setStep(stepper, 0);
+          var stTimer = setInterval(function () {
+            if (!liq.el.isConnected) { clearInterval(stTimer); return; }
+            var pct = parseInt(liq.el.querySelector('.cm-liquid').getAttribute('aria-valuenow'), 10) || 0;
+            setStep(stepper, pct >= 90 ? 2 : pct >= 20 ? 1 : 0);
+          }, 300);
+        }
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  /* 3. Button Morph (Generate / Apply buttons, App + Web) */
+  function prepareMorphButton(btn) {
+    if (!btn || btn.dataset.cmMorphReady) return;
+    btn.dataset.cmMorphReady = '1';
+    if (window.getComputedStyle) { var br = getComputedStyle(btn).borderRadius; if (br) btn.style.setProperty('--cm-btn-r', br); }
+    btn.classList.add('cm-morph-btn');
+    var origText = btn.textContent.trim();
+    btn.dataset.cmOrigLabel = origText;
+    // Wrap existing label nodes cleanly
+    var lbl = document.createElement('span');
+    lbl.className = 'cm-morph-lbl';
+    while (btn.firstChild) lbl.appendChild(btn.firstChild);
+    var ind = document.createElement('span');
+    ind.className = 'cm-morph-ind';
+    ind.appendChild(createCometRing(18));
+    btn.appendChild(lbl);
+    btn.appendChild(ind);
+  }
+
+  function startButtonMorph(btn) {
+    if (!btn || btn.dataset.cmMorphing === '1') return;
+    prepareMorphButton(btn);
+    btn.dataset.cmMorphing = '1';
+    btn.setAttribute('aria-busy', 'true');
+    btn.disabled = true;
+    var lbl = btn.querySelector('.cm-morph-lbl');
+    if (reduced()) {
+      if (lbl) lbl.textContent = 'Working\u2026';
+      btn.classList.add('cm-morphing');
+      return;
+    }
+    var rect = btn.getBoundingClientRect();
+    var h = Math.max(36, rect.height || 42);
+    var w = Math.max(h, rect.width || 120);
+    var insetPx = Math.max(0, (w - h) / 2);
+    btn.style.setProperty('--cm-morph-inset', insetPx.toFixed(1) + 'px');
+    btn.classList.remove('cm-morph-ok');
+    btn.classList.add('cm-morphing');
+  }
+
+  function endButtonMorph(btn, success) {
+    if (!btn || btn.dataset.cmMorphing !== '1') return;
+    btn.dataset.cmMorphing = '0';
+    btn.removeAttribute('aria-busy');
+    btn.disabled = false;
+    btn.classList.remove('cm-morphing');
+    var lbl = btn.querySelector('.cm-morph-lbl');
+    var orig = btn.dataset.cmOrigLabel || 'Done';
+    if (success && lbl) {
+      btn.classList.add('cm-morph-ok');
+      lbl.innerHTML = '<span class="cm-morph-check" aria-hidden="true">\u2713</span><span>' + orig + '</span>';
+      setTimeout(function () {
+        btn.classList.remove('cm-morph-ok');
+        if (lbl && btn.dataset.cmMorphing !== '1') lbl.textContent = orig;
+      }, 1200);
+    } else if (lbl) {
+      lbl.textContent = orig;
+    }
+  }
+
+  function morphButton(btn, taskPromise) {
+    if (!btn) return Promise.resolve();
+    startButtonMorph(btn);
+    return Promise.resolve(taskPromise).then(function (res) {
+      endButtonMorph(btn, true);
+      return res;
+    }, function (err) {
+      endButtonMorph(btn, false);
+      throw err;
+    });
+  }
+
+  /* Auto-upgrade generic spinners to Comet Ring & observe Generate/Apply buttons */
+  function attachCometAndMorphObservers() {
+    var upgradeSpinners = function (root) {
+      if (!root || !root.querySelectorAll) return;
+      root.querySelectorAll('.spinner, .loading-spinner, [data-cm-comet]').forEach(function (el) {
+        if (el.dataset.cmCometDone) return;
+        el.dataset.cmCometDone = '1';
+        var sz = parseInt(el.getAttribute('data-cm-comet'), 10) || 18;
+        el.innerHTML = '';
+        el.appendChild(createCometRing(sz));
+      });
+    };
+    upgradeSpinners(document);
+
+    // Observe busy Generate / Apply buttons in Web Studio & Mobile
+    var BUSY_RE = /^(generating|applying|saving|exporting|working)/i;
+    var ACTION_RE = /(generate ai style|apply depth|apply style|save photo|export)/i;
+    new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        if (m.type === 'childList') {
+          m.addedNodes.forEach(function (n) { if (n.nodeType === 1) upgradeSpinners(n); });
+        }
+        var t = m.target;
+        if (t && t.nodeType === 1 && t.tagName === 'BUTTON') {
+          var txt = (t.textContent || '').trim();
+          if (t.disabled && BUSY_RE.test(txt) && !t.dataset.cmMorphReady) {
+            t.dataset.cmOrigLabel = t.dataset.cmOrigLabel || (txt.indexOf('Depth') !== -1 ? 'Apply Depth Blur + Relight' : 'Generate AI Style');
+            startButtonMorph(t);
+          } else if (!t.disabled && t.dataset.cmMorphing === '1' && ACTION_RE.test(txt)) {
+            t.dataset.cmOrigLabel = txt;
+            endButtonMorph(t, true);
+          }
+        }
+      });
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled']
+    });
+  }
+
+  function init() { skeletons(); steppers(); stacks(); hold(); empties(); inputs(); toasts(); expand(); icons(); masks(); attachLiquidProcessing(); attachCometAndMorphObservers(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.CeloraMicro = { setStep: setStep, feedback: feedback, celebrate: celebrate };
+  window.CeloraMicro = { setStep: setStep, feedback: feedback, celebrate: celebrate, createLiquidFill: createLiquidFill, createOdometer: createOdometer, createCometRing: createCometRing, createThinkingText: createThinkingText, morphButton: morphButton, startButtonMorph: startButtonMorph, endButtonMorph: endButtonMorph };
 })();

@@ -40,7 +40,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.0';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.1';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -4693,7 +4693,7 @@
     const topBtn = $('topMascotBtn');
     if (topBtn) {
       if (!topBtn.querySelector('svg[data-aperture-c="1"]')) {
-        topBtn.innerHTML = '<svg data-aperture-c="1" viewBox="0 0 64 64" width="32" height="32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;pointer-events:none;">' +
+        topBtn.innerHTML = '<svg data-aperture-c="1" viewBox="0 0 64 64" width="28" height="28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;pointer-events:none;">' +
           '<path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />' +
           '<g stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round"><path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" /></g>' +
           '<circle cx="32" cy="32" r="4.2" fill="#CDF22B" /></svg>';

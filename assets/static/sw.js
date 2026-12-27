@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v22"; // Editor split & zero-flicker fix
+const CACHE_NAME = "celora-studio-v23"; // Editor split & zero-flicker fix
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",

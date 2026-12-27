@@ -1,15 +1,17 @@
 /* C-1 micro-interactions (shared web + mobile, synced). Theme-aware:
    dark charcoal-gold default; web light via html[data-theme="light"]. */
 :root{
-  --cm-gold:#F4C95D; --cm-gold-text:#F4C95D; --cm-ink:#17181C;
-  --cm-surface:rgba(21,22,27,.82); --cm-border:rgba(244,201,93,.28);
-  --cm-skel:rgba(244,201,93,.10); --cm-skel-hi:rgba(244,201,93,.22);
+  --cm-gold:#CDF22B; --cm-gold-text:#CDF22B; --cm-ink:#08090B; --cm-ivory:#FAF8F3;
+  --cm-surface:rgba(14,15,18,.86); --cm-border:rgba(205,242,43,.28);
+  --cm-skel:rgba(205,242,43,.10); --cm-skel-hi:rgba(205,242,43,.22);
   --cm-danger:#F87171; --cm-ok:#4ADE80;
+  --cm-ring:#FAF8F3; --cm-track:rgba(250,248,243,.16); --cm-unfilled-txt:#FAF8F3;
 }
 html[data-theme="light"]{
-  --cm-gold-text:#8F6206; --cm-surface:rgba(252,250,245,.88);
-  --cm-border:rgba(24,24,28,.14); --cm-skel:rgba(23,24,28,.07);
-  --cm-skel-hi:rgba(23,24,28,.14); --cm-danger:#B91C1C; --cm-ok:#15803D;
+  --cm-gold-text:#4A6400; --cm-surface:rgba(250,248,243,.92);
+  --cm-border:rgba(8,9,11,.16); --cm-skel:rgba(8,9,11,.07);
+  --cm-skel-hi:rgba(8,9,11,.14); --cm-danger:#B91C1C; --cm-ok:#15803D;
+  --cm-ring:#08090B; --cm-track:rgba(8,9,11,.14); --cm-unfilled-txt:#08090B;
 }
 /* 1 skeleton */
 .cm-skel{aspect-ratio:1/1;border-radius:14px;background:linear-gradient(100deg,var(--cm-skel) 40%,var(--cm-skel-hi) 50%,var(--cm-skel) 60%);background-size:200% 100%;animation:cm-shimmer 1.4s linear infinite;pointer-events:none}
@@ -17,10 +19,10 @@ html[data-theme="light"]{
 .cm-img-in{animation:cm-fadein .35s ease both}
 @keyframes cm-fadein{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:blur(0)}}
 /* 2 stepper */
-.cm-stepper{display:flex;align-items:center;gap:0;margin:14px auto 4px;max-width:300px}
+.cm-stepper{display:flex;align-items:center;gap:0;margin:6px auto 2px;width:100%;max-width:268px;box-sizing:border-box}
 .cm-step{display:flex;flex-direction:column;align-items:center;gap:5px;flex:0 0 auto}
 .cm-step-dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--cm-border);display:grid;place-items:center;font-size:12px;color:var(--muted,#A8A49A);background:transparent;transition:background .3s,color .3s,border-color .3s,transform .3s}
-.cm-step-lbl{font-size:11px;color:var(--muted,#A8A49A)}
+.cm-step-lbl{font-size:11px;color:var(--muted,#A8A49A);white-space:nowrap}
 .cm-step-line{flex:1;height:2px;background:var(--cm-border);margin:0 6px 18px;position:relative;overflow:hidden}
 .cm-step-line i{position:absolute;inset:0;background:var(--cm-gold);transform:scaleX(0);transform-origin:left;transition:transform .45s ease}
 .cm-step.on .cm-step-dot{background:var(--cm-gold);color:var(--cm-ink);border-color:var(--cm-gold);transform:scale(1.08)}
@@ -72,4 +74,71 @@ input.cm-invalid{outline:2px solid var(--cm-danger);outline-offset:1px}
   .cm-skel,.cm-img-in,.cm-pulse,.cm-icon-swap,.cm-mask-reveal{animation:none!important}
   .cm-expand-clone,.cm-select-bar,.cm-step-dot,.cm-step-line i{transition:none!important}
   .cm-hold.cm-holding::after{transition:none;transform:scaleX(1)}
+}
+
+/* ==================== C-2 MICRO-INTERACTIONS (App + Web) ==================== */
+
+/* 1. Liquid Fill — AI processing circle with Neon Lime wave + dual-layer contrast */
+.cm-liquid-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px auto 4px}
+.cm-liquid{position:relative;width:104px;height:104px;border-radius:50%;border:2.5px solid var(--cm-ring);background:transparent;overflow:hidden;isolation:isolate;box-shadow:0 0 0 1px rgba(205,242,43,.14),0 10px 28px rgba(0,0,0,.18)}
+.cm-liquid-fill{position:absolute;inset:0;transform:translateY(calc(100% - var(--cm-pct, 0%)));transition:transform .38s cubic-bezier(.22,1,.36,1);will-change:transform}
+.cm-liquid-body{position:absolute;inset:0;background:#CDF22B}
+.cm-liquid-wave{position:absolute;left:0;top:-11px;width:200%;height:14px;display:block;animation:cm-wave 2.1s linear infinite;will-change:transform}
+.cm-liquid-wave.cm-wave-b{top:-9px;opacity:.55;animation:cm-wave-rev 3.1s linear infinite}
+@keyframes cm-wave{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes cm-wave-rev{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+.cm-liquid-num-layer{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-variant-numeric:tabular-nums;font-weight:800;font-size:22px;letter-spacing:-.03em}
+.cm-liquid-num-base{color:var(--cm-unfilled-txt);z-index:1}
+.cm-liquid-num-clip{color:#08090B;z-index:2;clip-path:inset(calc(100% - var(--cm-pct, 0%)) 0 0 0);transition:clip-path .38s cubic-bezier(.22,1,.36,1)}
+/* Hide legacy orb/lottie cleanly when Liquid Fill is active */
+.cm-liquid-active > .celora-lottie-lg,
+.cm-liquid-active > .celora-golden-orb,
+.cm-liquid-active > .prog-bar{display:none!important}
+.cm-liquid-active .cm-legacy-pct-row{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important}
+@media (max-width:640px){
+  .cm-liquid{width:92px;height:92px}
+  .cm-liquid-num-layer{font-size:20px}
+}
+#stInspectorBody .cm-liquid{width:88px;height:88px}
+#stInspectorBody .cm-liquid-num-layer{font-size:19px}
+
+/* 2. Odometer — vertical rolling tabular digits (inside Liquid Fill or standalone) */
+.cm-odo{display:inline-flex;align-items:baseline;font-variant-numeric:tabular-nums;line-height:1;gap:0}
+.cm-odo-col{display:inline-block;height:1em;overflow:hidden;position:relative;vertical-align:top}
+.cm-odo-strip{display:flex;flex-direction:column;transform:translateY(calc(var(--cm-d, 0) * -1em));transition:transform .32s cubic-bezier(.22,1,.36,1);will-change:transform}
+.cm-odo-strip span{display:block;height:1em;line-height:1em;text-align:center}
+.cm-odo-unit{font-size:.62em;font-weight:700;margin-left:1px;opacity:.85}
+.cm-odo-standalone{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--cm-gold-text);font-variant-numeric:tabular-nums}
+
+/* 3. Button Morph — compositor clip-path pill->circle spinner, check on success */
+.cm-morph-btn{position:relative;overflow:hidden;box-sizing:border-box;flex-shrink:0;transition:clip-path .28s cubic-bezier(.22,1,.36,1),opacity .2s ease;clip-path:inset(0 0 0 0 round var(--cm-btn-r, 14px))}
+.cm-morph-btn .cm-morph-lbl{display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:opacity .16s ease}
+.cm-morph-btn .cm-morph-ind{position:absolute;inset:0;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .18s ease}
+.cm-morph-btn.cm-morphing{clip-path:inset(0 var(--cm-morph-inset, 34%) 0 var(--cm-morph-inset, 34%) round 999px);pointer-events:none}
+.cm-morph-btn.cm-morphing .cm-morph-lbl{opacity:0}
+.cm-morph-btn.cm-morphing .cm-morph-ind{opacity:1}
+.cm-morph-btn.cm-morph-ok .cm-morph-lbl{opacity:1}
+.cm-morph-check{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#08090B;color:#CDF22B;font-size:11px;font-weight:800;line-height:1}
+
+/* 4. Comet Ring — 16-20px glowing Neon Lime comet spinner */
+.cm-comet{display:inline-block;width:var(--cm-comet-sz, 18px);height:var(--cm-comet-sz, 18px);flex:none;vertical-align:middle}
+.cm-comet svg{display:block;width:100%;height:100%;animation:cm-comet-spin .82s linear infinite;transform-origin:center}
+@keyframes cm-comet-spin{to{transform:rotate(360deg)}}
+
+/* 5. Thinking Text — stage words synced to C-1 stepper + animated dots */
+.cm-thinking{display:inline-flex;align-items:baseline;justify-content:center;gap:1px;font-size:12.5px;font-weight:600;color:var(--muted,#A8A49A);min-height:18px;margin-top:2px}
+.cm-thinking-dots{display:inline-flex;gap:1px;margin-left:1px}
+.cm-thinking-dots i{font-style:normal;opacity:.25;animation:cm-dot 1.2s ease-in-out infinite}
+.cm-thinking-dots i:nth-child(2){animation-delay:.2s}
+.cm-thinking-dots i:nth-child(3){animation-delay:.4s}
+@keyframes cm-dot{0%,80%,100%{opacity:.22;transform:translateY(0)}40%{opacity:1;transform:translateY(-1.5px)}}
+
+@media (prefers-reduced-motion:reduce){
+  .cm-liquid-wave,.cm-comet svg,.cm-thinking-dots i{animation:none!important}
+  .cm-liquid-wave{display:none!important}
+  .cm-liquid-fill,.cm-liquid-num-clip,.cm-odo-strip,.cm-morph-btn,.cm-morph-btn .cm-morph-lbl,.cm-morph-btn .cm-morph-ind{transition:none!important}
+  .cm-morph-btn.cm-morphing{clip-path:none!important}
+  .cm-morph-btn.cm-morphing .cm-morph-lbl{opacity:1!important}
+  .cm-morph-btn.cm-morphing .cm-morph-ind{opacity:0!important}
+  .cm-thinking-dots{display:none!important}
 }
