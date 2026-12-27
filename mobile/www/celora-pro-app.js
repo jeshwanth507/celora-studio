@@ -40,7 +40,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.0.0';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.0';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -4585,31 +4585,11 @@
     showToast(serverOk || !token ? 'Signed out' : 'Signed out on this device');
   }
 
-  function buildRoyalCrownHtml(sizeCls) {
-    return '<svg class="celora-royal-crown ' + (sizeCls || '') + '" viewBox="0 0 48 32" fill="none" aria-hidden="true">' +
-      '<defs><linearGradient id="cgGoldM" x1="0" y1="0" x2="48" y2="32" gradientUnits="userSpaceOnUse">' +
-      '<stop offset="0%" stop-color="#FEF3C7"/><stop offset="35%" stop-color="#FDE68A"/>' +
-      '<stop offset="70%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient></defs>' +
-      '<path d="M5 24L2 9L14 17L24 5L34 17L46 9L43 24H5Z" fill="url(#cgGoldM)" stroke="#78350F" stroke-width="1.2" stroke-linejoin="round"/>' +
-      '<rect x="5" y="23.5" width="38" height="5.5" rx="2.2" fill="url(#cgGoldM)" stroke="#78350F" stroke-width="1.1"/>' +
-      '<circle cx="2" cy="8.5" r="2.1" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
-      '<circle cx="24" cy="4.2" r="2.5" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
-      '<circle cx="46" cy="8.5" r="2.1" fill="#FEF3C7" stroke="#B45309" stroke-width="0.9"/>' +
-      '<circle cx="15" cy="26.2" r="1.9" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>' +
-      '<circle cx="24" cy="26.2" r="2.1" fill="#2563EB" stroke="#BFDBFE" stroke-width="0.6"/>' +
-      '<circle cx="33" cy="26.2" r="1.9" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>' +
-      '<path class="crown-shine" d="M10 23L20 7L24 7L14 23Z" fill="rgba(255,255,255,0.82)"/>' +
-      '</svg>';
-  }
-
-  function attachCrown(hostEl, show, sizeCls) {
+  function attachCrown(hostEl) {
     if (!hostEl) return;
     const old = hostEl.querySelector('.celora-royal-crown');
     if (old) old.remove();
-    if (show) {
-      hostEl.classList.add('celora-crown-host');
-      hostEl.insertAdjacentHTML('beforeend', buildRoyalCrownHtml(sizeCls));
-    }
+    hostEl.classList.remove('celora-crown-host');
   }
 
   function updateSettingsUI() {
@@ -4636,7 +4616,7 @@
         usagePill.style.display = 'inline-flex';
         usagePill.classList.toggle('is-pro', pro);
         if (pro) {
-          usageTxt.textContent = 'Priority Pro';
+          usageTxt.textContent = 'Celora PRO';
         } else {
           const lim = Number(app.user.daily_ai_limit || 5);
           const used = Number(app.user.daily_ai_used || 0);
@@ -4651,16 +4631,16 @@
       $('settingsUserName').textContent = app.user.fullname || app.user.name || 'Celora Creator';
       $('settingsUserEmail').textContent = app.user.email || '';
       $('settingsPlanBadge').textContent = pro ? 'Celora PRO Active' : 'Celora Free';
-      $('settingsPlanBadge').style.color = pro ? '#FBBF24' : '#94A3B8';
+      $('settingsPlanBadge').style.color = pro ? '#4A6400' : '#94A3B8';
       $('setSignInOutLbl').textContent = 'Sign Out';
       $('setDeleteAccBtn').style.display = 'flex';
       $('cloudSyncDot').style.background = 'var(--success)';
       if (proSlot) {
         if (pro) {
-          const sub = app.user.is_owner ? 'Owner · Lifetime Priority' : (app.user.pro_expires_at ? ('Active until ' + app.user.pro_expires_at) : 'Priority AI Active');
-          proSlot.innerHTML = '<div class="celora-pro-gold-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + escapeHtml(sub) + '</div></div><span style="font-size:16px;">👑</span></div>';
+          const sub = app.user.is_owner ? 'Owner · Lifetime Access' : (app.user.pro_expires_at ? ('Active until ' + app.user.pro_expires_at) : 'Celora PRO Active');
+          proSlot.innerHTML = '<div class="celora-pro-lime-card"><div><div class="cpg-title">Celora PRO Active</div><div class="cpg-sub">' + escapeHtml(sub) + '</div></div><span class="cpg-pill">PRO</span></div>';
         } else {
-          proSlot.innerHTML = '<button class="celora-free-upgrade-cta" id="mobSettingsUpgradeBtn" type="button"><span>Upgrade to Gold PRO</span><span>→</span></button>';
+          proSlot.innerHTML = '<button class="celora-free-upgrade-cta" id="mobSettingsUpgradeBtn" type="button"><span>Upgrade to Celora PRO</span><span>→</span></button>';
           const upBtn = $('mobSettingsUpgradeBtn');
           if (upBtn) upBtn.addEventListener('click', () => { closeSheet('settingsSheet'); openProGate('Celora PRO'); });
         }
@@ -4695,7 +4675,7 @@
         peRow.style.display = 'flex';
         const on = getProEngineFlag() === '1';
         if ($('setProEngineSwitch')) $('setProEngineSwitch').classList.toggle('on', on);
-        if ($('setProEngineSub')) $('setProEngineSub').textContent = on ? 'Priority Pro active' : 'Standard mode';
+        if ($('setProEngineSub')) $('setProEngineSub').textContent = on ? 'Pro engine active' : 'Standard mode';
       } else {
         peRow.style.display = 'none';
       }
@@ -4711,11 +4691,15 @@
     }
 
     const topBtn = $('topMascotBtn');
-    if (window.CeloraUI && topBtn) {
-      topBtn.innerHTML = '<div class="bot-slot" style="width:32px;height:32px;pointer-events:none;"></div>';
-      window.CeloraUI.mountBot(topBtn.firstChild, { type: curType, size: 32, color: savedColor });
-      topBtn.classList.toggle('celora-pro-avatar-ring', pro);
-      attachCrown(topBtn, pro, 'sm');
+    if (topBtn) {
+      if (!topBtn.querySelector('svg[data-aperture-c="1"]')) {
+        topBtn.innerHTML = '<svg data-aperture-c="1" viewBox="0 0 64 64" width="32" height="32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;pointer-events:none;">' +
+          '<path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />' +
+          '<g stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round"><path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" /></g>' +
+          '<circle cx="32" cy="32" r="4.2" fill="#CDF22B" /></svg>';
+      }
+      topBtn.classList.remove('celora-pro-avatar-ring');
+      attachCrown(topBtn, false, 'sm');
     }
     const mount = $('settingsMascotMount');
     const picker = $('settingsMascotPicker');
@@ -4745,7 +4729,7 @@
         picker.appendChild(b);
         window.CeloraUI.mountBot(b.firstChild, { type: t, size: 34, color: t === curType ? savedColor : null });
         if (locked) {
-          b.insertAdjacentHTML('beforeend', '<span class="celora-mascot-lock-dot" title="Celora PRO">👑</span>');
+          b.insertAdjacentHTML('beforeend', '<span class="celora-mascot-lock-dot" title="Celora PRO">PRO</span>');
         }
       });
     }
@@ -5505,7 +5489,7 @@
           }
           updateSettingsUI();
           haptic('SUCCESS');
-          showToast('Celora PRO unlocked! 👑'); if (window.CeloraMotion) window.CeloraMotion.celebrateCrown();
+          showToast('Celora PRO unlocked!');
         } catch (_) {
           msg.style.color = '#F87171';
           msg.textContent = 'Network error — try again.';
@@ -5516,7 +5500,7 @@
     if ($('mobUsagePill')) {
       $('mobUsagePill').addEventListener('click', () => {
         if (isProUser()) openSettingsClean();
-        else openProGate('Priority AI Access');
+        else openProGate('Celora PRO');
       });
     }
 
@@ -5531,7 +5515,7 @@
     // Settings Actions
     $('setCheckUpdateBtn').addEventListener('click', () => { showToast('Checking for updates...'); checkForUpdates(true); });
     $('setAboutBtn').addEventListener('click', () => showToast(`CeloraPRO v${APP_VERSION} · celorastudio.qd.je`));
-    $('setProBtn').addEventListener('click', () => showToast('Pro Unlimited AI Photo Styles + 7-day Cloud Gallery'));
+    $('setProBtn').addEventListener('click', () => showToast('Celora PRO: AI Photo Styles + Cloud Gallery'));
     $('setCloudBtn').addEventListener('click', () => { loadCloudHistory(); showToast('Cloud Gallery synced'); });
     $('setSignInOutBtn').addEventListener('click', () => {
       if (app.token) {
@@ -5869,7 +5853,7 @@
         localStorage.setItem('celora_pro_engine', next);
         haptic('LIGHT');
         updateSettingsUI();
-        showToast(next === '1' ? 'Switched to Priority Pro Engine' : 'Switched to Standard Engine');
+        showToast(next === '1' ? 'Switched to Pro Engine' : 'Switched to Standard Engine');
       });
     }
 

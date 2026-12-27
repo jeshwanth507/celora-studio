@@ -4,30 +4,231 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover" />
   <meta name="theme-color" content="#FAF8F3" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('celora_theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#08090B' : '#FAF8F3');
+        if (window.matchMedia) {
+          var mq = window.matchMedia('(prefers-color-scheme: dark)');
+          var onOs = function (e) {
+            try { if (localStorage.getItem('celora_theme')) return; } catch (_) {}
+            var nt = e.matches ? 'dark' : 'light';
+            document.documentElement.dataset.theme = nt;
+            if (m) m.setAttribute('content', nt === 'dark' ? '#08090B' : '#FAF8F3');
+          };
+          if (mq.addEventListener) mq.addEventListener('change', onOs);
+        }
+      } catch (_) {}
+    })();
+  </script>
   <title>Celora Studio</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="celora-pro.css" />
   <link rel="stylesheet" href="celora-motion.css" />
   <script>
     window.__CELORA_RAW_VER = '__CELORA_APP_VERSION__';
-    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.0.0' : window.__CELORA_RAW_VER;
+    window.CELORA_APP_VERSION = window.__CELORA_RAW_VER.indexOf('CELORA_APP_VERSION') !== -1 ? '2.1.0' : window.__CELORA_RAW_VER;
   </script>
   <link rel="stylesheet" href="celora-shared-fx.css" />
   <link rel="stylesheet" href="celora-micro.css" />
   <link rel="stylesheet" href="celora-ivory-lime.css" />
+  <style id="celoraVu2InlineStyle">
+    .celora-launch-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: #FAF8F3;
+      color: #08090B;
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s;
+    }
+    [data-theme="dark"] .celora-launch-splash {
+      background: #08090B;
+      color: #FAF8F3;
+    }
+    .celora-launch-splash.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .celora-launch-ring {
+      width: 72px;
+      height: 72px;
+      display: grid;
+      place-items: center;
+    }
+    .celora-launch-ring svg {
+      display: block;
+      animation: celoraSplashPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .celora-launch-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .celora-launch-title {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+    .celora-launch-title em {
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #CDF22B;
+      color: #08090B;
+      transform: translateY(-4px);
+    }
+    .celora-launch-bar {
+      width: 120px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(128, 128, 128, 0.22);
+      overflow: hidden;
+    }
+    .celora-launch-bar-fill {
+      width: 100%;
+      height: 100%;
+      background: #CDF22B;
+      transform-origin: left center;
+      animation: celoraSplashBar 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes celoraSplashPop {
+      from { opacity: 0; transform: scale(0.84); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes celoraSplashBar {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .celora-launch-ring svg, .celora-launch-bar-fill { animation: none !important; }
+      .celora-launch-splash { transition: none !important; }
+    }
+    #topMascotBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: inherit;
+    }
+    .celora-pro-lime-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 15px;
+      border-radius: 14px;
+      background: rgba(205, 242, 43, 0.14);
+      border: 1px solid rgba(132, 168, 0, 0.35);
+      margin-bottom: 12px;
+    }
+    [data-theme="dark"] .celora-pro-lime-card {
+      background: rgba(205, 242, 43, 0.11);
+      border-color: rgba(205, 242, 43, 0.32);
+    }
+    .celora-pro-lime-card .cpg-title {
+      font-weight: 800;
+      font-size: 14px;
+      color: inherit;
+    }
+    .celora-pro-lime-card .cpg-sub {
+      font-size: 12px;
+      opacity: 0.78;
+      margin-top: 2px;
+    }
+    .celora-pro-lime-card .cpg-pill {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #CDF22B;
+      color: #08090B;
+      flex: none;
+    }
+    .celora-ref-title { color: #4A6400; font-weight: 800; }
+    [data-theme="dark"] .celora-ref-title { color: #CDF22B; }
+    .celora-free-upgrade-cta {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(8, 9, 11, 0.14);
+      background: #CDF22B !important;
+      color: #08090B !important;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <!-- Celora Opening Launch Animation -->
   <div class="celora-launch-splash" id="celoraLaunchSplash" aria-hidden="true">
-    <div class="celora-launch-ring">
-      <img src="icon-512.png" alt="Celora" />
+    <div class="celora-launch-ring" style="display:grid;place-items:center;">
+      <svg viewBox="0 0 64 64" width="54" height="54" xmlns="http://www.w3.org/2000/svg" aria-label="Celora Aperture C">
+        <path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
+        <g stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round">
+          <path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" />
+        </g>
+        <circle cx="32" cy="32" r="4.2" fill="#CDF22B" />
+      </svg>
     </div>
     <div class="celora-launch-brand">
       <div class="celora-launch-title">Celora<em>PRO</em></div>
       <div class="celora-launch-bar"><div class="celora-launch-bar-fill"></div></div>
     </div>
   </div>
+  <script id="celoraSplashHideScript">
+    (function () {
+      var el = document.getElementById('celoraLaunchSplash');
+      if (!el) return;
+      var done = false;
+      function hideSplash() {
+        if (done) return;
+        done = true;
+        el.classList.add('hide');
+        setTimeout(function () {
+          el.style.display = 'none';
+        }, 460);
+      }
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        hideSplash();
+      } else {
+        window.addEventListener('load', function () { setTimeout(hideSplash, 520); }, { once: true });
+        setTimeout(hideSplash, 1150);
+      }
+    })();
+  </script>
   <!-- Hidden File Inputs -->
   <input id="filePhotoInput" type="file" accept="image/*" style="display:none" />
   <input id="fileCameraInput" type="file" accept="image/*" capture="environment" style="display:none" />
@@ -39,7 +240,15 @@
     <!-- Floating Top Bar -->
     <header class="top-bar">
       <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-        <button class="top-mascot-btn celora-crown-host" id="topMascotBtn" aria-label="Studio Mascot"></button>
+        <button class="top-mascot-btn" id="topMascotBtn" aria-label="Celora Studio">
+          <svg viewBox="0 0 64 64" width="32" height="32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;pointer-events:none;">
+            <path d="M46 17 A19 19 0 1 0 46 47" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
+            <g stroke="#CDF22B" stroke-width="3.6" stroke-linecap="round">
+              <path d="M32 19 L39 32" /><path d="M19 27 L32 32" /><path d="M32 45 L25 32" />
+            </g>
+            <circle cx="32" cy="32" r="4.2" fill="#CDF22B" />
+          </svg>
+        </button>
         <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
           <span class="celora-brand-wordmark" id="mobBrandWordmark">Celora <small>Studio</small></span>
           <button class="celora-usage-pill" id="mobUsagePill" style="display:none;padding:2px 7px;font-size:10px;width:fit-content;" title="Plan &amp; Daily AI Usage"><span class="celora-usage-dot"></span><span id="mobUsagePillTxt">5/5 Free AI</span></button>
@@ -90,8 +299,8 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </span>
             <div>
-              <div class="celora-privacy-title">Private by default</div>
-              <div class="celora-privacy-desc">Your photo is processed for your edit, stored up to 7 days in Cloud, and deletable anytime.</div>
+              <div class="celora-privacy-title">Your photos, your edits</div>
+              <div class="celora-privacy-desc">Your photo is processed for your edit. Signed-in creations may be kept in your Cloud Gallery for a limited time and can be deleted from Library.</div>
             </div>
           </div>
           <button type="button" class="celora-privacy-dismiss" id="mobPrivacyDismiss" aria-label="Dismiss privacy notice">×</button>
@@ -436,7 +645,7 @@
         <div id="mobProCardSlot"></div>
         <div class="celora-ref-card" id="mobRefCard" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-            <strong style="color:#FDE68A;">👑 Invite &amp; Earn +3 Days Pro</strong>
+            <strong class="celora-ref-title">Invite &amp; Earn +3 Days Pro</strong>
             <span id="mobRefCountLbl" style="color:#CBD5E1;font-size:11px;">0 invited</span>
           </div>
           <div class="celora-ref-code-row">
@@ -464,12 +673,12 @@
           </div>
           <span class="ios-switch" id="setReduceTransparencySwitch"></span>
         </div>
-        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.0.0</span></button>
+        <button class="set-row" id="setAboutBtn"><span class="set-row-l"><span>About Celora Studio</span></span><span style="color:var(--muted)" id="appVersionTap">v2.1.0</span></button>
         <button class="set-row" id="setProBtn"><span class="set-row-l"><span>Celora Pro features</span></span><span style="color:var(--muted)">›</span></button>
                 <div class="set-row" id="setProEngineRow" style="display:none;cursor:pointer;">
           <div>
             <div>Pro Render Engine</div>
-            <div style="font-size:11.5px;color:var(--muted);" id="setProEngineSub">Priority Pro active</div>
+            <div style="font-size:11.5px;color:var(--muted);" id="setProEngineSub">Pro engine active</div>
           </div>
           <span class="ios-switch on" id="setProEngineSwitch"></span>
         </div>
