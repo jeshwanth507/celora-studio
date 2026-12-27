@@ -178,6 +178,95 @@ def create_signed_url(object_path: str, expires_in: int = 3600, timeout: int = 1
     return None
 
 
+_SIGNED_URL_CACHE: dict[str, tuple[float, str]] = {}
+_SIGNED_URL_CACHE_MAX = 512
+
+
+def _normalize_signed_url(base_url: str, signed_rel: str) -> str:
+    s = (signed_rel or "").strip()
+    if not s:
+        return ""
+    if s.startswith("http://") or s.startswith("https://"):
+        return s
+    if not s.startswith("/storage/v1"):
+        s = "/storage/v1" + (s if s.startswith("/") else "/" + s)
+    return f"{base_url}{s}"
+
+
+def create_signed_urls_batch(object_paths, expires_in: int = 3600, timeout: int = 12) -> dict[str, str]:
+    """Mint short-lived Supabase Storage signed URLs in a single batch HTTP call (with TTL cache + single-item fallback)."""
+    import time as _time
+
+    url, key, bucket = _get_config()
+    clean_map: dict[str, str] = {}
+    for raw in object_paths or []:
+        if raw:
+            clean_map[raw] = _sanitize_object_path(raw)
+    if not (url and key and clean_map):
+        return {}
+
+    now = _time.monotonic()
+    ttl_keep = max(30, min(900, int(expires_in) // 3))
+    out: dict[str, str] = {}
+    missing_raw: list[str] = []
+    for raw, clean in clean_map.items():
+        cached = _SIGNED_URL_CACHE.get(clean)
+        if cached and cached[0] > now:
+            out[raw] = cached[1]
+        else:
+            missing_raw.append(raw)
+
+    if not missing_raw:
+        return out
+
+    # Single path: use create_signed_url directly (keeps unit-test mocks compatible)
+    if len(missing_raw) == 1:
+        raw = missing_raw[0]
+        signed = create_signed_url(raw, expires_in=expires_in, timeout=timeout)
+        if signed:
+            out[raw] = signed
+            if len(_SIGNED_URL_CACHE) >= _SIGNED_URL_CACHE_MAX:
+                _SIGNED_URL_CACHE.clear()
+            _SIGNED_URL_CACHE[clean_map[raw]] = (now + ttl_keep, signed)
+        return out
+
+    # Batch endpoint: POST /storage/v1/object/sign/{bucket} with {"expiresIn": ..., "paths": [...]}
+    unique_clean = list(dict.fromkeys(clean_map[r] for r in missing_raw))
+    endpoint = f"{url}/storage/v1/object/sign/{bucket}"
+    batch_resolved: dict[str, str] = {}
+    try:
+        resp = requests.post(
+            endpoint,
+            headers=_headers(key, "application/json"),
+            json={"expiresIn": max(60, int(expires_in)), "paths": unique_clean},
+            timeout=timeout,
+        )
+        if resp.status_code == 200:
+            rows = resp.json()
+            if isinstance(rows, list):
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    p = _sanitize_object_path(row.get("path") or "")
+                    signed = _normalize_signed_url(url, row.get("signedURL") or row.get("signedUrl") or "")
+                    if p and signed:
+                        batch_resolved[p] = signed
+    except Exception as exc:
+        logger.warning("Supabase batch signed URL error: %s", exc)
+
+    for raw in missing_raw:
+        clean = clean_map[raw]
+        signed = batch_resolved.get(clean)
+        if not signed:
+            signed = create_signed_url(raw, expires_in=expires_in, timeout=timeout) or ""
+        if signed:
+            out[raw] = signed
+            if len(_SIGNED_URL_CACHE) >= _SIGNED_URL_CACHE_MAX:
+                _SIGNED_URL_CACHE.clear()
+            _SIGNED_URL_CACHE[clean] = (now + ttl_keep, signed)
+    return out
+
+
 def resolve_access_url(storage_path: str, fallback_url: str = "", expires_in: int = 3600) -> str:
     """Return a fresh signed URL when private bucket mode is enabled (never fall back to public URL)."""
     if is_private_bucket():
@@ -185,6 +274,14 @@ def resolve_access_url(storage_path: str, fallback_url: str = "", expires_in: in
             return ""
         return create_signed_url(storage_path, expires_in=expires_in) or ""
     return fallback_url
+
+
+def resolve_access_urls_batch(entries, expires_in: int = 3600) -> dict[str, str]:
+    """Batch-resolve signed URLs for [(storage_path, fallback_url), ...] keyed by storage_path."""
+    if not is_private_bucket():
+        return {sp: fb for sp, fb in entries if sp}
+    paths = [sp for sp, _ in entries if sp]
+    return create_signed_urls_batch(paths, expires_in=expires_in)
 
 
 def download_bytes(object_path: str, timeout: int = 25, max_bytes: int = 15 * 1024 * 1024) -> Optional[bytes]:

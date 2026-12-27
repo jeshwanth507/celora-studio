@@ -1731,14 +1731,20 @@ def api_account_export(request):
         import zipfile
 
         output_root = Path(settings.OUTPUT_DIRS).resolve()
-        # Batch 6: no arbitrary 40 MB total cap. Spool to disk after 8 MB so
-        # large exports do not exhaust Render free-tier memory.
+        # Bounded ZIP export: spool to disk after 8 MB and enforce safe ceilings so
+        # huge accounts cannot exhaust worker memory or request timeouts.
+        MAX_ZIP_FILES = 100
+        MAX_ZIP_FILE_BYTES = 25 * 1024 * 1024
+        MAX_ZIP_TOTAL_BYTES = 150 * 1024 * 1024
         buf = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
         written_bytes = 0
         included_files = 0
         skipped_media = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for jid, fname, out_rel, spath in media_sources:
+                if included_files >= MAX_ZIP_FILES or written_bytes >= MAX_ZIP_TOTAL_BYTES:
+                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "zip_cap_reached"})
+                    continue
                 safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(fname).name)[:80] or f"{jid}.bin"
                 archive_name = f"creations/{jid}_{safe_name}"
                 local_fp = None
@@ -1748,19 +1754,25 @@ def api_account_export(request):
                         local_fp = candidate
                 if local_fp is not None:
                     try:
+                        fsize = local_fp.stat().st_size
+                        if fsize > MAX_ZIP_FILE_BYTES or (written_bytes + fsize) > MAX_ZIP_TOTAL_BYTES:
+                            skipped_media.append({"job_id": jid, "filename": fname, "reason": "file_over_size_cap"})
+                            continue
                         zf.write(local_fp, archive_name)
-                        written_bytes += local_fp.stat().st_size
+                        written_bytes += fsize
                         included_files += 1
                         continue
                     except OSError:
                         pass
-                raw_media = cloud_storage.download_bytes(spath, max_bytes=64 * 1024 * 1024) if spath else None
+                remaining_budget = max(0, MAX_ZIP_TOTAL_BYTES - written_bytes)
+                file_limit = min(MAX_ZIP_FILE_BYTES, remaining_budget)
+                raw_media = cloud_storage.download_bytes(spath, max_bytes=file_limit) if (spath and file_limit > 0) else None
                 if raw_media:
                     zf.writestr(archive_name, raw_media)
                     written_bytes += len(raw_media)
                     included_files += 1
                 elif out_rel or spath:
-                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "file_unavailable_or_over_64mb"})
+                    skipped_media.append({"job_id": jid, "filename": fname, "reason": "file_unavailable_or_over_cap"})
             export_payload["export_summary"] = {
                 "included_media_files": included_files,
                 "included_media_bytes": written_bytes,
@@ -1827,6 +1839,8 @@ def api_history(request):
     )
     items = []
     stale_job_ids = []
+    parsed_rows = []
+    sign_entries = []
 
     for j in jobs:
         if not j.result_json:
@@ -1837,21 +1851,28 @@ def api_history(request):
         except Exception:
             stale_job_ids.append(j.job_id)
             continue
-
-        filename = res.get("filename", "celora_output")
-        media_type = _infer_media_type(filename, res.get("media_type", ""))
+        if j.created_at < cutoff:
+            continue
         cloud_url = (res.get("cloud_url") or "").strip()
         storage_path = (res.get("storage_path") or "").strip()
+        if storage_path:
+            sign_entries.append((storage_path, cloud_url))
+        parsed_rows.append((j, res, cloud_url, storage_path))
+
+    signed_batch = cloud_storage.resolve_access_urls_batch(sign_entries) if sign_entries else {}
+
+    for j, res, cloud_url, storage_path in parsed_rows:
+        filename = res.get("filename", "celora_output")
+        media_type = _infer_media_type(filename, res.get("media_type", ""))
         out_rel = res.get("out_rel") or f"{media_type}/{filename}"
         target = (output_root / str(out_rel).lstrip("/")).resolve()
 
-        # P1 #28: Pure read-only GET — skip expired items without mutating storage/DB during GET
-        if j.created_at < cutoff:
-            continue
-
-        # P0 #2: Prefer fresh private signed Supabase URL when private bucket mode is enabled
+        # P0 #2: Prefer fresh batch-signed private Supabase URL when private bucket mode is enabled
         if cloud_url or storage_path:
-            fresh_url = cloud_storage.resolve_access_url(storage_path, fallback_url=cloud_url)
+            if storage_path:
+                fresh_url = signed_batch.get(storage_path, "" if cloud_storage.is_private_bucket() else cloud_url)
+            else:
+                fresh_url = "" if cloud_storage.is_private_bucket() else cloud_url
         else:
             if not _is_path_within(output_root, target) or not target.is_file():
                 stale_job_ids.append(j.job_id)
@@ -2503,23 +2524,45 @@ def api_creations_trash(request):
     output_root = Path(settings.OUTPUT_DIRS).resolve()
     retention_days = cloud_storage.RETENTION_DAYS
     now = timezone.now()
+    try:
+        req_limit = max(1, min(60, int(request.GET.get("limit", 60))))
+    except (TypeError, ValueError):
+        req_limit = 60
+    try:
+        req_offset = max(0, int(request.GET.get("offset", 0)))
+    except (TypeError, ValueError):
+        req_offset = 0
+
+    base_qs = ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=False)
+    total_count = base_qs.count()
     jobs = (
-        ConversionJob.objects.filter(owner=user, status="done", deleted_at__isnull=False)
-        .only("job_id", "owner_id", "result_json", "created_at", "deleted_at")
-        .order_by("-deleted_at")[:60]
+        base_qs.only("job_id", "owner_id", "result_json", "created_at", "deleted_at")
+        .order_by("-deleted_at")[req_offset : req_offset + req_limit]
     )
-    items = []
+    parsed_rows = []
+    sign_entries = []
     for j in jobs:
         try:
             res = json.loads(j.result_json or "{}")
         except Exception:
             continue
+        cloud_url = (res.get("cloud_url") or "").strip()
+        storage_path = (res.get("storage_path") or "").strip()
+        if storage_path:
+            sign_entries.append((storage_path, cloud_url))
+        parsed_rows.append((j, res, cloud_url, storage_path))
+
+    signed_batch = cloud_storage.resolve_access_urls_batch(sign_entries) if sign_entries else {}
+    items = []
+    for j, res, cloud_url, storage_path in parsed_rows:
         filename = res.get("filename", "celora_output")
         media_type = _infer_media_type(filename, res.get("media_type", ""))
-        cloud_url = (res.get("cloud_url") or "").strip()
         out_rel = res.get("out_rel") or f"{media_type}/{filename}"
-        if cloud_url:
-            fresh_url = cloud_url
+        if cloud_url or storage_path:
+            if storage_path:
+                fresh_url = signed_batch.get(storage_path, "" if cloud_storage.is_private_bucket() else cloud_url)
+            else:
+                fresh_url = "" if cloud_storage.is_private_bucket() else cloud_url
         else:
             target = (output_root / str(out_rel).lstrip("/")).resolve()
             if not _is_path_within(output_root, target) or not target.is_file():
@@ -2535,7 +2578,18 @@ def api_creations_trash(request):
             "deleted_at": j.deleted_at.strftime("%b %d, %H:%M") if j.deleted_at else "",
             "expires_in_days": max(1, (remaining_sec + 86399) // 86400),
         })
-    return _cors(JsonResponse({"ok": True, "items": items, "count": len(items)}))
+    next_offset = req_offset + len(items)
+    return _cors(JsonResponse({
+        "ok": True,
+        "items": items,
+        "count": len(items),
+        "pagination": {
+            "offset": req_offset,
+            "limit": req_limit,
+            "total": total_count,
+            "has_more": next_offset < total_count,
+        },
+    }))
 
 
 @csrf_exempt

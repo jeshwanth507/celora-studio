@@ -462,7 +462,7 @@
         var orb = card.querySelector('.celora-golden-orb');
         if (orb && orb.parentNode) {
           card.classList.add('cm-liquid-active');
-          var pctEl = $('progPct'); if (pctEl && pctEl.parentNode && pctEl.parentNode !== card) pctEl.parentNode.classList.add('cm-legacy-pct-row');
+          var pctEl = $('progPct'); if (pctEl) { pctEl.classList.add('cm-legacy-pct-only'); if (pctEl.parentNode && pctEl.parentNode !== card) pctEl.parentNode.classList.add('cm-legacy-pct-row'); }
           orb.parentNode.insertBefore(liq.el, orb);
         } else {
           card.insertBefore(liq.el, card.firstChild);
@@ -480,6 +480,7 @@
           var stepper = modal.querySelector('.cm-stepper');
           if (!isOpen) {
             liq.stopCrawl();
+            liq.reset();
             return;
           }
           if (!isNaN(rawPct) && rawPct > 0) {
@@ -508,7 +509,17 @@
       }
     }
 
-    // B. Web Studio dynamic .celora-lottie-lg AI processing panel (rAF-throttled)
+    // B. Web Studio dynamic .celora-lottie-lg AI processing panel (rAF-throttled + real-% feed)
+    var activeWebLiq = null;
+    var activeWebStepper = null;
+    window.__celoraSetWebLiquid = function (pct, doneFlag) {
+      if (!activeWebLiq || !activeWebLiq.el.isConnected) return;
+      if (typeof pct === 'number' && !isNaN(pct) && pct > 0) {
+        activeWebLiq.stopCrawl();
+        activeWebLiq.setProgress(pct, !!doneFlag);
+        if (activeWebStepper) setStep(activeWebStepper, pct >= 90 ? 2 : pct >= 20 ? 1 : 0);
+      }
+    };
     var liqRaf = 0;
     new MutationObserver(function () {
       if (liqRaf) return;
@@ -521,11 +532,15 @@
           if (!parent) return;
           parent.classList.add('cm-liquid-active');
           var liq = createLiquidFill();
+          activeWebLiq = liq;
           parent.insertBefore(liq.el, el);
-          liq.startStageCrawl();
+          var initPct = parseInt(el.getAttribute('data-init-pct') || '0', 10) || 0;
+          if (initPct > 0) liq.setProgress(initPct, false);
+          else liq.startStageCrawl();
           var stepper = parent.querySelector('.cm-stepper');
+          activeWebStepper = stepper || null;
           if (stepper) {
-            setStep(stepper, 0);
+            setStep(stepper, initPct >= 90 ? 2 : initPct >= 20 ? 1 : 0);
             var stTimer = setInterval(function () {
               if (!liq.el.isConnected) { clearInterval(stTimer); return; }
               var pct = parseInt(liq.el.querySelector('.cm-liquid').getAttribute('aria-valuenow'), 10) || 0;
@@ -623,26 +638,48 @@
     };
     upgradeSpinners(document);
 
-    // Observe busy Generate / Apply buttons in Web Studio & Mobile
+    // Observe busy Generate / Apply / Save buttons (rAF-batched, exits cleanly for any label)
     var BUSY_RE = /^(generating|applying|saving|exporting|working)/i;
-    var ACTION_RE = /(generate ai style|apply depth|apply style|save photo|export)/i;
-    new MutationObserver(function (mutations) {
-      mutations.forEach(function (m) {
-        if (m.type === 'childList') {
-          m.addedNodes.forEach(function (n) { if (n.nodeType === 1) upgradeSpinners(n); });
-        }
-        var t = m.target;
-        if (t && t.nodeType === 1 && t.tagName === 'BUTTON') {
-          var txt = (t.textContent || '').trim();
-          if (t.disabled && BUSY_RE.test(txt) && !t.dataset.cmMorphReady) {
-            t.dataset.cmOrigLabel = t.dataset.cmOrigLabel || (txt.indexOf('Depth') !== -1 ? 'Apply Depth Blur + Relight' : 'Generate AI Style');
-            startButtonMorph(t);
-          } else if (!t.disabled && t.dataset.cmMorphing === '1' && ACTION_RE.test(txt)) {
-            t.dataset.cmOrigLabel = txt;
-            endButtonMorph(t, true);
+    var pendingSpinnerNodes = [];
+    var pendingButtons = new Set();
+    var morphRaf = 0;
+    function flushMorphMutations() {
+      morphRaf = 0;
+      while (pendingSpinnerNodes.length) {
+        var n = pendingSpinnerNodes.pop();
+        if (n && n.isConnected) upgradeSpinners(n);
+      }
+      pendingButtons.forEach(function (t) {
+        if (!t || !t.isConnected) return;
+        var txt = (t.textContent || '').trim();
+        if (t.disabled && BUSY_RE.test(txt) && t.dataset.cmMorphing !== '1') {
+          if (!t.dataset.cmOrigLabel) {
+            t.dataset.cmOrigLabel = txt.indexOf('Depth') !== -1 ? 'Apply Depth Blur + Relight'
+              : (txt.indexOf('Saving') !== -1 ? 'Save' : 'Generate AI Style');
           }
+          startButtonMorph(t);
+        } else if (!t.disabled && t.dataset.cmMorphing === '1') {
+          if (txt && !BUSY_RE.test(txt)) t.dataset.cmOrigLabel = txt;
+          endButtonMorph(t, true);
         }
       });
+      pendingButtons.clear();
+    }
+    new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var m = mutations[i];
+        if (m.type === 'childList') {
+          for (var j = 0; j < m.addedNodes.length; j++) {
+            var an = m.addedNodes[j];
+            if (an.nodeType === 1) pendingSpinnerNodes.push(an);
+          }
+        }
+        var t = m.target;
+        if (t && t.nodeType === 1 && t.tagName === 'BUTTON') pendingButtons.add(t);
+      }
+      if (!morphRaf && (pendingSpinnerNodes.length || pendingButtons.size)) {
+        morphRaf = requestAnimationFrame(flushMorphMutations);
+      }
     }).observe(document.body, {
       childList: true,
       subtree: true,
@@ -653,5 +690,5 @@
 
   function init() { skeletons(); steppers(); stacks(); hold(); empties(); inputs(); toasts(); expand(); icons(); masks(); attachLiquidProcessing(); attachCometAndMorphObservers(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.CeloraMicro = { setStep: setStep, feedback: feedback, celebrate: celebrate, createLiquidFill: createLiquidFill, createOdometer: createOdometer, createCometRing: createCometRing, createThinkingText: createThinkingText, morphButton: morphButton, startButtonMorph: startButtonMorph, endButtonMorph: endButtonMorph };
+  window.CeloraMicro = { setStep: setStep, feedback: feedback, celebrate: celebrate, createLiquidFill: createLiquidFill, createOdometer: createOdometer, createCometRing: createCometRing, createThinkingText: createThinkingText, morphButton: morphButton, startButtonMorph: startButtonMorph, endButtonMorph: endButtonMorph, setWebLiquidProgress: function (pct, doneFlag) { if (window.__celoraSetWebLiquid) window.__celoraSetWebLiquid(pct, doneFlag); } };
 })();

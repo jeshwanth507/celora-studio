@@ -49,7 +49,7 @@
         <input id="stSearchInput" name="celora_studio_search" type="search" role="searchbox" placeholder="Search photos or commands..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly /><kbd class="st-kbd-hint" title="Open Command Palette (Ctrl+K)" onclick="window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))">Ctrl K</kbd>
       </div>
       <div class="st-top-right">
-        <a class="pill-btn ghost" id="stApkLink" href="/#mobile">Mobile v2.0</a>
+        <a class="pill-btn ghost" id="stApkLink" href="/#mobile">Mobile v2.1.4</a>
         <button class="icon-btn" id="stSyncBtn" title="Sync Cloud Gallery" data-shortcut-tip="Sync Cloud · S">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
         </button>
@@ -377,7 +377,7 @@
         <p style="margin:0;font-size:12.5px;color:var(--muted);" id="stProSubtitle">Web Photo Darkroom, Presets, Crop, and Unlimited HD AI Styles are reserved for CeloraPRO members.</p>
         <ul class="pro-feature-list">
           <li>Full Web Darkroom (Light, Curves, 8-Color HSL, 3-Wheel Grading)</li>
-          <li>Unlimited HD AI Photo Styles &amp; Priority Queue</li>
+          <li>Unlimited HD AI Photo Styles</li>
           <li>Custom Presets, Split Wipe, &amp; Lossless Full-Res Export</li>
           <li>7-Day High-Speed Cloud Gallery Sync across Web &amp; Mobile</li>
         </ul>
@@ -480,7 +480,7 @@
     </div>
   </div>
 
-  <div class="st-toast" id="stToast"></div>
+  <div class="st-toast" id="stToast" role="status" aria-live="polite"></div>
 
 
   <!-- Typed-Confirmation Delete Account Modal (Data-Loss Control #10) -->

@@ -43,8 +43,13 @@ from userapp.views import (
 def is_owner_user(user) -> bool:
     if not user or not getattr(user, "is_active", False) or not getattr(user, "is_admin", False):
         return False
+    if getattr(user, "is_banned", False):
+        return False
+    email = (getattr(user, "email", "") or "").strip().lower()
+    if not email:
+        return False
     owner_email = os.getenv("OWNER_EMAIL", "").strip().lower()
-    if owner_email and user.email.strip().lower() != owner_email:
+    if owner_email and email != owner_email:
         return False
     return True
 
@@ -87,13 +92,15 @@ def owner_dashboard_page(request):
     if not is_owner_user(owner):
         raise Http404("Not found.")
     owner_path = "/" + getattr(settings, "OWNER_DASHBOARD_PATH", "celora-command/").lstrip("/")
-    return render(
+    resp = render(
         request,
         "owner/dashboard.html",
         {
             "owner_path": owner_path,
         },
     )
+    resp["Cache-Control"] = "no-store, private"
+    return resp
 
 
 _OVERVIEW_CACHE = {"ts": 0.0, "payload": None}

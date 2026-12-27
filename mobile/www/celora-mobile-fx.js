@@ -207,7 +207,7 @@
   /* 0. Celora Opening Launch Splash Dismiss (smooth 1.3s cinematic intro, zero blocking) */
   function wireOpeningSplash() {
     const el = document.getElementById('celoraLaunchSplash');
-    if (!el || el.dataset.dismissWired) return;
+    if (!el || el.dataset.dismissWired || el.classList.contains('celora-launch-veil')) return;
     el.dataset.dismissWired = '1';
     const holdMs = reduced ? 240 : 1220;
     const dismiss = () => {

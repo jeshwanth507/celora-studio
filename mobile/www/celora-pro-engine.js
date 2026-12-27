@@ -2240,14 +2240,23 @@ void main() {
   }
 
   function buildZipBlob(entries) {
+    const MAX_ZIP_ENTRIES = 100;
+    const MAX_ZIP_TOTAL_BYTES = 200 * 1024 * 1024;
+    const list = (entries || []).slice(0, MAX_ZIP_ENTRIES);
     const enc = new TextEncoder();
     const localParts = [];
     const centralParts = [];
     let offset = 0;
+    let totalBytes = 0;
+    let includedCount = 0;
 
-    (entries || []).forEach((ent) => {
+    for (let idx = 0; idx < list.length; idx++) {
+      const ent = list[idx];
       const nameBytes = enc.encode(String(ent.name || 'photo.jpg'));
       const dataBytes = ent.data instanceof Uint8Array ? ent.data : _dataUrlToUint8(ent.dataUrl || '');
+      if (totalBytes + dataBytes.length > MAX_ZIP_TOTAL_BYTES) break;
+      totalBytes += dataBytes.length;
+      includedCount += 1;
       const crc = _crc32(dataBytes);
       const size = dataBytes.length;
 
@@ -2290,7 +2299,7 @@ void main() {
       centralParts.push(ch);
 
       offset += lh.length + dataBytes.length;
-    });
+    }
 
     let cdSize = 0;
     centralParts.forEach((p) => { cdSize += p.length; });
@@ -2300,8 +2309,8 @@ void main() {
     edv.setUint32(0, 0x06054B50, true);
     edv.setUint16(4, 0, true);
     edv.setUint16(6, 0, true);
-    edv.setUint16(8, (entries || []).length, true);
-    edv.setUint16(10, (entries || []).length, true);
+    edv.setUint16(8, includedCount, true);
+    edv.setUint16(10, includedCount, true);
     edv.setUint32(12, cdSize, true);
     edv.setUint32(16, offset, true);
     edv.setUint16(20, 0, true);

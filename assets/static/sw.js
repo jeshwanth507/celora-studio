@@ -1,5 +1,5 @@
 /* Celora Studio PWA Service Worker — Offline Darkroom Shell (Batch 6) */
-const CACHE_NAME = "celora-studio-v25"; // Editor split & zero-flicker fix
+const CACHE_NAME = "celora-studio-v26"; // Editor split & zero-flicker fix
 const STATIC_ASSETS = [
   "/studio/",
   "/static/css/celora-theme.css",
@@ -71,4 +71,14 @@ self.addEventListener("fetch", (event) => {
         return new Response("Offline asset unavailable", { status: 504, statusText: "Offline" });
       })
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CLEAR_USER_CACHE") {
+    event.waitUntil(
+      caches.keys().then((keys) =>
+        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      )
+    );
+  }
 });

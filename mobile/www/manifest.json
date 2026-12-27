@@ -1,7 +1,7 @@
 {
   "name": "Celora",
   "short_name": "Celora",
-  "description": "Hybrid AI Photo, Video & GIF Creative Studio",
+  "description": "AI Photo Stylization & Precision Darkroom Studio",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#FAF8F3",

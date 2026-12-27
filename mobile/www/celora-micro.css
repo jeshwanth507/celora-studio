@@ -94,7 +94,8 @@ input.cm-invalid{outline:2px solid var(--cm-danger);outline-offset:1px}
 .cm-liquid-active > .celora-lottie-lg,
 .cm-liquid-active > .celora-golden-orb,
 .cm-liquid-active > .prog-bar{display:none!important}
-.cm-liquid-active .cm-legacy-pct-row{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important}
+.cm-liquid-active .cm-legacy-pct-only{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important}
+.cm-liquid-active .cm-legacy-pct-row{justify-content:center!important;text-align:center!important}
 @media (max-width:640px){
   .cm-liquid{width:92px;height:92px}
   .cm-liquid-num-layer{font-size:20px}

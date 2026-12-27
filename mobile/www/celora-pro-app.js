@@ -40,7 +40,7 @@
     return new Blob([u8], { type: mime });
   }
   const DEFAULT_SERVER_URL = 'https://celorastudio.qd.je';
-  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.3';
+  const APP_VERSION = window.CELORA_APP_VERSION || '2.1.4';
   const Engine = window.CeloraProEngine;
   const escapeHtml = (Engine && Engine.escapeHtml) || function (v) {
     return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -264,16 +264,30 @@
     if (!el) return;
     _sheetReturnFocus = document.activeElement;
     el.classList.add('open');
+    document.body.classList.add('sheet-open');
     const panel = el.querySelector('.sheet-panel') || el;
     panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
-    const first = panel.querySelector('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])');
-    if (first) setTimeout(()=>{try{first.focus();}catch(_){}},30);
-    panel.onkeydown = (ev) => { if (ev.key !== 'Tab') return; const f=[...panel.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null); if(!f.length)return; const firstEl=f[0],lastEl=f[f.length-1]; if(ev.shiftKey&&document.activeElement===firstEl){ev.preventDefault();lastEl.focus();} else if(!ev.shiftKey&&document.activeElement===lastEl){ev.preventDefault();firstEl.focus();} };
+    if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+    // Focus dialog container (not text inputs) to prevent mobile keyboard jump / focus steal
+    setTimeout(()=>{ try { panel.focus({ preventScroll: true }); } catch(_){} }, 30);
+    panel.onkeydown = (ev) => {
+      if (ev.key === 'Escape' && id !== 'progressModal') { closeSheet(id); return; }
+      if (ev.key !== 'Tab') return;
+      const f=[...panel.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null);
+      if(!f.length)return;
+      const firstEl=f[0],lastEl=f[f.length-1];
+      if(ev.shiftKey&&document.activeElement===firstEl){ev.preventDefault();lastEl.focus();}
+      else if(!ev.shiftKey&&document.activeElement===lastEl){ev.preventDefault();firstEl.focus();}
+    };
   }
   function closeSheet(id) {
     const el = $(id);
     if (el) el.classList.remove('open');
-    if (_sheetReturnFocus && _sheetReturnFocus.focus) { try{_sheetReturnFocus.focus();}catch(_){} _sheetReturnFocus=null; }
+    if (!document.querySelector('.sheet-backdrop.open')) document.body.classList.remove('sheet-open');
+    if (_sheetReturnFocus && _sheetReturnFocus.isConnected && _sheetReturnFocus.focus) {
+      try { _sheetReturnFocus.focus({ preventScroll: true }); } catch(_){}
+    }
+    _sheetReturnFocus = null;
   }
 
   // Fix-2: in-app prompt sheet replaces window.prompt (look codes,
@@ -913,8 +927,11 @@
     if (!items.length) { showToast('Nothing to save'); return; }
     mobBatchSaveBusy = true;
     const saveBtn = $('mobSaveSelectedBtn');
-    const saveLabel = saveBtn ? saveBtn.textContent : '';
-    if (saveBtn) saveBtn.textContent = 'Saving…';
+    const saveLabel = saveBtn ? (saveBtn.dataset.cmOrigLabel || saveBtn.textContent) : '';
+    if (saveBtn) {
+      if (window.CeloraMicro && window.CeloraMicro.startButtonMorph) window.CeloraMicro.startButtonMorph(saveBtn);
+      else saveBtn.textContent = 'Saving…';
+    }
     updateMobSelectBar();
     const stamp = Date.now();
     const failedIds = [];
@@ -939,7 +956,13 @@
     } finally {
       hideProgress();
       mobBatchSaveBusy = false;
-      if (saveBtn) saveBtn.textContent = saveLabel || 'Save';
+      if (saveBtn) {
+        if (window.CeloraMicro && window.CeloraMicro.endButtonMorph) {
+          window.CeloraMicro.endButtonMorph(saveBtn, !failedIds.length);
+        } else {
+          saveBtn.textContent = saveLabel || 'Save';
+        }
+      }
     }
     if (failedIds.length) {
       app.selectedIds = new Set(failedIds);
@@ -4081,15 +4104,31 @@
     }
   }
 
+  async function _mobFetchWithTimeout(url, opts, timeoutMs, outerSignal) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 25000);
+    const onOuterAbort = () => ctrl.abort();
+    if (outerSignal) {
+      if (outerSignal.aborted) { clearTimeout(timer); ctrl.abort(); }
+      else outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+    }
+    try {
+      return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+    } finally {
+      clearTimeout(timer);
+      if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
+    }
+  }
+
   async function cancelAiJob() {
     if (!ed._aiJobRunning) return false;
+    ed._aiRunToken = (ed._aiRunToken || 0) + 1;
     ed.jobCancelled = true;
+    if (ed._aiAbort) { try { ed._aiAbort.abort(); } catch (_) {} ed._aiAbort = null; }
     hideProgress();
     const jobId = ed.currentJobId;
     if (!jobId) {
-      // Upload still in flight: submitAiJob cancels as soon as the
-      // server returns a job_id.
-      showToast('Cancelling…');
+      showToast('AI job cancelled');
       return true;
     }
     showToast('Cancelling…');
@@ -4100,18 +4139,24 @@
     } else if (status >= 200 && status < 300) {
       showToast('AI job cancelled');
     } else {
-      showToast('Cancel requested — the job may still finish');
+      showToast('Cancel requested — check Library if it still finishes');
     }
     return true;
   }
 
   async function submitAiJob(endpoint, file, fieldName) {
+    if (ed._aiAbort) { try { ed._aiAbort.abort(); } catch (_) {} }
+    ed._aiRunToken = (ed._aiRunToken || 0) + 1;
+    const myToken = ed._aiRunToken;
+    const jobCtrl = new AbortController();
+    ed._aiAbort = jobCtrl;
     ed.jobCancelled = false;
     ed.currentJobId = '';
     ed._aiJobRunning = true;
-    // Batch F: retain the true original so the result can be blended back.
+    let maxPct = 12;
+    const isStale = () => (myToken !== ed._aiRunToken || ed.jobCancelled);
     const blendOriginalImg = endpoint === '/api/image' ? ed.img : null;
-    showProgress('Celora AI', 'Uploading to studio...', 12);
+    showProgress('Celora AI', 'Uploading to studio...', maxPct);
     try {
       const fd = new FormData();
       let styleId = ed.aiSelectedStyle || 'cloud_ghibli';
@@ -4122,21 +4167,21 @@
       fd.append('async', '1');
       fd.append(fieldName, file);
       fd.append('use_pro_token', getProEngineFlag());
-      const r = await fetch(app.serverUrl + endpoint, {
+      const r = await _mobFetchWithTimeout(app.serverUrl + endpoint, {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + app.token, 'X-Pro-Engine': getProEngineFlag() },
         body: fd,
-      });
+      }, 45000, jobCtrl.signal);
       const d = await r.json().catch(() => ({}));
+      if (isStale()) {
+        if (d && d.job_id) await requestServerJobCancel(String(d.job_id));
+        throw new Error('Cancelled');
+      }
       if (!r.ok || !d.ok) throw new Error(d.error || d.message || 'Could not start AI job.');
 
       if (d.job_id) ed.currentJobId = String(d.job_id);
-      if (ed.jobCancelled) {
-        if (d.job_id) await requestServerJobCancel(String(d.job_id));
-        throw new Error('Cancelled');
-      }
-      // Handle direct synchronous response cleanly if server returned output_url immediately
       if (!d.job_id && d.output_url) {
+        if (isStale()) throw new Error('Cancelled');
         hideProgress();
         const fullUrl = d.output_url.startsWith('http') ? d.output_url : app.serverUrl + d.output_url;
         if (endpoint === '/api/image') {
@@ -4155,22 +4200,35 @@
       }
       if (!d.job_id) throw new Error(d.error || 'Could not start AI job.');
 
-      // Poll /api/job/<id>
+      // Poll /api/job/<id> with monotonic % and per-request timeout
       for (let i = 0; i < 120; i++) {
-        if (ed.jobCancelled) throw new Error('Cancelled');
+        if (isStale()) throw new Error('Cancelled');
         await new Promise((res) => setTimeout(res, 1500));
-        const pr = await fetch(app.serverUrl + '/api/job/' + d.job_id, {
-          headers: { 'Authorization': 'Bearer ' + app.token },
-        });
-        const pd = await pr.json();
-        showProgress('CeloraPRO AI', pd.stage || 'Rendering style...', pd.percent || Math.min(92, 20 + i * 2));
+        if (isStale()) throw new Error('Cancelled');
+        let pr;
+        try {
+          pr = await _mobFetchWithTimeout(app.serverUrl + '/api/job/' + d.job_id, {
+            headers: { 'Authorization': 'Bearer ' + app.token },
+          }, 15000, jobCtrl.signal);
+        } catch (netErr) {
+          if (isStale() || (netErr && netErr.name === 'AbortError' && ed.jobCancelled)) throw new Error('Cancelled');
+          continue; // transient poll timeout — retry next tick
+        }
+        if (!pr.ok) continue;
+        const pd = await pr.json().catch(() => ({}));
+        if (isStale()) throw new Error('Cancelled');
+        const srvPct = typeof pd.percent === 'number' ? pd.percent : 0;
+        if (srvPct > maxPct) maxPct = Math.min(99, srvPct);
+        showProgress('CeloraPRO AI', pd.stage || 'Rendering style...', maxPct);
         if (pd.status === 'done' || pd.status === 'completed') {
+          if (isStale()) throw new Error('Cancelled');
+          showProgress('CeloraPRO AI', 'Complete!', 100);
           hideProgress();
           const outUrl = pd.output_url || (pd.result && pd.result.output_url);
           if (outUrl && endpoint === '/api/image') {
             const fullUrl = outUrl.startsWith('http') ? outUrl : app.serverUrl + outUrl;
-            saveRemixMeta(String(d.job_id || fullUrl), { styleId: ed.aiSelectedStyle, styleBlend: 100 });
-            app.cloudItems.unshift({ id: d.job_id, jobId: d.job_id, src: fullUrl, name: ed.aiSelectedStyle, styleId: ed.aiSelectedStyle, isEdit: true, kind: 'ai', badge: 'AI' });
+            saveRemixMeta(String(d.job_id || fullUrl), { styleId, styleBlend: 100 });
+            app.cloudItems.unshift({ id: d.job_id, jobId: d.job_id, src: fullUrl, name: styleId, styleId, isEdit: true, kind: 'ai', badge: 'AI' });
             renderAllLibraries();
             openEditorWithSrc(fullUrl, 'AI Styled', null, () => setEditorTier1('ai'), { blendOriginal: blendOriginalImg, remixKey: String(d.job_id || fullUrl) });
             haptic('SUCCESS'); showToast('AI style applied!'); if (window.CeloraMotion) window.CeloraMotion.triggerMagicCurtain($('editorCanvas'));
@@ -4180,20 +4238,23 @@
           }
           return;
         }
-        if (pd.status === 'cancelled') {
-          throw new Error('Cancelled');
-        }
-        if (pd.status === 'failed' || pd.status === 'error') {
-          throw new Error(pd.error || 'AI render failed.');
-        }
+        if (pd.status === 'cancelled') throw new Error('Cancelled');
+        if (pd.status === 'failed' || pd.status === 'error') throw new Error(pd.error || 'AI render failed.');
       }
-      throw new Error('Render timed out.');
+      throw new Error('Render timed out. Please try again.');
     } catch (err) {
-      hideProgress();
-      if (err.message !== 'Cancelled') showToast(err.message || 'AI error');
+      if (myToken === ed._aiRunToken) hideProgress();
+      const cancelled = isStale() || (err && (err.message === 'Cancelled' || err.name === 'AbortError'));
+      if (!cancelled) {
+        const msg = (!navigator.onLine) ? 'You appear to be offline' : (err && err.message ? err.message : 'AI error');
+        showToast(msg);
+      }
     } finally {
-      ed.currentJobId = '';
-      ed._aiJobRunning = false;
+      if (myToken === ed._aiRunToken) {
+        ed.currentJobId = '';
+        ed._aiJobRunning = false;
+        ed._aiAbort = null;
+      }
     }
   }
 
@@ -4371,13 +4432,17 @@
         badge: 'EDIT',
       });
 
-      // Background sync to CeloraPRO Cloud if signed in
+      // Background sync to CeloraPRO Cloud if signed in (honest failure feedback)
       if (app.token) {
         fetch(app.serverUrl + '/api/creations/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + app.token },
           body: JSON.stringify({ image_data: dataUrl, title: ed.name || 'CeloraPRO Edit' }),
-        }).catch(() => {});
+        }).then((r) => {
+          if (!r.ok) showToast('Saved locally — cloud sync failed');
+        }).catch(() => {
+          showToast('Saved locally — cloud sync unavailable');
+        });
       }
 
       const resolved = _actualMimeAndExt(dataUrl, fmt);
@@ -4607,14 +4672,15 @@
     }
   }
 
-  async function loadCloudHistory() {
+  async function loadCloudHistory(append) {
     if (!app.token) return;
-    const cloudGrid = $('cloudPhotoGrid'); // Fix-2: was dead #celoraCloudGrid
-    if (cloudGrid && !app.cloudItems.length && !cloudGrid.children.length) {
+    const offset = append ? (app._cloudOffset || app.cloudItems.length || 0) : 0;
+    const cloudGrid = $('cloudPhotoGrid');
+    if (!append && cloudGrid && !app.cloudItems.length && !cloudGrid.children.length) {
       cloudGrid.innerHTML = Array.from({ length: 6 }, () => '<div class="celora-skeleton-card" aria-hidden="true"></div>').join('');
     }
     try {
-      const r = await dedupMobFetch(app.serverUrl + '/api/history?limit=60&offset=0', {
+      const r = await dedupMobFetch(app.serverUrl + '/api/history?limit=60&offset=' + offset, {
         headers: { 'Authorization': 'Bearer ' + app.token },
       });
       const d = await r.json();
@@ -4622,7 +4688,7 @@
         $('setTrashBadge').textContent = d.trash_count + ' ›';
       }
       if (r.ok && d.ok && Array.isArray(d.items)) {
-        app.cloudItems = d.items.map((it) => {
+        const mapped = d.items.map((it) => {
           const raw = it.output_url || it.download_url || '';
           const src = raw.startsWith('http') ? raw : (raw ? app.serverUrl + raw : '');
           return {
@@ -4637,8 +4703,23 @@
             kind: (it.media_type === 'video' || it.media_type === 'gif') ? it.media_type : 'ai',
             badge: 'CLOUD',
           };
-        }).filter((x) => x.src && x.kind !== 'video' && x.kind !== 'gif' && !isVideoItem(x) && !isGifItem(x)).filter((x,i,a)=>a.findIndex(y=>(y.jobId&&y.jobId===x.jobId)||y.src===x.src)===i); // Fix-4 dedupe
+        }).filter((x) => x.src && x.kind !== 'video' && x.kind !== 'gif' && !isVideoItem(x) && !isGifItem(x));
+        const combined = append ? app.cloudItems.concat(mapped) : mapped;
+        app.cloudItems = combined.filter((x, i, a) => a.findIndex((y) => y.src === x.src) === i);
+        app._cloudOffset = offset + d.items.length;
+        app._cloudHasMore = !!(d.pagination && d.pagination.has_more);
         renderAllLibraries();
+        const existingMore = $('mobCloudLoadMoreBtn');
+        if (existingMore) existingMore.remove();
+        if (app._cloudHasMore && cloudGrid && cloudGrid.parentNode) {
+          const moreBtn = document.createElement('button');
+          moreBtn.id = 'mobCloudLoadMoreBtn';
+          moreBtn.type = 'button';
+          moreBtn.className = 'celora-load-more-btn';
+          moreBtn.textContent = 'Load more creations';
+          moreBtn.addEventListener('click', () => { moreBtn.disabled = true; moreBtn.textContent = 'Loading…'; loadCloudHistory(true); });
+          cloudGrid.parentNode.insertBefore(moreBtn, cloudGrid.nextSibling);
+        }
       }
     } catch (_) {}
   }
@@ -4699,6 +4780,17 @@
     app.cloudAlbum = 'All photos';
     try { mobFavIds = new Set(); } catch (_) {}
     MOB_PER_USER_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+    try { sessionStorage.clear(); } catch (_) {}
+    try {
+      Object.keys(localStorage).forEach((k) => {
+        if (/^celora_/i.test(k) && k !== 'celora_theme' && k !== 'celora_mascot_tint') localStorage.removeItem(k);
+      });
+    } catch (_) {}
+    app._cloudOffset = 0; app._cloudHasMore = false;
+    const moreBtn = $('mobCloudLoadMoreBtn'); if (moreBtn) moreBtn.remove();
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      try { navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_USER_CACHE' }); } catch (_) {}
+    }
     if (Engine && Engine.offlineStore && Engine.offlineStore.clearAllDrafts) {
       Engine.offlineStore.clearAllDrafts().catch(() => {});
     }
@@ -5675,6 +5767,8 @@
     });
 
     // Settings Actions
+    window.addEventListener('offline', () => showToast('Offline — local editing still works'));
+    window.addEventListener('online', () => showToast('Back online'));
     $('setCheckUpdateBtn').addEventListener('click', () => { showToast('Checking for updates...'); checkForUpdates(true); });
     $('setAboutBtn').addEventListener('click', () => showToast(`CeloraPRO v${APP_VERSION} · celorastudio.qd.je`));
     $('setProBtn').addEventListener('click', () => showToast('Celora PRO: AI Photo Styles + Cloud Gallery'));

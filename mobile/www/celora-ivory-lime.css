@@ -295,3 +295,8 @@ html[data-theme="light"] .celora-blend-head span:last-child{color:#4A6400!import
 .celora-blend-row input[type="range"]{accent-color:#CDF22B!important}
 html[data-theme="light"] #shareSheet select,html[data-theme="light"] #shareSheet input[type="text"]{background:#F2F0E8!important;color:#08090B!important;border:1px solid rgba(8,9,11,.14)!important}
 html[data-theme="light"] #shareSheet input[type="text"]::placeholder{color:#5A5D55!important}
+/* ===== v2.1.4 Overlay Click-Through Lock & Load-More Button ===== */
+.sheet-backdrop.open,#progressModal.open{pointer-events:auto!important;touch-action:none}
+body.sheet-open{overflow:hidden!important}
+.celora-load-more-btn{display:block;margin:14px auto 8px;padding:9px 20px;border-radius:999px;font-size:12.5px;font-weight:700;background:rgba(205,242,43,.16);color:#CDF22B;border:1px solid rgba(205,242,43,.42);cursor:pointer}
+html[data-theme="light"] .celora-load-more-btn{background:rgba(205,242,43,.28);color:#08090B;border-color:#4A6400}

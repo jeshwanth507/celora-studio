@@ -1,7 +1,7 @@
 {
-  "name": "Celora Studio \u2014 AI Photo, Video & GIF Darkroom",
+  "name": "Celora Studio \u2014 AI Photo Darkroom",
   "short_name": "Celora Studio",
-  "description": "Non-destructive darkroom grading and AI stylization for photos, videos, and GIFs.",
+  "description": "Non-destructive darkroom grading and AI stylization for photos.",
   "start_url": "/studio/",
   "scope": "/",
   "display": "standalone",
