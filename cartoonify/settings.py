@@ -35,6 +35,8 @@ _DEFAULT_CORS_ORIGINS = [
     "http://localhost",
     "capacitor://localhost",
     "ionic://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
 ]
 if DEBUG:
     _DEFAULT_CORS_ORIGINS.extend([

@@ -1,0 +1,1386 @@
+/* CeloraPRO Web Studio v2.0 — Obsidian Desktop Workspace */
+@font-face {
+  font-family: 'Clash Display';
+  src: url('../fonts/ClashDisplay-Variable.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'General Sans';
+  src: url('../fonts/GeneralSans-Variable.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/JetBrainsMono-Variable.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+:root {
+  --bg: #0B0B0D;
+  --rail: #141417;
+  --panel: #1A1A1E;
+  --panel-2: #222227;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-hi: rgba(255, 255, 255, 0.16);
+  --blue: #D9A441;
+  --blue-hi: #F4C95D;
+  --blue-soft: rgba(217, 164, 65, 0.18);
+  --text: #F2F2F5;
+  --muted: #8E8E98;
+  --danger: #EF4444;
+  --success: #22C55E;
+  --font-display: 'Clash Display', -apple-system, sans-serif;
+  --font-ui: 'General Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-ui); font-size: 13.5px; line-height: 1.4;
+  overflow: hidden; -webkit-font-smoothing: antialiased;
+}
+button, input, select { font-family: inherit; color: inherit; }
+button { background: none; border: none; padding: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+
+/* App Frame */
+.studio-shell {
+  display: flex; flex-direction: column; width: 100%; height: 100%;
+}
+
+/* Top Utility Bar */
+.st-topbar {
+  height: 52px; flex-shrink: 0;
+  background: var(--rail);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px; gap: 14px; z-index: 60;
+}
+.st-brand {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--font-display); font-weight: 700; font-size: 16px;
+}
+.st-mascot {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255,255,255,0.06); border: 1px solid var(--border-hi);
+  display: flex; align-items: center; justify-content: center;
+}
+.st-search {
+  flex: 0 1 420px; position: relative;
+}
+.st-search input {
+  width: 100%; height: 34px; border-radius: 999px;
+  background: #0F0F12; border: 1px solid var(--border);
+  padding: 0 14px 0 34px; font-size: 13px; outline: none;
+}
+.st-search input:focus { border-color: var(--blue-hi); }
+.st-search svg {
+  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  width: 15px; height: 15px; color: var(--muted); pointer-events: none;
+}
+
+.st-top-right { display: flex; align-items: center; gap: 8px; position: relative; }
+.pill-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600;
+  background: var(--blue); color: #fff;
+}
+.pill-btn:hover { background: var(--blue-hi); }
+.pill-btn.ghost {
+  background: rgba(255,255,255,0.07); color: var(--text);
+  border: 1px solid var(--border);
+}
+.pill-btn.ghost:hover { background: rgba(255,255,255,0.12); }
+
+.icon-btn {
+  width: 34px; height: 34px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  color: #C7C7D1; transition: background 0.14s, color 0.14s;
+}
+.icon-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.icon-btn.active { background: var(--blue); color: #fff; }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Main Body (Left Rail + Workspace) */
+.st-body { flex: 1; min-height: 0; display: flex; position: relative; }
+
+.st-left-rail {
+  width: 56px; flex-shrink: 0;
+  background: var(--rail); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 12px 0; gap: 8px; z-index: 40;
+}
+.rail-plus {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--blue); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 500; margin-bottom: 6px;
+  box-shadow: 0 6px 18px rgba(217, 164, 65, 0.42);
+}
+.rail-plus:hover { background: var(--blue-hi); }
+.rail-btn {
+  width: 40px; height: 40px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--muted); position: relative;
+}
+.rail-btn:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.rail-btn.active { background: rgba(255,255,255,0.12); color: var(--blue-hi); }
+.rail-btn svg { width: 20px; height: 20px; }
+
+/* Views Area */
+.st-main {
+  flex: 1; min-width: 0; position: relative; overflow: hidden; display: flex;
+}
+.st-view {
+  flex: 1; overflow-y: auto; padding: 26px 32px 48px; display: none;
+}
+.st-view.active { display: block; }
+
+/* Home View */
+.home-head {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;
+}
+.home-head h1 {
+  margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 600;
+}
+.home-cards {
+  display: grid; grid-template-columns: 260px 1.2fr 1fr; gap: 16px; margin-bottom: 28px;
+}
+.drop-card {
+  background: var(--panel); border: 1.5px dashed rgba(255,255,255,0.16);
+  border-radius: 16px; padding: 24px 18px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 10px; transition: border-color 0.16s, background 0.16s;
+}
+.drop-card.dragover { border-color: var(--blue-hi); background: var(--blue-soft); }
+
+.check-card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 16px; padding: 18px 20px;
+}
+.prog-track { height: 4px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin: 10px 0 14px; }
+.prog-bar-fill { height: 100%; background: var(--blue-hi); transition: width 0.25s; }
+.check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.check-item {
+  display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px;
+  border-radius: 10px; background: rgba(255,255,255,0.03);
+  font-size: 12.5px; color: var(--muted); text-align: left;
+}
+.check-item.done { color: var(--text); }
+.check-item:hover { background: rgba(255,255,255,0.07); }
+.check-dot {
+  width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid var(--border-hi); display: flex; align-items: center; justify-content: center;
+  font-size: 10px; margin-top: 1px;
+}
+.check-item.done .check-dot { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+.promo-card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 16px; overflow: hidden; display: flex; flex-direction: column;
+}
+.promo-card img { width: 100%; height: 112px; object-fit: cover; display: block; }
+.promo-card-body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+
+/* Recent & Workflows */
+.sec-row-head {
+  display: flex; align-items: center; gap: 14px; margin: 22px 0 12px;
+}
+.sec-row-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.tab-chip {
+  padding: 5px 12px; border-radius: 999px; font-size: 12.5px;
+  background: rgba(255,255,255,0.06); color: var(--muted);
+}
+.tab-chip.active { background: #fff; color: #000; font-weight: 600; }
+
+.recent-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px;
+}
+.media-tile {
+  aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--border);
+  position: relative; cursor: pointer;
+}
+.media-tile img, .media-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-tile:hover { border-color: var(--blue-hi); }
+.tile-badge {
+  position: absolute; bottom: 7px; left: 7px;
+  padding: 2px 7px; border-radius: 6px;
+  background: rgba(0,0,0,0.75); font-size: 10px; font-weight: 600;
+}
+
+.workflow-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.wf-btn {
+  width: 112px; padding: 14px 10px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  font-size: 12px; color: #D4D4DC;
+}
+.wf-btn:hover { border-color: var(--blue-hi); background: var(--panel-2); }
+.wf-btn svg { width: 22px; height: 22px; color: var(--blue-hi); }
+
+/* My Photos View (Split Sidebar + Grid) */
+.photos-layout { display: flex; width: 100%; height: 100%; }
+.photos-sidebar {
+  width: 220px; flex-shrink: 0; background: #121215;
+  border-right: 1px solid var(--border); padding: 14px 10px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.album-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; border-radius: 9px; font-size: 13px; color: #C7C7D1;
+}
+.album-btn:hover { background: rgba(255,255,255,0.06); color: #fff; }
+.album-btn.active { background: #fff; color: #000; font-weight: 600; }
+.photos-content { flex: 1; padding: 20px 26px; overflow-y: auto; }
+
+/* =========================================================
+   DESKTOP PHOTO EDITOR (VIDEO 1 LAYOUT)
+   ========================================================= */
+.editor-view {
+  position: absolute; inset: 0; z-index: 50;
+  background: #000; display: none; flex-direction: column;
+}
+.editor-view.open { display: flex; }
+
+.ed-header {
+  height: 48px; flex-shrink: 0; background: var(--rail);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px;
+}
+.ed-workspace { flex: 1; min-height: 0; display: flex; position: relative; }
+
+/* Left Floating Zoom Controls */
+.ed-zoom-rail {
+  width: 44px; flex-shrink: 0; background: #0C0C0E;
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 8px; padding: 10px 0;
+}
+.zoom-lbl { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+
+/* Center Canvas Stage */
+.ed-stage {
+  flex: 1; min-width: 0; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; background: #000;
+}
+.ed-canvas-wrap {
+  position: relative; display: block; flex: 0 0 auto;
+  max-width: 94%; max-height: 94%; transform-origin: center center;
+  will-change: transform;
+}
+#stEditorCanvas { width: 100%; height: 100%; object-fit: fill; display: block; }
+#stBeforeCanvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: fill; display: none; pointer-events: none;
+}
+#stBeforeCanvas.show { display: block; }
+
+.split-overlay { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 10; }
+.split-overlay.show { display: block; }
+.split-tag {
+  position: absolute; top: 10px; z-index: 2; pointer-events: none;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(8, 9, 11, 0.72); border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FAF8F3; font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+}
+.split-tag.left { left: 10px; }
+.split-tag.right { right: 10px; }
+.split-line {
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
+  transform: translateX(-1px);
+  background: rgba(255,255,255,0.92); box-shadow: 0 0 10px rgba(0,0,0,0.65);
+  pointer-events: auto; cursor: ew-resize; touch-action: none;
+}
+.split-line::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -14px; right: -14px;
+}
+.split-knob {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(8,9,11,0.9); border: 1.5px solid #CDF22B; color: #FAF8F3;
+  display: flex; align-items: center; justify-content: center; font-size: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+}
+
+.before-badge {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  padding: 5px 14px; border-radius: 999px; background: rgba(24,24,28,0.9);
+  border: 1px solid var(--border-hi); font-size: 12px; font-weight: 600;
+  display: none; z-index: 20;
+}
+.before-badge.show { display: block; }
+
+/* Right Docked Collapsible Inspector (320px) */
+.ed-inspector {
+  width: 320px; flex-shrink: 0; background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.hist-box {
+  padding: 10px 14px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+#stHistogram {
+  width: 100%; height: 64px; display: block;
+  background: #101013; border-radius: 8px; border: 1px solid var(--border);
+}
+.ed-inspector-scroll {
+  flex: 1; overflow-y: auto; padding: 10px 14px 28px;
+}
+
+/* Accordion Sections */
+.acc-sec { border-bottom: 1px solid var(--border); padding: 8px 0; }
+.acc-head {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 0; font-size: 13px; font-weight: 600; color: var(--text);
+}
+.acc-body { padding: 8px 0 6px; }
+.acc-sec.collapsed .acc-body { display: none; }
+.acc-reset { font-size: 11px; color: var(--blue-hi); margin-left: auto; margin-right: 8px; }
+
+/* Desktop Sliders */
+.d-slider { margin-bottom: 10px; }
+.d-slider-head {
+  display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #C7C7D1;
+}
+.d-slider-val { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.d-slider input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 3px;
+  border-radius: 999px; background: rgba(255,255,255,0.2); outline: none; cursor: pointer;
+}
+.d-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+  background: #1A1A1E; border: 2px solid #F5F5F7; cursor: pointer;
+}
+.d-slider input.grad-temp { background: linear-gradient(90deg, #3B82F6, #9CA3AF 50%, #FACC15); }
+.d-slider input.grad-tint { background: linear-gradient(90deg, #22C55E, #9CA3AF 50%, #EC4899); }
+.d-slider input.grad-vib  { background: linear-gradient(90deg, #6B7280, #38BDF8 55%, #F59E0B 80%, #EC4899); }
+.d-slider input.grad-sat  { background: linear-gradient(90deg, #71717A, #22C55E 40%, #FACC15 70%, #EF4444); }
+.d-slider input.grad-hsl  { height: 5px; border-radius: 999px; }
+
+/* 3-Wheel Grading Triangle (Video 1 Exact Layout) */
+.wheels-triangle {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0;
+}
+.wheels-row { display: flex; justify-content: center; gap: 18px; }
+.mini-wheel-box { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.mini-wheel {
+  width: 92px; height: 92px; border-radius: 50%; position: relative; cursor: crosshair;
+  background: conic-gradient(from 0deg, #ff3b30, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+  box-shadow: inset 0 0 22px rgba(255,255,255,0.55);
+}
+.mini-wheel-knob {
+  position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid #fff; background: rgba(0,0,0,0.45);
+  left: 50%; top: 50%; transform: translate(-50%,-50%); pointer-events: none;
+}
+
+/* 8-Color Mixer Dots */
+.hsl-row { display: flex; justify-content: space-between; padding: 4px 2px 10px; }
+.hsl-c {
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--c);
+}
+.hsl-c.active { background: var(--c); transform: scale(1.16); }
+
+/* Far-Right Vertical Tool Rail */
+.ed-right-rail {
+  width: 48px; flex-shrink: 0; background: var(--rail);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 12px 0; gap: 8px;
+}
+
+/* Popovers & Modals */
+.st-pop {
+  position: fixed; z-index: 200; min-width: 210px;
+  background: rgba(24,24,29,0.96); backdrop-filter: blur(24px);
+  border: 1px solid var(--border-hi); border-radius: 14px;
+  padding: 6px; box-shadow: 0 18px 46px rgba(0,0,0,0.72); display: none;
+}
+.st-pop.open { display: block; }
+.st-pop-item {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 11px; border-radius: 9px; font-size: 13px; text-align: left;
+}
+.st-pop-item:hover { background: rgba(255,255,255,0.08); }
+.st-pop-sep { height: 1px; background: var(--border); margin: 4px 8px; }
+
+.modal-bg {
+  position: fixed; inset: 0; z-index: 300;
+  background: rgba(0,0,0,0.68); backdrop-filter: blur(8px);
+  display: none; align-items: center; justify-content: center; padding: 20px;
+}
+.modal-bg.open { display: flex; }
+.modal-card {
+  width: 100%; max-width: 420px; background: var(--panel);
+  border: 1px solid var(--border-hi); border-radius: 18px;
+  padding: 22px; box-shadow: 0 24px 64px rgba(0,0,0,0.8);
+}
+.field {
+  width: 100%; padding: 10px 12px; border-radius: 10px;
+  background: #101014; border: 1px solid var(--border-hi);
+  color: #fff; font-size: 13.5px; margin-bottom: 10px; outline: none;
+}
+.field:focus { border-color: var(--blue-hi); }
+
+.st-toast {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  z-index: 400; padding: 9px 18px; border-radius: 999px;
+  background: var(--blue); color: #fff; font-size: 13px; font-weight: 500;
+  opacity: 0; pointer-events: none; transition: opacity 0.18s;
+}
+.st-toast.show { opacity: 1; }
+
+/* Responsive Tablet / Mobile Fallback */
+@media (max-width: 900px) {
+  .home-cards { grid-template-columns: 1fr; }
+  .st-search { display: none; }
+  .photos-sidebar { display: none; }
+  .ed-workspace { flex-direction: column; }
+  .ed-zoom-rail { display: none; }
+  .ed-inspector { width: 100%; height: 42vh; border-left: none; border-top: 1px solid var(--border); }
+  .ed-right-rail {
+    width: 100%; height: 48px; flex-direction: row; justify-content: space-around;
+    border-left: none; border-top: 1px solid var(--border); padding: 0 8px;
+  }
+}
+
+/* Autofill Dark Fix (prevents browser white autofill box) */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #101014 inset !important;
+  -webkit-text-fill-color: #F2F2F5 !important;
+  caret-color: #F2F2F5 !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Mandatory Guest Lock Blur */
+body.studio-locked .studio-shell {
+  filter: brightness(0.42);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Branded 2-Column CeloraPRO Card Modal (Auth & Pro Showcase) */
+.celora-card-modal {
+  width: 100%; max-width: 780px; padding: 0; overflow: hidden;
+  display: grid; grid-template-columns: 310px 1fr;
+  background: #141418; border: 1px solid var(--border-hi);
+  border-radius: 22px; box-shadow: 0 32px 90px rgba(0, 0, 0, 0.85);
+}
+.celora-card-visual {
+  position: relative; min-height: 430px; overflow: hidden;
+  background: #0A0A0D; display: flex; flex-direction: column; justify-content: flex-end;
+}
+.celora-card-visual img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0.78;
+}
+.celora-card-visual::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10,10,14,0.18) 0%, rgba(10,10,14,0.92) 82%, #0B0B0F 100%);
+}
+.celora-card-vbody {
+  position: relative; z-index: 2; padding: 24px 22px;
+}
+.celora-card-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 6px; border-radius: 999px;
+  background: rgba(16,16,22,0.82); border: 1px solid rgba(255,255,255,0.14);
+  font-size: 12px; font-weight: 600; margin-bottom: 12px;
+}
+.celora-card-form {
+  padding: 28px 30px; display: flex; flex-direction: column; justify-content: center;
+}
+.pro-pill-tag {
+  display: inline-block; padding: 2px 7px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue-hi);
+  font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+}
+.pro-feature-list {
+  list-style: none; padding: 0; margin: 12px 0 18px; display: flex; flex-direction: column; gap: 8px;
+}
+.pro-feature-list li {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; color: #D4D4DC;
+}
+.pro-feature-list li::before {
+  content: '✓'; color: var(--blue-hi); font-weight: 700;
+}
+@media (max-width: 720px) {
+  .celora-card-modal { grid-template-columns: 1fr; max-width: 420px; }
+  .celora-card-visual { min-height: 155px; }
+  .celora-card-form { padding: 20px; }
+}
+
+
+/* =========================================================================
+   DROP 1: DYNAMIC GOLD PRO BRANDING, ANIMATED ROYAL CROWN & USAGE PILL
+   ========================================================================= */
+.celora-brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #F8FAFC;
+  line-height: 1;
+}
+.celora-tier-free {
+  font-size: 0.78em;
+  font-weight: 500;
+  color: #94A3B8;
+  letter-spacing: 0.01em;
+}
+.celora-tier-pro {
+  font-size: 0.86em;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: linear-gradient(125deg, #FEF3C7 0%, #FDE68A 26%, #F59E0B 62%, #B45309 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.35));
+}
+
+/* Animated Royal Gold Crown (Modeled with Gold Body + Sapphire Gems) */
+.celora-crown-host {
+  position: relative !important;
+  overflow: visible !important;
+}
+.celora-royal-crown {
+  position: absolute;
+  top: -11px;
+  left: -5px;
+  width: 22px;
+  height: 15px;
+  pointer-events: none;
+  z-index: 6;
+  transform-origin: center bottom;
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 5px rgba(245, 158, 11, 0.52));
+  animation: celoraCrownFloat 3.2s ease-in-out infinite;
+}
+.celora-royal-crown.sm {
+  top: -9px;
+  left: -4px;
+  width: 19px;
+  height: 13px;
+}
+.celora-royal-crown.lg {
+  top: -14px;
+  left: -4px;
+  width: 28px;
+  height: 19px;
+}
+.celora-royal-crown .crown-shine {
+  opacity: 0;
+  animation: celoraCrownShine 4.5s ease-in-out infinite;
+}
+.celora-crown-host:hover .celora-royal-crown,
+.celora-crown-host:active .celora-royal-crown {
+  filter: drop-shadow(0 0 9px rgba(253, 230, 138, 0.88));
+}
+@keyframes celoraCrownFloat {
+  0%, 100% { transform: rotate(-12deg) translateY(0px); }
+  50% { transform: rotate(-10deg) translateY(-2.2px); }
+}
+@keyframes celoraCrownShine {
+  0%, 72%, 100% { opacity: 0; }
+  82% { opacity: 0.92; }
+  92% { opacity: 0.15; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celora-royal-crown,
+  .celora-royal-crown .crown-shine {
+    animation: none !important;
+  }
+}
+
+/* Gold Pro Avatar Ring & Membership Card */
+.celora-pro-avatar-ring {
+  border: 1.5px solid #F59E0B !important;
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.25), 0 0 14px rgba(245, 158, 11, 0.28) !important;
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.18), rgba(18, 18, 26, 0.94)) !important;
+  color: #FEF3C7 !important;
+}
+.celora-pro-gold-card {
+  margin: 6px 0 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(180, 83, 9, 0.08) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.celora-pro-gold-card .cpg-title {
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(120deg, #FEF3C7, #F59E0B);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.celora-pro-gold-card .cpg-sub {
+  font-size: 11px;
+  color: rgba(253, 230, 138, 0.8);
+  margin-top: 1px;
+}
+.celora-free-upgrade-cta {
+  width: 100%;
+  margin: 6px 0 8px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(217, 119, 6, 0.1));
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #FDE68A;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.celora-free-upgrade-cta:hover {
+  border-color: #FBBF24;
+  transform: translateY(-1px);
+}
+
+/* Gold PRO Micro-Badge on Locked Tools (Hidden for Pro/Owner Users) */
+.celora-pro-micro-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  background: linear-gradient(135deg, #FDE68A, #F59E0B);
+  color: #1A1202;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+body.celora-is-pro .celora-pro-micro-badge {
+  display: none !important;
+}
+
+/* Live Plan & Daily AI Usage Pill */
+.celora-usage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #CBD5E1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.celora-usage-pill:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.celora-usage-pill.is-pro {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(180, 83, 9, 0.08));
+  color: #FDE68A;
+}
+.celora-usage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #60A5FA;
+}
+.celora-usage-pill.is-pro .celora-usage-dot {
+  background: #FBBF24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+}
+
+/* Pro-Exclusive Mascot Aura & Lock */
+.celora-mascot-pro-aura {
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.55), 0 0 10px rgba(245, 158, 11, 0.25) !important;
+}
+.celora-mascot-locked {
+  opacity: 0.72;
+}
+.celora-mascot-lock-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #FDE68A, #D97706);
+  color: #1A1202;
+  font-size: 8px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+
+/* =========================================================================
+   DROP 2: GALLERY FAVORITES, MEDIA FILTERS & REFERRAL REWARDS CARD
+   ========================================================================= */
+.celora-fav-btn {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(9, 11, 17, 0.68);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.celora-fav-btn:hover { transform: scale(1.08); }
+.celora-fav-btn.is-fav {
+  color: #FBBF24;
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.celora-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+.celora-filter-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #CBD5E1;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.celora-filter-chip.active {
+  background: rgba(244, 201, 93, 0.2);
+  border-color: rgba(96, 165, 250, 0.65);
+  color: #fff;
+}
+
+.celora-ref-card {
+  margin: 8px 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(244, 201, 93, 0.12), rgba(245, 158, 11, 0.08));
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.celora-ref-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.celora-ref-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #FDE68A;
+}
+
+
+/* =========================================================================
+   CLEAN EMPTY-STATE DROPZONE / SELECT PHOTOS CARD (NO MARKETING BLOATWARE)
+   ========================================================================= */
+.celora-empty-drop {
+  grid-column: 1 / -1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1.5px dashed rgba(96, 165, 250, 0.28);
+  gap: 8px;
+}
+.celora-empty-drop.compact {
+  padding: 24px 16px;
+}
+.celora-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(244, 201, 93, 0.18), rgba(217, 164, 65, 0.14));
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  color: #60A5FA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+.celora-empty-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #F8FAFC;
+}
+.celora-empty-sub {
+  font-size: 12.5px;
+  color: #94A3B8;
+  max-width: 280px;
+  line-height: 1.45;
+}
+.celora-select-btn {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #F4C95D, #D9A441);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(217, 164, 65, 0.35);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.celora-select-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(217, 164, 65, 0.48);
+}
+
+
+/* CELORA_STUDIO_PICKS_1_3 */
+.st-sticky-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 40px 8px 16px;
+  background: linear-gradient(90deg, #8A6420, #D9A441 52%, #F4C95D);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 550;
+  position: relative;
+  z-index: 35;
+  box-shadow: 0 4px 18px rgba(217, 164, 65, 0.25);
+}
+.st-sticky-inner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.st-sticky-cta {
+  padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.45);
+  background: rgba(255,255,255,0.16); color: #fff; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; transition: background 0.18s ease, transform 0.16s ease;
+}
+.st-sticky-cta:hover { background: rgba(255,255,255,0.28); transform: translateY(-1px); }
+.st-sticky-close {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  background: transparent; border: none; color: rgba(255,255,255,0.85);
+  font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: 6px;
+}
+.st-sticky-close:hover { background: rgba(255,255,255,0.16); color: #fff; }
+
+@media (min-width: 769px) {
+  .st-left-rail.celora-expand-rail {
+    width: 60px;
+    align-items: stretch;
+    padding: 12px 9px;
+    overflow: hidden;
+    transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .st-left-rail.celora-expand-rail:hover {
+    width: 196px;
+  }
+  .st-left-rail.celora-expand-rail .rail-plus {
+    width: 100%;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 11px;
+    gap: 11px;
+    overflow: hidden;
+  }
+  .st-left-rail.celora-expand-rail .rail-plus-sym {
+    width: 18px; text-align: center; flex-shrink: 0; font-size: 20px; line-height: 1;
+  }
+  .st-left-rail.celora-expand-rail .rail-btn {
+    width: 100%;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 11px;
+    gap: 11px;
+    text-decoration: none;
+    overflow: hidden;
+  }
+  .st-left-rail.celora-expand-rail .rail-btn svg { flex-shrink: 0; }
+  .st-left-rail.celora-expand-rail .rail-lbl {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .st-left-rail.celora-expand-rail:hover .rail-lbl {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  .st-left-rail.celora-expand-rail .rail-spacer { flex: 1; }
+}
+@media (max-width: 768px) {
+  .st-left-rail.celora-expand-rail .rail-lbl,
+  .st-left-rail.celora-expand-rail .rail-spacer,
+  .st-left-rail.celora-expand-rail .rail-foot-link { display: none; }
+}
+
+
+/* CELORA_STUDIO_DROP_A_8_9_10 */
+
+/* #8 Flowbite-style Ctrl+K Command Palette */
+.st-cmd-backdrop {
+  position: fixed; inset: 0; z-index: 120;
+  background: rgba(5, 6, 12, 0.72);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 13vh 16px 24px;
+  opacity: 0; pointer-events: none; visibility: hidden;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.22s ease;
+}
+.st-cmd-backdrop.open { opacity: 1; pointer-events: auto; visibility: visible; }
+.st-cmd-dialog {
+  width: 100%; max-width: 520px;
+  border-radius: 18px;
+  background: rgba(18, 20, 30, 0.96);
+  border: 1px solid rgba(217, 164, 65, 0.38);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  transform: translateY(14px) scale(0.97);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.st-cmd-backdrop.open .st-cmd-dialog { transform: translateY(0) scale(1); }
+.st-cmd-input {
+  width: 100%; padding: 15px 18px; border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent; color: var(--text); font-size: 14.5px; outline: none;
+}
+.st-cmd-list { max-height: 300px; overflow-y: auto; padding: 8px; }
+.st-cmd-item {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px; border: none; border-radius: 10px;
+  background: transparent; color: #DCE4FA; font-size: 13px; font-weight: 550;
+  cursor: pointer; text-align: left;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+.st-cmd-item:hover { background: rgba(217, 164, 65, 0.22); color: #fff; transform: translateX(3px); }
+.st-cmd-kbd {
+  font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px;
+  border-radius: 6px; background: rgba(255,255,255,0.08); color: var(--muted);
+}
+
+/* #9 Gliding Spring Active Pill on Studio Tabs / Rail */
+.st-left-rail.celora-expand-rail .rail-btn.active {
+  background: linear-gradient(90deg, rgba(217, 164, 65, 0.26), rgba(244, 201, 93, 0.1));
+  box-shadow: inset 3px 0 0 #F4C95D;
+  transition: background 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
+}
+.st-view.active {
+  animation: stViewGlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes stViewGlide {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* #10 Delayed-Hover Shortcut Popover Tooltips */
+[data-shortcut-tip] { position: relative; }
+[data-shortcut-tip]::after {
+  content: attr(data-shortcut-tip);
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(12, 15, 26, 0.96);
+  border: 1px solid rgba(217, 164, 65, 0.38);
+  color: #F4F7FF;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 90;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.22s ease 140ms, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) 140ms;
+}
+[data-shortcut-tip]:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* CELORA_UNIFIED_STUDIO_ADAPTABILITY */
+html, body, .studio-shell {
+  min-height: 100dvh;
+}
+@media (max-width: 768px) {
+  .studio-shell {
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .modal-card, .celora-card-modal {
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+}
+
+
+/* === Celora Performance, Accessibility (WCAG 2.2 AA) & AI Badge Polish === */
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 10px;
+  z-index: 99999;
+  background: #2F7BFF;
+  color: #FFFFFF;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.skip-link:focus {
+  left: 14px;
+  outline: 2px solid #FFFFFF;
+  outline-offset: 2px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #5B9BFF !important;
+  outline-offset: 2px;
+}
+@keyframes celoraShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.celora-skeleton-card {
+  position: relative;
+  border-radius: 12px;
+  aspect-ratio: 1 / 1;
+  background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.04) 75%);
+  background-size: 200% 100%;
+  animation: celoraShimmer 1.35s ease-in-out infinite;
+  border: 1px solid rgba(255,255,255,0.06);
+  pointer-events: none;
+}
+.celora-ai-badge {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #E0ECFF;
+  background: rgba(12, 18, 34, 0.78);
+  border: 1px solid rgba(91, 155, 255, 0.42);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+
+/* =========================================================================
+   CELORA WEB STUDIO — DARKROOM CRAFT & ERGONOMICS POLISH (Operate Mode)
+   ========================================================================= */
+:root {
+  --bg: #09090B;
+  --rail: #101014;
+  --panel: #16161B;
+  --panel-2: #1E1E24;
+}
+
+/* Precision Thin Darkroom Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.26); }
+
+/* Search Bar Ctrl+K Hint Badge */
+.st-search input {
+  padding-right: 64px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.st-search input:focus {
+  background: #131318;
+  border-color: var(--blue-hi);
+  box-shadow: 0 0 0 3px rgba(244, 201, 93, 0.18);
+}
+.st-kbd-hint {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+.st-kbd-hint:hover {
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Crisp Left Rail Active Indicator */
+.rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--blue-hi);
+}
+
+/* Tactile Drop Card, Workflow Cards & Media Tiles */
+.drop-card {
+  background: linear-gradient(180deg, rgba(217, 164, 65, 0.05) 0%, var(--panel) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.drop-card:hover {
+  border-color: rgba(244, 201, 93, 0.48);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.drop-card.dragover {
+  transform: scale(1.012);
+  box-shadow: 0 0 0 3px rgba(244, 201, 93, 0.22);
+}
+
+.wf-btn {
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.wf-btn svg {
+  color: #60A5FA;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+.wf-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgba(244, 201, 93, 0.45);
+  background: #1A1A22;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+.wf-btn:hover svg {
+  transform: scale(1.1);
+  color: #F7D98A;
+}
+.wf-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.promo-card img,
+.media-tile img {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.promo-card:hover img {
+  transform: scale(1.03);
+}
+.media-tile {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.media-tile:hover {
+  border-color: rgba(244, 201, 93, 0.42);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+.media-tile:hover img {
+  transform: scale(1.03);
+}
+
+/* Pro Lightroom-Grade Range Sliders in Darkroom Inspector */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #F5F5F7;
+  border: 2px solid var(--blue-hi);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 4px rgba(244, 201, 93, 0.25);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #F5F5F7;
+  border: 2px solid var(--blue-hi);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+/* Tactile Pill Buttons */
+.pill-btn {
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+.pill-btn:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+
+/* =========================================================================
+   STUDIO QA OVERHAUL FIXES — Promo Framing, Auth Badge & Tracking
+   ========================================================================= */
+.promo-card picture {
+  display: block;
+  width: 100%;
+  height: 152px;
+  overflow: hidden;
+}
+.promo-card picture img,
+.promo-card img {
+  width: 100%;
+  height: 152px !important;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+.celora-card-badge {
+  background: rgba(10, 12, 18, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-radius: 999px !important;
+  padding: 5px 12px 5px 6px !important;
+}
+.celora-card-visual picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.celora-card-visual picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+h1, h2, h3, strong {
+  letter-spacing: -0.012em;
+}
+
+/* Celora Studio official UI refresh: shared charcoal/gold system. */
+:root {
+  --bg: #0B0C0F; --rail: #111216; --panel: #15161B; --panel-2: #1E2026;
+  --border: rgba(247,245,239,.10); --border-hi: rgba(247,245,239,.18);
+  --blue: #D9A441; --blue-hi: #F4C95D; --blue-soft: rgba(244,201,93,.14);
+  --text: #F7F5EF; --muted: #A8A49A;
+}
+body { font-size: 14px; letter-spacing: -.01em; }
+.st-topbar { height: 60px; padding: 0 20px; background: #111216; }
+.st-brand { font-size: 19px; letter-spacing: -.035em; }
+.st-search input, .field { height: 40px; border-radius: 999px; background: #0B0C0F; }
+.pill-btn { padding: 10px 18px; font-weight: 800; }
+.pill-btn:not(.ghost), .icon-btn.active, .rail-plus, .btn-blue, .btn-primary { color: #171207 !important; }
+.rail-btn.active { background: rgba(205,242,43,.16); color: #CDF22B; }
+.media-tile, .wf-btn, .drop-card { border-radius: 20px; border-color: var(--border); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #CDF22B; outline-offset: 2px; }
+
+.pill-btn.ghost { color: var(--text) !important; background: var(--panel); border: 1px solid var(--border-hi); }
+.pill-btn.ghost:hover { background: var(--panel-2); border-color: rgba(205,242,43,.45); }
+
+/* Fix-4 polish/a11y: crisp hit areas, focus, toast wrap */
+.lib-tools button,.edit-card-share,.sheet-close,.ed-capsule-btn,.top-icon-btn{min-width:36px!important;min-height:36px!important;}
+.celora-filter-chip,.chip-btn,.ed-chip-btn{min-height:32px;}
+.toast-pill{white-space:normal!important;text-align:center;max-width:min(92vw,520px);}
+:focus-visible{outline:2px solid #CDF22B!important;outline-offset:2px;}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;}}
+
+/* #21 gallery keyboard access + focus contrast (light theme: lime alone
+   on ivory is too low-contrast, so pair a dark outline with a lime ring) */
+.media-tile-open{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;background:transparent;border:0;cursor:pointer}
+.media-tile .celora-fav-btn,.media-tile .celora-remix-btn,.media-tile .celora-share-btn{z-index:3}
+.media-tile .tile-badge,.media-tile .celora-ai-badge,.media-tile .celora-exp-badge,.media-tile .cm-select-check{pointer-events:none}
+.media-tile-open:focus-visible{outline:3px solid #08090B!important;outline-offset:-3px;box-shadow:inset 0 0 0 5px #CDF22B}
+html[data-theme="dark"] .media-tile-open:focus-visible{outline-color:#FAF8F3!important}
+html[data-theme="light"] :focus-visible{outline:3px solid #08090B!important;outline-offset:2px;box-shadow:0 0 0 5px #CDF22B}
+.celora-load-more-btn[disabled]{opacity:.55;cursor:wait}

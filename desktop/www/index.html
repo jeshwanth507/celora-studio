@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Celora Studio — Windows Darkroom &amp; AI</title>
+  <script>
+    window.CELORA_DESKTOP = true;
+    window.CELORA_OFFLINE_FONTS = true;
+    window.CELORA_API_BASE = 'https://celorastudio.qd.je';
+  </script>
+  <meta name="description" content="Edit photos non-destructively and apply Celora AI Styles directly in your browser." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#FAF8F3" />
+  <script>/* C-2 zero-FOUC theme: saved choice, else OS preference, before first paint. */
+  (function(){try{var t=localStorage.getItem('celora_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content','#FAF8F3');}catch(e){document.documentElement.dataset.theme='dark';}})();
+  </script>
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Celora" />
+  <meta property="og:title" content="Celora Studio — Web Photo Darkroom &amp; AI Styles" />
+  <meta property="og:description" content="Edit photos non-destructively and apply Celora AI Styles directly in your browser." />
+  <meta property="og:url" content="https://celorastudio.qd.je/studio/" />
+  <meta property="og:image" content="https://celorastudio.qd.je/static/celora-pro-hero.jpg" />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="stylesheet" href="./css/celora-theme.css" />
+  <link rel="stylesheet" href="./css/celora-studio.css" />
+  <link rel="stylesheet" href="./css/celora-motion.css" />
+  <link rel="stylesheet" href="./css/celora-shared-fx.css" />
+  <link rel="stylesheet" href="./css/celora-micro.css" />
+  <link rel="stylesheet" href="./css/celora-ivory-lime.css" />
+  <link rel="stylesheet" href="./css/celora-text-studio.css" />
+  <link rel="stylesheet" href="./fonts/google-fonts-offline.css" />
+  <link rel="stylesheet" href="./celora-desktop.css" />
+</head>
+<body class="celora-desktop">
+  <div class="celora-win-titlebar" id="celoraWinTitlebar">
+    <div class="celora-win-drag" id="celoraWinDrag" data-tauri-drag-region>
+      <div class="celora-win-brand">
+        <span class="celora-win-mark">C</span>
+        <span>Celora Studio</span>
+      </div>
+      <span class="celora-win-status" id="celoraWinNetPill">
+        <span class="celora-win-dot"></span>
+        <span id="celoraWinNetLabel">Offline Darkroom · AI Ready</span>
+      </span>
+    </div>
+    <div class="celora-win-right">
+      <button type="button" class="celora-win-update-btn" id="celoraWinUpdateBtn">Update</button>
+      <button type="button" class="celora-win-ctrl" id="celoraWinMin" aria-label="Minimize" title="Minimize">
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1 5.5h9" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+      <button type="button" class="celora-win-ctrl" id="celoraWinMax" aria-label="Maximize" title="Maximize">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><rect x="1" y="1" width="8" height="8" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+      <button type="button" class="celora-win-ctrl close" id="celoraWinClose" aria-label="Close" title="Close">
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8" stroke="currentColor" stroke-width="1.2"/></svg>
+      </button>
+    </div>
+  </div>
+  <a class="skip-link" href="#main-content">Skip to studio workspace</a>
+  <input id="stPhotoInput" type="file" accept="image/*" multiple style="display:none" aria-label="Upload photos" />
+
+  <div class="studio-shell">
+    <!-- Pick #3: Contextual Sticky Banner (Free Tier Only) -->
+    <div id="stStickyBanner" class="st-sticky-banner" style="display:none;">
+      <div class="st-sticky-inner">
+        <span id="stStickyText">✨ Unlock Unlimited HD AI Styles, Full Web Darkroom &amp; Batch Export with Celora PRO — or invite a friend for 3 free days.</span>
+        <button id="stStickyCta" class="st-sticky-cta" type="button">Explore PRO</button>
+      </div>
+      <button id="stStickyClose" class="st-sticky-close" type="button" aria-label="Dismiss banner">✕</button>
+    </div>
+    <!-- Top Utility Bar -->
+    <header class="st-topbar">
+      <a class="st-brand" href="/">
+        <span class="st-mascot celora-crown-host" id="stTopMascot"></span>
+        <span class="celora-brand-wordmark" id="stBrandWordmark">Celora</span>
+      </a>
+      <div class="st-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="stSearchInput" aria-label="Search photos or commands" name="celora_studio_search" type="search" role="searchbox" placeholder="Search photos or commands..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly /><kbd class="st-kbd-hint" title="Open Command Palette (Ctrl+K)" id="stCmdKbd" role="button" tabindex="0" aria-label="Open Command Palette">Ctrl K</kbd>
+      </div>
+      <div class="st-top-right">
+        <a class="pill-btn ghost" id="stApkLink" href="/#mobile">Mobile v2.1.6</a>
+        <button class="icon-btn" id="stSyncBtn" title="Sync Cloud Gallery" aria-label="Sync Cloud Gallery" data-shortcut-tip="Sync Cloud · S">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+        </button>
+        <button class="celora-usage-pill" id="stUsagePill" style="display:none;" title="Plan &amp; Daily AI Usage"><span class="celora-usage-dot"></span><span id="stUsagePillTxt">5/5 Free AI left</span></button>
+        <button class="icon-btn" id="stShortcutsBtn" title="Keyboard Shortcuts (?)" aria-label="Keyboard shortcuts" data-shortcut-tip="Shortcuts · ?">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+        <button class="icon-btn celora-crown-host" id="stAccBtn" aria-label="Account" aria-haspopup="true" style="border:1px solid var(--border-hi);border-radius:50%;font-weight:600;"><span id="stAccInitial">U</span></button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="st-body">
+      <!-- Pick #1: Hover-Expanding Slim Left Rail -->
+      <aside class="st-left-rail celora-expand-rail" aria-label="Studio Navigation">
+        <button class="rail-plus" id="stPlusBtn" title="Add photos">
+          <span class="rail-plus-sym">+</span>
+          <span class="rail-lbl">Add Media</span>
+        </button>
+        <button class="rail-btn active" data-view="home" title="Studio Home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span class="rail-lbl">Studio Home</span>
+        </button>
+        <button class="rail-btn" data-view="photos" title="My Photos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <span class="rail-lbl">My Library</span>
+        </button>
+        <button class="rail-btn" data-view="styles" title="AI Styles &amp; Presets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+          <span class="rail-lbl">AI Styles</span>
+        </button>
+        <div class="rail-spacer"></div>
+        <a class="rail-btn rail-foot-link" href="/#mobile" title="Celora Android App">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span class="rail-lbl">Android App</span>
+        </a>
+      </aside>
+
+      <!-- Workspace Content -->
+      <main id="main-content" class="st-main" tabindex="-1">
+        <!-- VIEW 1: STUDIO HOME -->
+        <section class="st-view active" id="viewHome">
+          <div class="home-head">
+            <h1 id="stWelcomeTitle">Welcome to Celora</h1>
+            <button class="pill-btn ghost" id="stHideTopRowBtn">Hide</button>
+          </div>
+          <div class="home-cards" id="stTopCardsRow">
+            <div class="drop-card" id="stDropZone">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:0.75;"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <div style="font-weight:600;">Drag and drop your files</div>
+              <div style="font-size:12px;color:var(--muted);">Or press Ctrl+V to paste a photo</div>
+              <div class="celora-empty-actions">
+                <button class="pill-btn" id="stSelectPhotosBtn" style="margin-top:4px;">+ Select photos</button>
+                <button type="button" class="celora-sample-btn" id="stTrySampleBtn" style="margin-top:4px;">Try sample photo</button>
+              </div>
+            </div>
+            <div class="check-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>Get started</strong>
+                <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--muted);" id="stCheckPct">25%</span>
+              </div>
+              <div class="prog-track"><div class="prog-bar-fill" id="stCheckFill" style="width:25%;"></div></div>
+              <div class="check-grid" id="stChecklistGrid"></div>
+            </div>
+            <div class="promo-card">
+              <picture><source type="image/webp" srcset="/static/celora-app-showcase.webp" /><img src="./celora-app-showcase.jpg" alt="CeloraPRO Mobile v2.0" width="1152" height="864" decoding="async" loading="lazy" /></picture>
+              <div class="promo-card-body">
+                <div>
+                  <div style="font-weight:600;margin-bottom:4px;">Sync with CeloraPRO Mobile v2.0</div>
+                  <div style="font-size:12px;color:var(--muted);">Edit anywhere—your AI creations &amp; edits stay synced across phone and desktop.</div>
+                </div>
+                <a class="pill-btn ghost" href="/#mobile" style="margin-top:10px;align-self:flex-start;">Get Mobile App</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="celora-privacy-card" id="stPrivacyCard" role="region" aria-label="Photo privacy notice">
+            <div class="celora-privacy-body">
+              <span class="celora-privacy-ico" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <div>
+                <div class="celora-privacy-title">Private by default</div>
+                <div class="celora-privacy-desc">Your photo is processed for your edit, stored up to 7 days in your Cloud Library, and deletable anytime.</div>
+              </div>
+            </div>
+            <button type="button" class="celora-privacy-dismiss" id="stPrivacyDismiss" aria-label="Dismiss privacy notice">×</button>
+          </div>
+
+          <div class="sec-row-head">
+            <h2>Recent</h2>
+            <button class="tab-chip active" data-rec="all">All</button>
+            <button class="tab-chip" data-rec="edits">Edits &amp; Cloud</button>
+          </div>
+          <div class="recent-grid" id="stRecentGrid" role="list" aria-label="Recent photos"></div>
+
+          <div class="sec-row-head"><h2>Start with a workflow</h2></div>
+          <div class="workflow-row" id="stWorkflowRow"></div>
+        </section>
+
+        <!-- VIEW 2: MY PHOTOS -->
+        <section class="st-view" id="viewPhotos" style="padding:0;">
+          <div class="photos-layout">
+            <div class="photos-sidebar">
+              <button class="pill-btn" id="stSideAddBtn" style="justify-content:center;margin-bottom:10px;">+ Add Photos</button>
+              <button class="album-btn active" data-alb="All Photos"><span>All Photos</span><span id="albCntAll">0</span></button>
+              <button class="album-btn" data-alb="Edited"><span>Edited</span><span id="albCntEd">0</span></button>
+              <button class="album-btn" data-alb="AI Stylized"><span>AI Stylized</span><span id="albCntAi">0</span></button>
+            </div>
+            <div class="photos-content">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                <h2 style="margin:0;" id="stPhotosHeading">All Photos</h2>
+                <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:12.5px;color:var(--muted);" id="stPhotosCount" role="status" aria-live="polite">0 photos</span><button class="pill-btn ghost" id="stSelectToggleBtn" style="padding:5px 12px;font-size:12px;">Select</button></div>
+              </div>
+              <div class="celora-retention-bar is-web" id="stRetentionBar" style="display:none;" role="status" aria-live="polite">
+                <span id="stRetentionText"></span>
+                <span class="celora-retention-pill" id="stRetentionPill">7-day cloud window</span>
+              </div>
+              <div class="celora-filter-bar" id="stMediaFilterBar">
+                <button class="celora-filter-chip active" data-mf="all">All</button>
+                <button class="celora-filter-chip" data-mf="favorites">★ Favorites</button>
+                <button class="celora-filter-chip" data-mf="photos">Photos</button>
+              </div>
+              <div class="recent-grid" id="stPhotosGrid" role="list" aria-label="My photos"></div>
+              <button type="button" class="celora-load-more-btn" id="stLoadMoreBtn" style="display:none;">Load more from Cloud Gallery</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: STYLES & PRESETS -->
+        <section class="st-view" id="viewStyles">
+          <div class="home-head">
+            <h1>AI Styles &amp; Pro Presets</h1>
+            <div class="celora-filter-bar" id="stStylesFilterBar" role="tablist" aria-label="Filter styles">
+              <button type="button" class="celora-filter-chip active" data-sf="all">All</button>
+              <button type="button" class="celora-filter-chip" data-sf="favorites">★ Favorites</button>
+              <button type="button" class="celora-filter-chip" data-sf="recent">Recent</button>
+              <button type="button" class="celora-filter-chip" data-sf="ai">AI Styles</button>
+              <button type="button" class="celora-filter-chip" data-sf="presets">Presets</button>
+            </div>
+          </div>
+          <div class="recent-grid" id="stStylesGrid" role="list" aria-label="AI styles and presets" style="grid-template-columns:repeat(auto-fill, minmax(175px, 1fr));"></div>
+        </section>
+
+        <!-- FULL-VIEWPORT DESKTOP PHOTO EDITOR -->
+        <div class="editor-view" id="stEditorView">
+          <div class="ed-header">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <button class="icon-btn" id="stEdBackBtn" title="Back to Grid" aria-label="Back to Grid">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <span style="font-weight:600;" id="stEdTitle">Photo</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="icon-btn" id="stUndoBtn" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg></button>
+              <button class="icon-btn" id="stRedoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg></button>
+              <button class="pill-btn ghost" id="stSplitBtn" title="Split Before/After (Shift+S)">Split</button>
+              <button class="pill-btn ghost" id="stResetAllBtn">Reset</button>
+              <button class="pill-btn" id="stExportBtn" title="Export (Ctrl+E)">Export</button>
+              <button class="icon-btn" id="stEdMoreBtn" title="More" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+            </div>
+          </div>
+
+          <div class="ed-workspace">
+            <!-- Left Zoom Rail -->
+            <div class="ed-zoom-rail">
+              <button class="icon-btn" id="stZoomInBtn" title="Zoom In" aria-label="Zoom In">+</button>
+              <span class="zoom-lbl" id="stZoomLbl">100%</span>
+              <button class="icon-btn" id="stZoomOutBtn" title="Zoom Out" aria-label="Zoom Out">−</button>
+              <button class="icon-btn" id="stZoomFitBtn" title="Reset Zoom" aria-label="Reset Zoom">Fit</button>
+            </div>
+
+            <!-- Center Canvas Stage -->
+            <div class="ed-stage" id="stEdStage">
+              <div class="before-badge" id="stBeforeBadge">Before (Original)</div>
+              <div class="ed-canvas-wrap" id="stCanvasWrap">
+                <canvas id="stEditorCanvas"></canvas>
+                <canvas id="stBeforeCanvas"></canvas>
+                <div class="split-overlay" id="stSplitOverlay">
+                  <span class="split-tag left">Before</span>
+                  <span class="split-tag right">After</span>
+                  <div class="split-line" id="stSplitLine"><div class="split-knob">↔</div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Collapsible Inspector (320px) -->
+            <aside class="ed-inspector">
+              <div class="hist-box">
+                <canvas id="stHistogram" width="290" height="64"></canvas>
+              </div>
+              <div class="ed-inspector-scroll" id="stInspectorBody"></div>
+            </aside>
+
+            <!-- Far-Right Tool Rail -->
+            <aside class="ed-right-rail">
+              <button class="icon-btn" data-tool="ai" title="AI Styles (A)" aria-label="AI Styles (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg></button>
+              <button class="icon-btn" style="position:relative;" data-tool="presets" title="Presets (P)" aria-label="Presets (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn active" style="position:relative;" data-tool="edit" title="Edit (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="crop" title="Crop & Straighten (C)" aria-label="Crop & Straighten (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="masking" title="Masking (M)" aria-label="Masking (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="3"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="remove" title="Object Remove (R)" aria-label="Object Remove (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L13 20"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" style="position:relative;" data-tool="retouch" title="AI Portrait Retouch" aria-label="AI Portrait Retouch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="9" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M18 4l.6 1.4L20 6l-1.4.6L18 8l-.6-1.4L16 6l1.4-.6z"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+              <button class="icon-btn" data-tool="layers" title="Layers &amp; Subject Lift" aria-label="Layers &amp; Subject Lift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+              <button class="icon-btn" style="position:relative;" data-tool="enhance" title="AI Upscale &amp; Background Studio" aria-label="AI Upscale &amp; Background Studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg><span class="celora-pro-micro-badge">PRO</span></button>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Popovers -->
+  <div class="st-pop" id="stPlusPop" style="top:60px;left:64px;">
+    <button class="st-pop-item" id="popUploadPhoto"><span>Upload photos from computer</span></button>
+  </div>
+
+  <div class="st-pop" id="stAccPop" style="top:58px;right:14px;width:250px;padding:10px;">
+    <div style="padding:4px 6px 10px;border-bottom:1px solid var(--border);margin-bottom:6px;">
+      <div style="font-weight:600;" id="stAccName">Guest</div>
+      <div style="font-size:12px;color:var(--muted);" id="stAccEmail">Sign in to sync Cloud Gallery</div>
+      <div id="stProCardSlot"></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);padding:4px 6px;display:flex;justify-content:space-between;align-items:center;">
+      <span>STUDIO MASCOT</span>
+      <button id="stMascotTintBtn" style="color:var(--blue-hi);font-size:11px;">Tint</button>
+    </div>
+    <div id="stMascotPicker" style="display:flex;gap:6px;padding:4px 4px 10px;border-bottom:1px solid var(--border);margin-bottom:4px;"></div>
+    <div id="stProEngineRow" style="display:none;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border);margin-bottom:4px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:600;color:var(--text);">Pro Render Engine</div>
+        <div style="font-size:11px;color:var(--muted);" id="stProEngineSub">Priority Pro active</div>
+      </div>
+      <label style="position:relative;display:inline-block;width:36px;height:20px;cursor:pointer;">
+        <input type="checkbox" id="stProEngineToggle" aria-label="Pro Render Engine" style="opacity:0;width:0;height:0;" />
+        <span id="stProEngineTrack" style="position:absolute;inset:0;border-radius:999px;background:var(--blue);transition:background 0.18s;"></span>
+        <span id="stProEngineKnob" style="position:absolute;top:2px;left:18px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left 0.18s;"></span>
+      </label>
+    </div>
+    <button class="st-pop-item" id="stOpenRefBtn" style="color:#FDE68A;"><span>👑 Invite &amp; Earn +3 Days Pro</span></button>
+    <a class="st-pop-item" id="stOwnerLink" href="#" style="display:none;color:var(--blue-hi);"><span>Owner Command Center</span><span>↗</span></a>
+    <a class="st-pop-item" href="/terms/" target="_blank" rel="noopener"><span>Terms &amp; Conditions</span><span>↗</span></a>
+    <a class="st-pop-item" href="/privacy/" target="_blank" rel="noopener"><span>Privacy Policy</span><span>↗</span></a>
+    <a class="st-pop-item" href="/notices/" target="_blank" rel="noopener"><span>Open-Source Notices</span><span>↗</span></a>
+    <div class="st-pop-sep"></div>
+    <button class="st-pop-item" id="stEditProfileBtn"><span>Edit Profile</span><span>›</span></button>
+    <button class="st-pop-item" id="stWorkspaceSyncBtn"><span>Sync Presets &amp; Favorites</span><span>↻</span></button>
+    <button class="st-pop-item" id="stRevokeDevicesBtn"><span>Sign Out Other Devices</span><span>›</span></button>
+    <button class="st-pop-item" id="stOpenTrashBtn"><span>Trash &amp; Restore</span><span id="stTrashBadge" style="opacity:0.75;">0</span></button>
+    <button class="st-pop-item" id="stExportDataBtn"><span>Download My Data (ZIP)</span><span>↓</span></button>
+    <button class="st-pop-item" id="stDeleteAccountBtn" style="color:#F87171;"><span>Delete Account</span><span>›</span></button>
+    <div class="st-pop-sep"></div>
+    <button class="st-pop-item" id="stSignInOutBtn"><span id="stSignInOutLbl">Sign In</span></button>
+  </div>
+
+  <div class="st-pop" id="stEdMorePop" style="top:54px;right:14px;">
+    <button class="st-pop-item" id="stCopySettingsBtn"><span>Copy settings</span></button>
+    <button class="st-pop-item" id="stPasteSettingsBtn"><span>Paste settings</span></button>
+    <div class="st-pop-sep"></div>
+    <button class="st-pop-item" id="stSavePresetBtn"><span>Create preset</span></button>
+    <button class="st-pop-item" id="stExportBorderBtn"><span>Export with white border</span></button>
+    <button class="st-pop-item" id="stExportPngBtn"><span>Export lossless PNG</span></button>
+  </div>
+
+  <!-- CeloraPRO 2-Column Branded Auth Card -->
+  <div class="modal-bg" id="stAuthModal">
+    <div class="celora-card-modal">
+      <div class="celora-card-visual">
+        <picture><source type="image/webp" srcset="/static/celora-auth-showcase.webp" /><img src="./celora-auth-showcase.jpg" alt="CeloraPRO Studio" width="864" height="1152" decoding="async" /></picture>
+        <div class="celora-card-vbody">
+          <div class="celora-card-badge">
+            <span id="stAuthMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
+            <span>CeloraPRO Studio</span>
+          </div>
+          <div style="font-family:var(--font-display);font-size:22px;font-weight:700;line-height:1.15;margin-bottom:6px;">Your Creative Darkroom.</div>
+          <div style="font-size:12.5px;color:#C7C7D1;line-height:1.45;">Sign in to unlock Celora AI Photo Styles, synced Cloud Gallery, and CeloraPRO creative tools.</div>
+        </div>
+      </div>
+      <form class="celora-card-form" id="stAuthForm" autocomplete="on" novalidate>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <strong style="font-size:19px;font-family:var(--font-display);" id="stAuthTitle">Sign in to CeloraPRO</strong>
+          <button id="stAuthCloseBtn" type="button" style="color:var(--muted);font-size:16px;display:none;" title="Close">✕</button>
+          <a id="stAuthHomeLink" href="/" style="font-size:12.5px;color:var(--muted);">← Home</a>
+        </div>
+        <div id="stAuthErr" style="color:#F87171;font-size:12.5px;margin-bottom:8px;min-height:16px;"></div>
+        <input class="field" id="stAuthName" name="name" placeholder="Full name" aria-label="Full name" style="display:none;" autocomplete="name" />
+        <input class="field" id="stAuthEmail" name="username" type="email" placeholder="Email address" aria-label="Email address" autocomplete="username" />
+        <input class="field" id="stAuthPass" name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" />
+        <div id="stAuthOtpRow" style="display:none;gap:8px;margin-bottom:10px;">
+          <input class="field" id="stAuthOtp" placeholder="6-digit email code" aria-label="6-digit email code" inputmode="numeric" style="margin:0;flex:1;" autocomplete="one-time-code" />
+          <button class="pill-btn ghost" id="stSendOtpBtn" type="button">Send code</button>
+        </div>
+        <label id="stAuthConsentRow" style="display:none;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:2px 0 12px;cursor:pointer;">
+          <input type="checkbox" id="stAuthConsent" style="margin-top:2px;accent-color:var(--blue);" />
+          <span>I accept Celora's <a href="/terms/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Terms &amp; Conditions</a> and acknowledge the <a href="/privacy/" target="_blank" style="color:var(--blue-hi);text-decoration:underline;">Privacy Policy</a>.</span>
+        </label>
+        <button class="pill-btn" id="stAuthSubmitBtn" type="button" style="width:100%;justify-content:center;padding:11px;">Sign In</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;">
+          <button id="stAuthToggleBtn" type="button" style="color:var(--blue-hi);">Create a new account</button>
+          <button id="stAuthForgotBtn" type="button" style="color:var(--muted);">Forgot password?</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CeloraPRO Feature Showcase & Waitlist Gate Card -->
+  <div class="modal-bg" id="stProModal">
+    <div class="celora-card-modal">
+      <div class="celora-card-visual">
+        <picture><source type="image/webp" srcset="/static/celora-pricing-showcase.webp" /><img src="./celora-pricing-showcase.jpg" alt="CeloraPRO Features" width="960" height="540" decoding="async" loading="lazy" /></picture>
+        <div class="celora-card-vbody">
+          <div class="celora-card-badge">
+            <span id="stProMascot" style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;"></span>
+            <span>CeloraPRO</span>
+          </div>
+          <div style="font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.15;margin-bottom:6px;">Unlock the Full Darkroom &amp; Pro AI.</div>
+          <div style="font-size:12px;color:#C7C7D1;">Free accounts include Celora AI Photo Styles on Web and full Darkroom editing on CeloraPRO Mobile.</div>
+        </div>
+      </div>
+      <div class="celora-card-form">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span class="pro-pill-tag">CELORAPRO EXCLUSIVE</span>
+          <button id="stProCloseBtn" style="color:var(--muted);font-size:16px;" aria-label="Close">✕</button>
+        </div>
+        <h3 style="margin:6px 0 4px;font-family:var(--font-display);font-size:20px;" id="stProTitle">Upgrade to CeloraPRO</h3>
+        <p style="margin:0;font-size:12.5px;color:var(--muted);" id="stProSubtitle">Web Photo Darkroom, Presets, Crop, and Unlimited HD AI Styles are reserved for CeloraPRO members.</p>
+        <ul class="pro-feature-list">
+          <li>Full Web Darkroom (Light, Curves, 8-Color HSL, 3-Wheel Grading)</li>
+          <li>Unlimited HD AI Photo Styles</li>
+          <li>Custom Presets, Split Wipe, &amp; Lossless Full-Res Export</li>
+          <li>7-Day High-Speed Cloud Gallery Sync across Web &amp; Mobile</li>
+        </ul>
+        <input class="field" id="stProWaitEmail" type="email" placeholder="Your email for early Pro access" aria-label="Email for early Pro access" />
+        <button class="pill-btn" id="stProWaitBtn" style="width:100%;justify-content:center;padding:11px;">Join CeloraPRO Waitlist</button>
+        <div id="stProWaitMsg" style="font-size:12px;color:var(--success);margin-top:8px;min-height:16px;text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom CeloraPRO Save Preset Card (replaces browser prompt) -->
+  <div class="modal-bg" id="stPresetModal">
+    <div class="modal-card" style="max-width:380px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;"><span class="pro-pill-tag">PRESET</span><strong style="font-size:16px;font-family:var(--font-display);">Save CeloraPRO Preset</strong></div>
+        <button id="stPresetCloseBtn" style="color:var(--muted);" aria-label="Close">✕</button>
+      </div>
+      <input class="field" id="stPresetNameInput" placeholder="e.g. Moody Cinema" aria-label="Preset name" />
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button class="pill-btn ghost" id="stPresetCancelBtn" type="button">Cancel</button>
+        <button class="pill-btn" id="stPresetConfirmBtn" type="button">Save Preset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shortcuts Modal -->
+  <div class="modal-bg" id="stShortcutsModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;"><span class="pro-pill-tag">SHORTCUTS</span><strong style="font-size:16px;font-family:var(--font-display);">Keyboard Shortcuts</strong></div>
+        <button id="stShortcutsClose" style="color:var(--muted);" aria-label="Close">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px 16px;font-size:13px;color:#C7C7D1;">
+        <span>Undo / Redo</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+Z / Ctrl+Shift+Z</code>
+        <span>Hold for Before / After</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">\</code>
+        <span>Toggle Split Wipe</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Shift+S</code>
+        <span>Edit / Presets / Crop / AI</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">E / P / C / A</code>
+        <span>Masking / Object Remove</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">M / R</code>
+        <span>Zoom In / Out / Reset</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">+ / - / 0</code>
+        <span>Paste Photo from Clipboard</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+V</code>
+        <span>Smart Export / Redo</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Ctrl+E / Ctrl+Y</code>
+        <span>Reset Any Slider</span><code style="font-family:var(--font-mono);color:var(--blue-hi);">Double-Click</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- Referral Rewards Modal (Drop 2) -->
+  <div class="modal-bg" id="stReferralModal">
+    <div class="modal-card" style="max-width:420px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;"><span class="pro-pill-tag" style="background:rgba(245,158,11,0.2);color:#FDE68A;">REWARDS</span><strong style="font-size:16px;font-family:var(--font-display);">Invite Friends, Earn Pro</strong></div>
+        <button id="stReferralClose" style="color:var(--muted);" aria-label="Close">✕</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Share your invite link. When a friend signs up or redeems your code, you <strong>both unlock +3 days of Celora PRO</strong> automatically.</p>
+      <div class="celora-ref-card">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#CBD5E1;">
+          <span>Your Referral Code</span>
+          <span id="stRefCountLbl" style="color:#FDE68A;font-weight:600;">0 friends invited</span>
+        </div>
+        <div class="celora-ref-code-row">
+          <span class="celora-ref-code" id="stRefCodeVal">--------</span>
+          <button class="pill-btn" id="stCopyRefBtn" style="padding:5px 12px;font-size:12px;">Copy Invite Link</button>
+        </div>
+      </div>
+      <div id="stRefRedeemWrap" style="margin-top:12px;">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Have a friend's referral code?</div>
+        <div style="display:flex;gap:8px;">
+          <input class="field" id="stRefRedeemInput" placeholder="e.g. CL8F4K2A" aria-label="Referral code" style="margin:0;text-transform:uppercase;" />
+          <button class="pill-btn ghost" id="stRefRedeemBtn" style="white-space:nowrap;">Redeem</button>
+        </div>
+        <div id="stRefRedeemMsg" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Multi-Select Cloud Delete Bar -->
+  <div class="cm-select-bar" id="stSelectBar">
+    <span class="cm-select-count" id="stSelectCountLbl">0 selected</span>
+    <button type="button" class="cm-sb-btn" id="stSelectAllBtn">Select All</button>
+    <button type="button" class="cm-sb-btn" id="stCollageSelectedBtn" disabled title="Create a 2-4 photo collage">Collage</button>
+    <button type="button" class="cm-sb-btn" id="stPasteSelectedBtn" disabled title="Apply copied editor settings to selected photos">Paste Edits</button>
+    <button type="button" class="cm-sb-btn save" id="stSaveSelectedBtn" disabled>Save Selected</button>
+    <button type="button" class="cm-sb-btn" id="stZipSelectedBtn" disabled title="Export selected as one .zip">ZIP</button>
+    <button type="button" class="cm-sb-btn danger" id="stDeleteSelectedBtn" disabled>Delete Selected</button>
+    <button type="button" class="cm-sb-btn" id="stSelectCancelBtn">Cancel</button>
+  </div>
+
+  <!-- Confirm Permanent Cloud Delete Modal -->
+  <div class="modal-bg" id="stDeleteConfirmModal">
+    <div class="modal-card" style="max-width:390px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="font-size:16px;font-family:var(--font-display);color:#F87171;">Delete Selected Items?</strong>
+        <button id="stDelConfirmClose" style="color:var(--muted);" aria-label="Close">✕</button>
+      </div>
+      <p id="stDelConfirmText" style="font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.5;">Selected cloud items will be permanently deleted from your private Cloud storage and cannot be undone.</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="pill-btn ghost" id="stDelCancelBtn">Keep Items</button>
+        <button class="pill-btn" id="stDelConfirmBtn" style="background:#EF4444;border-color:#EF4444;">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="st-toast" id="stToast" role="status" aria-live="polite"></div>
+
+
+  <!-- Typed-Confirmation Delete Account Modal (Data-Loss Control #10) -->
+  <div class="modal-bg" id="stDeleteAccModal" role="dialog" aria-modal="true" aria-labelledby="stDelAccTitle">
+    <div class="celora-card-modal" style="max-width:420px;grid-template-columns:1fr;padding:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong id="stDelAccTitle" style="font-size:18px;color:#F87171;">Delete Account Permanently</strong>
+        <button id="stDelAccCloseBtn" type="button" style="color:var(--muted);font-size:16px;" aria-label="Close">✕</button>
+      </div>
+      <p style="font-size:13px;color:#C7C7D1;line-height:1.55;margin:0 0 12px;">This permanently deletes your Celora account, settings, and all cloud creations. This action cannot be undone.</p>
+      <label for="stDelAccInput" style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Type <strong style="color:#fff;">DELETE</strong> to confirm:</label>
+      <input class="field" id="stDelAccInput" type="text" placeholder="Type DELETE" autocomplete="off" />
+      <div id="stDelAccErr" style="color:#F87171;font-size:12px;min-height:16px;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="pill-btn ghost" id="stDelAccCancelBtn" type="button">Cancel</button>
+        <button class="pill-btn" id="stDelAccConfirmBtn" type="button" disabled style="background:#EF4444;opacity:0.45;">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Soft-Delete Cloud Trash & Restore Modal (Data-Loss Control #11) -->
+  <div class="modal-bg" id="stTrashModal" role="dialog" aria-modal="true" aria-labelledby="stTrashTitle">
+    <div class="celora-card-modal" style="max-width:560px;grid-template-columns:1fr;padding:24px;max-height:82vh;overflow:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <strong id="stTrashTitle" style="font-size:18px;">Cloud Trash &amp; Restore</strong>
+          <div style="font-size:12px;color:var(--muted);">Deleted cloud creations stay restorable for 7 days before permanent purge.</div>
+        </div>
+        <button id="stTrashCloseBtn" type="button" style="color:var(--muted);font-size:16px;" aria-label="Close">✕</button>
+      </div>
+      <div id="stTrashList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:12px 0;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+        <button class="pill-btn ghost" id="stTrashEmptyBtn" type="button" style="color:#F87171;">Empty Trash</button>
+        <button class="pill-btn ghost" id="stTrashDoneBtn" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/celora-ui-kit.js" defer></script>
+  <script src="./js/celora-text-studio.js" defer></script>
+  <script src="./js/celora-pro-engine.js" defer></script>
+  <script src="./js/celora-motion.js" defer></script>
+  <script src="./js/vendor/lottie_light.min.js" defer></script>
+  <script src="./js/celora-lottie.js" defer></script>
+  <script src="./js/celora-studio-app.js" defer></script>
+
+  <!-- Drop A #8: Studio Quick Command Palette (Ctrl+K) -->
+  <div id="stCmdBackdrop" class="st-cmd-backdrop" aria-hidden="true">
+    <div class="st-cmd-dialog" role="dialog" aria-label="Studio Command Palette">
+      <input id="stCmdInput" class="st-cmd-input" type="text" aria-label="Command palette search" placeholder="Jump to view, upload media, sync cloud, or shortcuts..." />
+      <div id="stCmdList" class="st-cmd-list"></div>
+    </div>
+  </div>
+  <script src="./js/celora-shared-fx.js" defer></script>
+  <script src="./js/celora-theme.js" defer></script>
+  <script src="./js/celora-micro.js" defer></script>
+  <script src="./celora-desktop-bridge.js" defer></script>
+</body>
+</html>

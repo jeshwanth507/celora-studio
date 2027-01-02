@@ -1,19 +1,19 @@
 /* CeloraPRO Web Studio v2.0 — Obsidian Desktop Workspace */
 @font-face {
   font-family: 'Clash Display';
-  src: url('/static/fonts/ClashDisplay-Variable.woff2') format('woff2');
+  src: url('../fonts/ClashDisplay-Variable.woff2') format('woff2');
   font-weight: 400 700;
   font-display: swap;
 }
 @font-face {
   font-family: 'General Sans';
-  src: url('/static/fonts/GeneralSans-Variable.woff2') format('woff2');
+  src: url('../fonts/GeneralSans-Variable.woff2') format('woff2');
   font-weight: 400 700;
   font-display: swap;
 }
 @font-face {
   font-family: 'JetBrains Mono';
-  src: url('/static/fonts/JetBrainsMono-Variable.woff2') format('woff2');
+  src: url('../fonts/JetBrainsMono-Variable.woff2') format('woff2');
   font-weight: 400 600;
   font-display: swap;
 }

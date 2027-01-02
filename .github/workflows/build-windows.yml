@@ -1,0 +1,118 @@
+name: Build Celora Windows Desktop App
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - 'assets/static/**'
+      - 'scripts/sync_shared_assets.py'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify shared Web/Mobile/Desktop assets are in sync
+        run: python scripts/sync_shared_assets.py --check
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify Desktop JavaScript syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem desktop/www/*.js, desktop/www/js/*.js | ForEach-Object {
+            Write-Host "node --check $($_.FullName)"
+            node --check $_.FullName
+          }
+
+      - name: Install Tauri CLI dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo & Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Configure Tauri updater signing (when secrets are set)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          $confPath = "desktop/src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:TAURI_UPDATER_PUBKEY) {
+            Write-Host "Updater secrets detected: enabling signed updater artifacts & latest.json"
+            $conf.bundle.createUpdaterArtifacts = $true
+            $conf.plugins.updater.pubkey = $env:TAURI_UPDATER_PUBKEY.Trim()
+          } else {
+            Write-Host "No TAURI_SIGNING_PRIVATE_KEY/TAURI_UPDATER_PUBKEY secrets yet: building NSIS (.exe) & MSI (.msi) without updater signatures."
+            $conf.bundle.createUpdaterArtifacts = $false
+            $conf.plugins.updater.pubkey = ""
+          }
+          $conf | ConvertTo-Json -Depth 12 | Set-Content -Path $confPath -Encoding UTF8
+
+      - name: Build Windows NSIS (.exe) & MSI (.msi) Installers
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tagName: v__VERSION__
+          releaseName: Celora Studio v__VERSION__ (Windows)
+          releaseBody: |
+            ## Celora Studio for Windows (v__VERSION__)
+            - **100% Offline Darkroom & Pro Text Studio** (all 59 fonts bundled locally, 15 kinetic animations, Static PNG & Animated GIF89a export)
+            - **Online AI Studio** connected to `https://celorastudio.qd.je`
+            - **Native Windows Integration:** Open With (`.jpg/.png/.webp`), single-instance window reuse, fast `Ctrl+V` paste, native Save As dialog, custom Ivory Lime titlebar, Windows Credential Manager auth
+            - **Installers:** `currentUser` NSIS `.exe` (no admin UAC prompt) and `.msi`
+          releaseDraft: true
+          prerelease: false
+
+      - name: Generate SHA-256 checksums for installers
+        shell: pwsh
+        run: |
+          $outDir = "desktop/src-tauri/target/release/bundle"
+          $files = Get-ChildItem -Path $outDir -Recurse -Include *.exe,*.msi,*.sig | Sort-Object Name
+          $lines = @()
+          foreach ($f in $files) {
+            $h = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $lines += "$h  $($f.Name)"
+          }
+          $lines | Set-Content -Path "$outDir/SHA256SUMS.txt" -Encoding UTF8
+          Get-Content "$outDir/SHA256SUMS.txt"
+
+      - name: Upload Windows Installer Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: celora-studio-windows-installers
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/nsis/*.sig
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/msi/*.sig
+            desktop/src-tauri/target/release/bundle/SHA256SUMS.txt
+          if-no-files-found: error

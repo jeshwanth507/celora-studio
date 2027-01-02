@@ -22,9 +22,22 @@
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
   }
 
+  const DESKTOP_MODE = Boolean(typeof window !== 'undefined' && window.CELORA_DESKTOP);
+  const API_BASE = (typeof window !== 'undefined' && window.CELORA_API_BASE)
+    ? String(window.CELORA_API_BASE).replace(/\/+$/, '')
+    : '';
+  function resolveApiUrl(url) {
+    if (API_BASE && typeof url === 'string' && url.startsWith('/')) return API_BASE + url;
+    return url;
+  }
+
   async function celoraFetch(url, opts, timeoutMs) {
+    url = resolveApiUrl(url);
+    if (DESKTOP_MODE && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('Offline mode — AI & cloud features require an internet connection. Darkroom & Text Studio work 100% offline.');
+    }
     opts = Object.assign({}, opts || {});
-    if (!opts.credentials) opts.credentials = 'include'; // #15 cookie session
+    if (!opts.credentials) opts.credentials = DESKTOP_MODE ? 'omit' : 'include';
     opts.headers = Object.assign({}, opts.headers || {});
     if (!opts.headers['X-User-Timezone']) opts.headers['X-User-Timezone'] = celoraTimezone();
     const method = ((opts && opts.method) || 'GET').toUpperCase();
@@ -502,15 +515,27 @@
         syncProEngineUI();
         syncDrop1BrandUI();
         mountMascots();
-        document.body.classList.add('studio-locked');
-        openAuthModal('login', true);
+        if (DESKTOP_MODE) {
+          document.body.classList.remove('studio-locked');
+          if ($('stAccName')) $('stAccName').textContent = 'Local Studio';
+          if ($('stAccEmail')) $('stAccEmail').textContent = 'Offline Darkroom ready · Sign in for AI';
+        } else {
+          document.body.classList.add('studio-locked');
+          openAuthModal('login', true);
+        }
       }
     } catch (_) {
       // Network failure: hide the previous library in-memory, but keep
       // local stores/drafts until we know the session is really gone.
       clearWebUserState({ localStores: false });
-      document.body.classList.add('studio-locked');
-      openAuthModal('login', true);
+      if (DESKTOP_MODE) {
+        document.body.classList.remove('studio-locked');
+        if ($('stAccName')) $('stAccName').textContent = 'Offline Darkroom';
+        if ($('stAccEmail')) $('stAccEmail').textContent = 'Offline · Connect internet for AI';
+      } else {
+        document.body.classList.add('studio-locked');
+        openAuthModal('login', true);
+      }
     }
   }
 
@@ -4672,18 +4697,24 @@
         return;
       }
       const url = app.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const devName = DESKTOP_MODE ? 'Celora Studio Windows' : 'CeloraPRO Web Studio';
       const body = app.authMode === 'register'
-        ? { fullname: name, email, password, otp_code: otp, accepted_terms: true, device_name: 'CeloraPRO Web Studio' }
-        : { email, password, device_name: 'CeloraPRO Web Studio' };
-      const res = await fetch(url, {
+        ? { fullname: name, email, password, otp_code: otp, accepted_terms: true, device_name: devName }
+        : { email, password, device_name: devName };
+      const res = await celoraFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        credentials: DESKTOP_MODE ? 'omit' : 'include',
         body: JSON.stringify(body),
       });
       const data = await safeJson(res);
       if (!res.ok || !data.ok) throw new Error(data.error || 'Authentication failed');
-      if (data.token) app.token = data.token; // memory only (#15), never stored
+      if (data.token) {
+        app.token = data.token; // memory only (#15) on Web; Windows Credential Manager on Desktop
+        if (DESKTOP_MODE && window.CeloraDesktop && window.CeloraDesktop.saveToken) {
+          window.CeloraDesktop.saveToken(data.token);
+        }
+      }
       $('stAuthModal').classList.remove('open');
       document.body.classList.remove('studio-locked');
       await fetchAuthAndCloud();
@@ -5281,7 +5312,7 @@
       if (!email) return ($('stAuthErr').textContent = 'Enter your email first');
       try {
         const ep = app.authMode === 'forgot' ? '/api/auth/forgot-password' : '/api/auth/send-otp';
-        const res = await fetch(ep, {
+        const res = await celoraFetch(ep, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
         });
         const data = await safeJson(res);
@@ -5767,6 +5798,20 @@
     }
   }
 
+  // v2.2.0: Desktop bridge hooks (Windows Tauri v2)
+  window.CeloraStudioHooks = {
+    ingestFiles: (files) => ingestFiles(files),
+    setAuthToken: (tok) => {
+      app.token = tok ? String(tok) : '';
+    },
+    refreshAuth: () => fetchAuthAndCloud(),
+    openAuthModal: (mode) => openAuthModal(mode || 'login', false),
+    toast: (msg) => showToast(msg),
+    getActiveCanvas: () => $('stCanvas'),
+  };
+  if (DESKTOP_MODE) {
+    document.body.classList.remove('studio-locked');
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
@@ -5876,7 +5921,7 @@ if (typeof navigator !== 'undefined' && navigator.onLine === false) {
 }
 
 /* P2 #53: Register Celora Studio PWA Service Worker for offline darkroom shell */
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if (!window.CELORA_DESKTOP && 'serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });

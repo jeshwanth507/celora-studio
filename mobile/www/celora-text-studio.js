@@ -186,7 +186,7 @@
   var _loadingFullPromises = {};
 
   function loadPreviewFont(meta) {
-    if (!meta || meta.local || _loadedPreviewIds[meta.id]) return;
+    if (!meta || meta.local || global.CELORA_OFFLINE_FONTS || _loadedPreviewIds[meta.id]) return;
     if (typeof document === 'undefined' || !document.head) return;
     _loadedPreviewIds[meta.id] = true;
     var w = pickClosestWeight(meta, 600);
@@ -234,7 +234,7 @@
         });
       }
 
-      if (meta.local) {
+      if (meta.local || global.CELORA_OFFLINE_FONTS) {
         waitFontFace();
         return;
       }

@@ -51,7 +51,7 @@ jobs:
 
       - name: Verify JavaScript syntax (Web & Mobile)
         run: |
-          for f in $(find assets/static/js mobile/www -name '*.js' -not -path '*/vendor/*'); do echo "node --check $f"; node --check "$f"; done
+          for f in $(find assets/static/js mobile/www desktop/www -name '*.js' -not -path '*/vendor/*'); do echo "node --check $f"; node --check "$f"; done
           node --check assets/static/sw.js
 
       - name: Verify shared Web/Mobile assets are in sync

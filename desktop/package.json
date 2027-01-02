@@ -1,0 +1,14 @@
+{
+  "name": "celora-studio-desktop",
+  "version": "2.2.0",
+  "private": true,
+  "description": "Celora Studio Windows Desktop App (100% Offline Darkroom + Pro Text Studio + Online AI)",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}
