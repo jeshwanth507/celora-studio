@@ -3,7 +3,7 @@
    is capped with oldest-first eviction so showcase/sample images cannot
    grow it without bound, and offline fallbacks match the exact URL —
    never search-insensitive matching, which could serve a stale versioned asset. */
-const CACHE_NAME = "celora-studio-v27";
+const CACHE_NAME = "celora-studio-v28";
 const RUNTIME_CACHE = "celora-runtime-v1";
 const RUNTIME_MAX_ENTRIES = 60;
 const RUNTIME_MAX_BYTES = 8 * 1024 * 1024;
@@ -15,9 +15,11 @@ const STATIC_ASSETS = [
   "/static/css/celora-shared-fx.css",
   "/static/css/celora-micro.css",
   "/static/css/celora-ivory-lime.css",
+  "/static/css/celora-text-studio.css",
   "/static/js/celora-micro.js",
   "/static/js/celora-theme.js",
   "/static/js/celora-ui-kit.js",
+  "/static/js/celora-text-studio.js",
   "/static/js/celora-pro-engine.js",
   "/static/js/celora-motion.js",
   "/static/js/celora-studio-app.js",

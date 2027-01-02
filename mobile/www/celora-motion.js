@@ -88,16 +88,22 @@
     document.addEventListener('pointerdown', (ev) => {
       const t = ev.target && ev.target.closest && ev.target.closest('.t1-btn, .dock-btn, .chip-btn, .ed-chip-btn, .thumb-item, .start-tile, .style-card, .icon-btn, .celora-filter-chip');
       if (t) {
+        const pid = ev.pointerId;
         t.classList.add('cm-pressed');
-        const up = () => { t.classList.remove('cm-pressed'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
-        window.addEventListener('pointerup', up, { once: true });
-        window.addEventListener('pointercancel', up, { once: true });
+        const up = (uev) => {
+          if (uev && uev.pointerId !== undefined && pid !== undefined && uev.pointerId !== pid) return;
+          t.classList.remove('cm-pressed');
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+        };
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
       }
     }, { passive: true });
 
     document.addEventListener('click', (ev) => {
       const fav = ev.target && ev.target.closest && ev.target.closest('.celora-fav-btn');
-      if (fav) {
+      if (fav && !window.celoraBurst) {
         fav.classList.remove('cm-star-burst');
         void fav.offsetWidth;
         fav.classList.add('cm-star-burst');
@@ -324,14 +330,21 @@
       });
 
       var drag = null;
+      var animTimer = 0;
+      function clearAnimTimer() {
+        if (animTimer) { clearTimeout(animTimer); animTimer = 0; }
+      }
       function resetPanel() {
+        clearAnimTimer();
         panel.classList.remove('cm-dragging');
         panel.style.transform = '';
         panel.style.transition = '';
         backdrop.style.opacity = '';
       }
       function closePanel(animated) {
+        clearAnimTimer();
         var finish = function () {
+          animTimer = 0;
           backdrop.querySelectorAll('video').forEach(function (v) {
             try { v.pause(); } catch (e) {}
           });
@@ -340,33 +353,36 @@
         };
         if (animated && !reduced()) {
           panel.style.transition =
-            'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)';
+            'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
           panel.style.transform = 'translateY(105%)';
-          setTimeout(finish, 300);
+          animTimer = setTimeout(finish, 260);
         } else {
           finish();
         }
       }
       function snapBack() {
+        clearAnimTimer();
         if (reduced()) { resetPanel(); return; }
         panel.classList.remove('cm-dragging');
         panel.style.transition =
-          'transform 0.42s var(--cm-spring-linear, cubic-bezier(0.22,1.12,0.36,1))';
+          'transform 0.28s var(--cm-spring-linear, cubic-bezier(0.22,1.12,0.36,1))';
         panel.style.transform = 'translateY(0)';
         backdrop.style.opacity = '';
-        setTimeout(resetPanel, 440);
+        animTimer = setTimeout(resetPanel, 300);
       }
 
       grabZones.forEach(function (zone) {
         zone.addEventListener('pointerdown', function (ev) {
+          if (drag) return;
           if (ev.pointerType === 'mouse' && ev.button !== 0) return;
           if (ev.target.closest &&
               ev.target.closest('button, input, select, textarea, a, ' +
                                 '[role="switch"], .set-row')) return;
+          clearAnimTimer();
           drag = {
             id: ev.pointerId, startY: ev.clientY, dy: 0,
             samples: [{ y: ev.clientY, t: performance.now() }],
-            ticked: false,
+            ticked: false, raf: 0,
           };
           panel.classList.add('cm-dragging');
           panel.style.transition = 'none';
@@ -377,10 +393,6 @@
           var raw = ev.clientY - drag.startY;
           // Rubber-band resistance when pulling up.
           drag.dy = raw < 0 ? Math.max(-24, raw * 0.25) : raw;
-          panel.style.transform = 'translateY(' + drag.dy + 'px)';
-          var h = panel.offsetHeight || 1;
-          backdrop.style.opacity =
-            String(Math.max(0.35, 1 - Math.max(0, drag.dy) / h * 0.7));
           var now = performance.now();
           drag.samples.push({ y: ev.clientY, t: now });
           while (drag.samples.length > 2 &&
@@ -391,9 +403,20 @@
           } else if (drag.dy < 70) {
             drag.ticked = false;
           }
+          if (!drag.raf) {
+            drag.raf = requestAnimationFrame(function () {
+              if (!drag) return;
+              drag.raf = 0;
+              panel.style.transform = 'translateY(' + drag.dy + 'px)';
+              var h = panel.offsetHeight || 1;
+              backdrop.style.opacity =
+                String(Math.max(0.35, 1 - Math.max(0, drag.dy) / h * 0.7));
+            });
+          }
         });
         var endDrag = function (ev) {
           if (!drag || ev.pointerId !== drag.id) return;
+          if (drag.raf) { cancelAnimationFrame(drag.raf); drag.raf = 0; }
           var dy = drag.dy;
           var first = drag.samples[0];
           var last = drag.samples[drag.samples.length - 1];

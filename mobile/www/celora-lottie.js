@@ -63,7 +63,7 @@
     instances.push(entry);
 
     loadData(src).then(function (data) {
-      if (!data) { el.dataset.celoraLottieMounted = ''; return; }
+      if (!data || !el.isConnected) { el.dataset.celoraLottieMounted = ''; return; }
       try {
         entry.anim = global.lottie.loadAnimation({
           container: el,

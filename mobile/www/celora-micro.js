@@ -171,9 +171,10 @@
     if (b && /save|share|download|export/i.test(b.id + ' ' + b.textContent)) lastSaveBtn = b;
   }, true);
   function celebrate() {
-    var b = lastSaveBtn; if (!b || reduced()) return;
+    var b = lastSaveBtn; if (!b || !b.isConnected || reduced()) return;
+    var r = b.getBoundingClientRect(); if (!r.width && !r.height) return;
     b.classList.remove('cm-pulse'); void b.offsetWidth; b.classList.add('cm-pulse');
-    var r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     for (var i = 0; i < 10; i++) {
       var s = document.createElement('span'); s.className = 'cm-spark';
       var a = (i / 10) * Math.PI * 2;
@@ -222,7 +223,8 @@
   function icons() {
     document.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('button');
-      if (b && /fav|heart|play|pause/i.test(b.id + ' ' + (b.getAttribute('aria-label') || '') + ' ' + b.className)) {
+      if (!b || b.classList.contains('celora-fav-btn')) return;
+      if (/fav|heart|play|pause/i.test(b.id + ' ' + (b.getAttribute('aria-label') || '') + ' ' + b.className)) {
         b.classList.remove('cm-icon-swap'); void b.offsetWidth; b.classList.add('cm-icon-swap');
       }
     });
@@ -232,11 +234,15 @@
   function masks() {
     ['stSplitOverlay'].forEach(function (id) {
       var el = $(id); if (!el) return;
+      var wasVis = false;
       new MutationObserver(function () {
-        if (reduced() || el.classList.contains('cm-mask-reveal')) return;
+        var isVis = el.style.display !== 'none' && !el.hidden && el.offsetWidth > 0;
+        var justOpened = !wasVis && isVis;
+        wasVis = isVis;
+        if (!justOpened || reduced() || el.classList.contains('cm-mask-reveal')) return;
         el.classList.add('cm-mask-reveal');
         setTimeout(function () { el.classList.remove('cm-mask-reveal'); }, 650);
-      }).observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+      }).observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
       el.addEventListener('pointerdown', function () { el.classList.remove('cm-mask-reveal'); });
     });
   }

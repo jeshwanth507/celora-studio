@@ -784,7 +784,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 .celora-filter-chip.active {
   background: rgba(244, 201, 93, 0.2);
@@ -981,10 +981,10 @@ body.celora-is-pro .celora-pro-micro-badge {
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   display: flex; align-items: flex-start; justify-content: center;
   padding: 13vh 16px 24px;
-  opacity: 0; pointer-events: none;
-  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0; pointer-events: none; visibility: hidden;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.22s ease;
 }
-.st-cmd-backdrop.open { opacity: 1; pointer-events: auto; }
+.st-cmd-backdrop.open { opacity: 1; pointer-events: auto; visibility: visible; }
 .st-cmd-dialog {
   width: 100%; max-width: 520px;
   border-radius: 18px;
@@ -993,7 +993,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
   overflow: hidden;
   transform: translateY(14px) scale(0.97);
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .st-cmd-backdrop.open .st-cmd-dialog { transform: translateY(0) scale(1); }
 .st-cmd-input {
@@ -1022,7 +1022,7 @@ body.celora-is-pro .celora-pro-micro-badge {
   transition: background 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
 }
 .st-view.active {
-  animation: stViewGlide 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stViewGlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes stViewGlide {
   from { opacity: 0; transform: translateY(10px); }

@@ -1952,7 +1952,65 @@
         renderState = Engine.cloneState(ed.state);
         renderState.crop = { x: 0, y: 0, w: 1, h: 1 };
       }
-      Engine.renderToCanvas(ed.img, $('editorCanvas'), renderState, { maxDim, showOriginal: !!showOriginal, blendOriginal: ed.blendOriginal });
+      const animT = (!showOriginal && (ed._textAnimPlaying || ed._textAnimScrubMs != null))
+        ? (ed._textAnimScrubMs != null ? ed._textAnimScrubMs : (performance.now() - (ed._textAnimStartMs || 0)))
+        : null;
+      Engine.renderToCanvas(ed.img, $('editorCanvas'), renderState, {
+        maxDim,
+        showOriginal: !!showOriginal,
+        blendOriginal: ed.blendOriginal,
+        animTimeMs: animT,
+        forceAnimate: !!ed._textAnimPlaying || ed._textAnimScrubMs != null,
+        onAsyncReady: () => scheduleRender(false),
+      });
+      if (!showOriginal && window.CeloraTextStudio && ed.state.textOverlays && ed.state.textOverlays.length) {
+        const cv = $('editorCanvas');
+        if (!ed._ctsCanvasCtrl) {
+          ed._ctsCanvasCtrl = window.CeloraTextStudio.attachCanvasInteraction({
+            canvas: cv,
+            getState: () => ed.state,
+            getActiveIndex: () => (ed._activeTextIdx != null ? ed._activeTextIdx : 0),
+            setActiveIndex: (i) => { ed._activeTextIdx = i; },
+            onCommitUndo: () => pushUndo(),
+            onChange: (commit) => { scheduleRender(!!commit); if (commit && ed._ctsPanelApi) ed._ctsPanelApi.refresh(); },
+            onDoubleTapEdit: (idx) => {
+              const ov = ed.state.textOverlays[idx];
+              if (!ov) return;
+              pushUndo();
+              window.CeloraTextStudio.openInlineEditor(ov.text, (val) => {
+                ov.text = val;
+                scheduleRender(false);
+              }, () => {
+                if (ed._ctsPanelApi) ed._ctsPanelApi.refresh();
+                scheduleRender(true);
+              });
+            },
+          });
+        }
+        const aIdx = ed._activeTextIdx != null ? ed._activeTextIdx : (ed.state.textOverlays.length - 1);
+        const activeOv = ed.state.textOverlays[aIdx];
+        if (activeOv && !ed._textAnimPlaying && ed.tier1 === 'effects' && ed.effectsTab === 'text') {
+          const ctx2 = cv.getContext('2d');
+          const norm = window.CeloraTextStudio.normalizeOverlay(activeOv);
+          const fontPx = Math.max(12, Math.round((norm.size / 1000) * Math.min(cv.width, cv.height) * 1.45));
+          ctx2.save();
+          const fMeta = window.CeloraTextStudio.resolveFontMeta(norm.font);
+          ctx2.font = (norm.italic && fMeta.italic ? 'italic ' : '') + norm.fontWeight + ' ' + fontPx + 'px "' + fMeta.family + '", ' + fMeta.fallback;
+          const lines = (norm.uppercase ? norm.text.toUpperCase() : norm.text).split('\n');
+          let maxW = 0;
+          lines.forEach((l) => { maxW = Math.max(maxW, ctx2.measureText(l).width); });
+          ctx2.restore();
+          const padX = fontPx * norm.bgPadding;
+          const padY = fontPx * (norm.bgPadding * 0.52);
+          window.CeloraTextStudio.drawSelectionHandles(ctx2, {
+            cx: norm.x * cv.width,
+            cy: norm.y * cv.height,
+            rotRad: (norm.rotation * Math.PI) / 180,
+            boxW: Math.max(fontPx * 1.4, maxW) + (norm.bgStyle !== 'none' ? padX * 2 : fontPx * 0.35),
+            boxH: lines.length * fontPx * norm.lineHeight + (norm.bgStyle !== 'none' ? padY * 2 : fontPx * 0.2),
+          }, ed._ctsCanvasCtrl && ed._ctsCanvasCtrl.getSnapState());
+        }
+      }
       fitMobileCanvasWrap();
       if (!showOriginal && ed.tier1 === 'remove' && ed.removeStrokes && ed.removeStrokes.length) {
         const cv = $('editorCanvas');
@@ -2164,7 +2222,7 @@
       </div>
       ${ed.removeMode === 'ai' ? `
       <div style="margin-bottom:10px;">
-        <input id="mobRemPrompt" type="text" placeholder="Optional: background hint (e.g. clean grass)" value="${escapeHtml(ed.removePrompt || '')}" style="width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#fff;font-size:12.5px;" />
+        <input id="mobRemPrompt" type="text" placeholder="Optional: background hint (e.g. clean grass)" value="${escapeHtml(ed.removePrompt || '')}" style="width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2,rgba(128,128,128,0.08));color:var(--text);font-size:12.5px;" />
       </div>` : ''}
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <button class="ed-chip-btn ${!ed.removeErase ? 'active' : ''}" id="mobRemPaintBtn" style="flex:1;">Paint (+)</button>
@@ -2412,7 +2470,7 @@
       </div>
       ${ex.mode === 'ai' ? `
       <div style="margin-bottom:10px;">
-        <input id="mobExpPrompt" type="text" placeholder="Optional: scene hint (e.g. mountain sky)" value="${escapeHtml(ex.prompt || '')}" style="width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);color:#fff;font-size:12.5px;" />
+        <input id="mobExpPrompt" type="text" placeholder="Optional: scene hint (e.g. mountain sky)" value="${escapeHtml(ex.prompt || '')}" style="width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2,rgba(128,128,128,0.08));color:var(--text);font-size:12.5px;" />
       </div>` : ''}
       <button class="btn-blue" id="mobExpRunBtn" ${ex.busy ? 'disabled' : ''}>${ex.busy ? 'Expanding Frame...' : 'Expand Frame'}</button>
       ${ed.healUndoStack.length ? '<button class="ed-chip-btn" id="mobExpUndoBtn" style="width:100%;margin-top:8px;">Undo Last Edit</button>' : ''}
@@ -2937,16 +2995,42 @@
       }
     });
 
+    box.setAttribute('role', 'slider');
+    box.setAttribute('tabindex', '0');
+    box.setAttribute('aria-label', cfg.label);
+    box.setAttribute('aria-valuemin', String(cfg.min));
+    box.setAttribute('aria-valuemax', String(cfg.max));
+    box.setAttribute('aria-valuenow', String(cfg.get()));
+    box.addEventListener('keydown', (e) => {
+      const step = cfg.step || 1;
+      let cur = cfg.get();
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') cur = Math.min(cfg.max, cur + step);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') cur = Math.max(cfg.min, cur - step);
+      else if (e.key === 'Home') cur = cfg.min;
+      else if (e.key === 'End') cur = cfg.max;
+      else return;
+      e.preventDefault();
+      pushUndo();
+      cfg.set(cur);
+      syncVisual(cur);
+      box.setAttribute('aria-valuenow', String(cur));
+      scheduleRender(true);
+    });
     box.addEventListener('pointerup', (e) => {
       if (!tracking || e.pointerId !== pointerId) return;
       if (!lockMode) {
-        // Quick tap without dragging -> check for double-tap reset
         const now = Date.now();
         if (now - lastTapAt < 320) {
           lastTapAt = 0;
           resetToDefault();
         } else {
           lastTapAt = now;
+          const v = valueFromClientX(e.clientX);
+          pushUndo();
+          cfg.set(v);
+          syncVisual(v);
+          box.setAttribute('aria-valuenow', String(v));
+          scheduleRender(true);
         }
       }
       finishScrub();
@@ -3069,7 +3153,7 @@
       wbRow.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;font-size:13px;">
           <span style="color:var(--muted);">White balance</span>
-          <select id="wbModeSel" style="background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:4px 8px;font-size:12.5px;color:#fff;">
+          <select id="wbModeSel" style="background:var(--surface-2,rgba(128,128,128,0.12));border:1px solid var(--border);border-radius:8px;padding:4px 8px;font-size:12.5px;color:var(--text);">
             <option value="As shot">As shot</option>
             <option value="Auto">Auto</option>
             <option value="Custom">Custom</option>
@@ -3182,7 +3266,7 @@
           stRow.className = 'ed-aux-row';
           stRow.innerHTML = `
             <span style="color:var(--muted);font-size:13px;">Style</span>
-            <select id="glowStyleSel" style="background:rgba(255,255,255,0.08);border:none;border-radius:8px;padding:5px 10px;font-size:13px;color:#fff;">
+            <select id="glowStyleSel" style="background:var(--surface-2,rgba(128,128,128,0.12));border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:13px;color:var(--text);">
               <option value="Bloom">Bloom</option>
               <option value="Diffusion">Diffusion</option>
               <option value="Halation">Halation</option>
@@ -3206,50 +3290,57 @@
         }
       } else if (ed.effectsTab === 'text') {
         if (!Array.isArray(ed.state.textOverlays)) ed.state.textOverlays = [];
-        const addRow = document.createElement('div');
-        addRow.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
-        addRow.innerHTML = `<input type="text" id="mobTxtInp" maxlength="120" placeholder="Add caption or title…" style="flex:1;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:7px 10px;color:#fff;font-size:13px;" /><button type="button" class="ed-chip-btn" id="mobTxtAddBtn">Add</button>`;
-        body.appendChild(addRow);
-        addRow.querySelector('#mobTxtAddBtn').addEventListener('click', () => {
-          const val = (addRow.querySelector('#mobTxtInp').value || '').trim();
-          if (!val) return showToast('Enter text first');
-          if (ed.state.textOverlays.length >= 8) return showToast('Maximum 8 text layers');
-          pushUndo();
-          ed.state.textOverlays.push({ id: 't_' + Date.now(), text: val, x: 0.5, y: 0.84, size: 46, color: '#FFFFFF', font: 'display', shadow: true, bgPill: false, opacity: 100 });
-          scheduleRender();
-          renderEditorDrawer();
-        });
-        if (ed._activeTextIdx == null || ed._activeTextIdx >= ed.state.textOverlays.length) ed._activeTextIdx = ed.state.textOverlays.length - 1;
-        if (ed.state.textOverlays.length > 1) {
-          const pickRow = document.createElement('div'); pickRow.className = 'ed-aux-row'; pickRow.setAttribute('role','group'); pickRow.setAttribute('aria-label','Text layers');
-          ed.state.textOverlays.forEach((layer, li) => { const pb = document.createElement('button'); pb.type='button'; pb.className='ed-chip-btn'+(li===ed._activeTextIdx?' active':''); pb.textContent=(li+1)+'. '+String(layer.text||'Text').slice(0,12); pb.setAttribute('aria-pressed', li===ed._activeTextIdx?'true':'false'); pb.style.minHeight='44px'; pb.addEventListener('click',()=>{ed._activeTextIdx=li;renderEditorDrawer();}); pickRow.appendChild(pb); });
-          body.appendChild(pickRow);
+        function toggleMobTextAnim(forcePlay) {
+          const next = forcePlay !== undefined ? !!forcePlay : !ed._textAnimPlaying;
+          ed._textAnimPlaying = next;
+          ed._textAnimScrubMs = null;
+          if (ed._textAnimRaf) { cancelAnimationFrame(ed._textAnimRaf); ed._textAnimRaf = 0; }
+          if (next) {
+            ed._textAnimStartMs = performance.now();
+            const tick = () => {
+              if (!ed._textAnimPlaying || !ed.open) { ed._textAnimRaf = 0; return; }
+              scheduleRender(false);
+              ed._textAnimRaf = requestAnimationFrame(tick);
+            };
+            ed._textAnimRaf = requestAnimationFrame(tick);
+          } else {
+            scheduleRender(true);
+          }
         }
-        const active = ed.state.textOverlays[ed._activeTextIdx];
-        if (active) {
-          body.appendChild(buildSlider({ label: 'Size', min: 16, max: 120, step: 1, def: 46, get: () => active.size, set: (v) => { active.size = v; } }));
-          body.appendChild(buildSlider({ label: 'Pos Y', min: 8, max: 94, step: 1, def: 84, get: () => Math.round(active.y * 100), set: (v) => { active.y = v / 100; } }));
-          const cRow = document.createElement('div');
-          cRow.className = 'ed-aux-row';
-          ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
-            const sw = document.createElement('button');
-            sw.type = 'button';
-            sw.setAttribute('aria-label','Text colour '+hex); sw.setAttribute('aria-pressed', active.color===hex?'true':'false'); sw.style.cssText = `width:44px;height:44px;min-width:44px;min-height:44px;border-radius:999px;border:2px solid ${active.color === hex ? '#F4C95D' : 'rgba(255,255,255,0.28)'};background:${hex};`;
-            sw.addEventListener('click', () => { pushUndo(); active.color = hex; scheduleRender(); renderEditorDrawer(); });
-            cRow.appendChild(sw);
+        async function exportMobAnimatedGif(onProgress) {
+          if (!ed.img || !window.CeloraTextStudio) return;
+          const baseC = document.createElement('canvas');
+          Engine.renderToCanvas(ed.img, baseC, ed.state, { maxDim: 720, blendOriginal: ed.blendOriginal, isExport: true, skipTextOverlays: true });
+          try {
+            const blob = await window.CeloraTextStudio.exportAnimatedGif({
+              baseCanvas: baseC,
+              state: ed.state,
+              fps: 18,
+              maxDim: 720,
+              onProgress,
+            });
+            await mobSaveBlobToDevice(blob, 'celora_text_' + Date.now() + '.gif', { share: true });
+            haptic('SUCCESS');
+            showToast('Animated GIF saved & ready to share!');
+          } catch (err) {
+            showToast('GIF export failed: ' + (err && err.message ? err.message : 'try again'));
+          } finally {
+            baseC.width = 0; baseC.height = 0;
+          }
+        }
+        if (window.CeloraTextStudio && typeof window.CeloraTextStudio.mountPanel === 'function') {
+          ed._ctsPanelApi = window.CeloraTextStudio.mountPanel(body, {
+            getState: () => ed.state,
+            getActiveIndex: () => (ed._activeTextIdx != null ? ed._activeTextIdx : 0),
+            setActiveIndex: (i) => { ed._activeTextIdx = i; },
+            onCommitUndo: () => pushUndo(),
+            onUpdate: (commit) => scheduleRender(!!commit),
+            isPlaying: () => !!ed._textAnimPlaying,
+            getTimeMs: () => (ed._textAnimScrubMs != null ? ed._textAnimScrubMs : (ed._textAnimPlaying ? (performance.now() - (ed._textAnimStartMs || 0)) : 0)),
+            onPlayToggle: (forcePlay) => toggleMobTextAnim(forcePlay),
+            onScrub: (ms) => { ed._textAnimPlaying = false; ed._textAnimScrubMs = ms; scheduleRender(false); },
+            onExportGif: exportMobAnimatedGif,
           });
-          const pillB = document.createElement('button');
-          pillB.className = 'ed-chip-btn' + (active.bgPill ? ' active' : '');
-          pillB.textContent = 'Pill';
-          pillB.addEventListener('click', () => { pushUndo(); active.bgPill = !active.bgPill; scheduleRender(); renderEditorDrawer(); });
-          cRow.appendChild(pillB);
-          const delB = document.createElement('button');
-          delB.className = 'ed-chip-btn';
-          delB.style.color = '#F87171';
-          delB.textContent = 'Delete';
-          delB.addEventListener('click', () => { pushUndo(); ed.state.textOverlays.splice(ed._activeTextIdx,1); ed._activeTextIdx=Math.max(0,ed.state.textOverlays.length-1); scheduleRender(); renderEditorDrawer(); });
-          cRow.appendChild(delB);
-          body.appendChild(cRow);
         }
       } else if (ed.effectsTab === 'blend') {
         const de = ed.state.doubleExp || (ed.state.doubleExp = { enabled: false, mode: 'screen', opacity: 50, imgId: '' });
@@ -3405,7 +3496,7 @@
     box.innerHTML = `
       <div class="curve-canvas-wrap"><canvas id="curveCanvas" width="220" height="150"></canvas></div>
       <div class="curve-channels">
-        <button class="curve-dot ${ed.curveChannel === 'rgb' ? 'active' : ''}" data-ch="rgb" style="color:#fff"></button>
+        <button class="curve-dot ${ed.curveChannel === 'rgb' ? 'active' : ''}" data-ch="rgb" style="color:var(--text)"></button>
         <button class="curve-dot ${ed.curveChannel === 'r' ? 'active' : ''}"   data-ch="r"   style="color:#EF4444"></button>
         <button class="curve-dot ${ed.curveChannel === 'g' ? 'active' : ''}"   data-ch="g"   style="color:#22C55E"></button>
         <button class="curve-dot ${ed.curveChannel === 'b' ? 'active' : ''}"   data-ch="b"   style="color:#3B82F6"></button>
@@ -3416,10 +3507,11 @@
       d.addEventListener('click', () => { ed.curveChannel = d.dataset.ch; renderEditorDrawer(); });
     });
     box.querySelector('#resetCurveBtn').addEventListener('click', () => {
+      pushUndo();
       ed.state.curves[ed.curveChannel] = ed.curveChannel === 'rgb'
         ? [[0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]]
         : [[0, 0], [0.5, 0.5], [1, 1]];
-      scheduleRender();
+      scheduleRender(true);
       drawCurveCanvas();
     });
 
@@ -3464,24 +3556,53 @@
     drawCurveCanvas();
 
     let dragIdx = -1;
+    let lastCurveTap = { time: 0, idx: -1 };
     cv.addEventListener('pointerdown', (e) => {
       const r = cv.getBoundingClientRect();
-      const nx = (e.clientX - r.left) / r.width;
-      const ny = 1 - (e.clientY - r.top) / r.height;
+      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
       const pts = ed.state.curves[ed.curveChannel];
       let best = -1, bestD = 0.14;
       pts.forEach((p, idx) => {
         const d = Math.hypot(p[0] - nx, p[1] - ny);
         if (d < bestD) { bestD = d; best = idx; }
       });
-      dragIdx = best;
-      if (dragIdx >= 0) cv.setPointerCapture(e.pointerId);
+      if (best >= 0) {
+        const now = Date.now();
+        if (best > 0 && best < pts.length - 1 && lastCurveTap.idx === best && (now - lastCurveTap.time) < 320) {
+          pushUndo();
+          pts.splice(best, 1);
+          lastCurveTap.time = 0;
+          drawCurveCanvas();
+          scheduleRender(true);
+          return;
+        }
+        lastCurveTap = { time: now, idx: best };
+        pushUndo();
+        dragIdx = best;
+        cv.setPointerCapture(e.pointerId);
+      } else if (pts.length < 9) {
+        pushUndo();
+        pts.push([nx, ny]);
+        pts.sort((a, b) => a[0] - b[0]);
+        dragIdx = pts.findIndex((p) => p[0] === nx && p[1] === ny);
+        cv.setPointerCapture(e.pointerId);
+        drawCurveCanvas();
+        scheduleRender();
+      }
     });
     cv.addEventListener('pointermove', (e) => {
       if (dragIdx < 0) return;
       const r = cv.getBoundingClientRect();
+      const pts = ed.state.curves[ed.curveChannel];
+      const nx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
       const ny = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
-      ed.state.curves[ed.curveChannel][dragIdx][1] = ny;
+      if (dragIdx > 0 && dragIdx < pts.length - 1) {
+        const minX = pts[dragIdx - 1][0] + 0.02;
+        const maxX = pts[dragIdx + 1][0] - 0.02;
+        pts[dragIdx][0] = Math.max(minX, Math.min(maxX, nx));
+      }
+      pts[dragIdx][1] = ny;
       drawCurveCanvas();
       scheduleRender();
     });
@@ -3647,7 +3768,7 @@
       '<div style="width:100%;max-width:420px;background:#16171C;border:1px solid rgba(255,255,255,0.14);border-radius:22px;padding:18px;color:#F7F5EF;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
           '<strong style="font-size:16px;">Copy Settings</strong>' +
-          '<button type="button" id="mobCopyCloseBtn" style="min-width:44px;min-height:44px;border-radius:999px;background:rgba(255,255,255,0.08);color:#fff;">✕</button>' +
+          '<button type="button" id="mobCopyCloseBtn" style="min-width:44px;min-height:44px;border-radius:999px;background:var(--surface-2,rgba(128,128,128,0.16));color:var(--text);">✕</button>' +
         '</div>' +
         '<p style="margin:0 0 10px;font-size:12px;color:var(--muted);">Pick which edit groups to copy so pasting keeps your target photo\'s crop or other settings intact.</p>' +
         '<div style="display:flex;gap:8px;margin-bottom:12px;">' +
@@ -3924,6 +4045,7 @@
         if (!f) return;
         const url = URL.createObjectURL(f);
         const refImg = new Image();
+        refImg.onerror = () => { URL.revokeObjectURL(url); showToast('Could not load reference photo'); };
         refImg.onload = () => {
           URL.revokeObjectURL(url);
           try {
@@ -4211,6 +4333,7 @@
       renderEditorDrawer();
     });
     row.querySelector('#cropOrigBtn').addEventListener('click', () => {
+      pushUndo();
       ed.state.crop = { x: 0, y: 0, w: 1, h: 1 };
       ed.state.straighten = 0;
       ed.state.perspV = 0;
@@ -4224,16 +4347,19 @@
       setTimeout(positionCropFrame, 60);
     });
     row.querySelector('#cropFlipHBtn').addEventListener('click', () => {
+      pushUndo();
       ed.state.flipH = !ed.state.flipH;
       scheduleRender(true);
       setTimeout(positionCropFrame, 60);
     });
     row.querySelector('#cropFlipVBtn').addEventListener('click', () => {
+      pushUndo();
       ed.state.flipV = !ed.state.flipV;
       scheduleRender(true);
       setTimeout(positionCropFrame, 60);
     });
     row.querySelector('#cropRotBtn').addEventListener('click', () => {
+      pushUndo();
       ed.state.rotate90 = ((ed.state.rotate90 || 0) + 90) % 360;
       if (ed.cropAspect) ed.cropAspect = 1 / ed.cropAspect;
       scheduleRender(true);
@@ -5518,7 +5644,8 @@
     $('popImportFilesBtn').addEventListener('click', () => { closeAllPopovers(); $('filePhotoInput').click(); });
     $('popImportCameraBtn').addEventListener('click', () => { closeAllPopovers(); $('fileCameraInput').click(); });
 
-    $('filePhotoInput').addEventListener('change', (e) => { if (e.target.files[0]) handleImportedFile(e.target.files[0]); e.target.value = ''; });
+    if ($('cloudEmptySelectBtn')) $('cloudEmptySelectBtn').addEventListener('click', () => { if ($('filePhotoInput')) $('filePhotoInput').click(); });
+  $('filePhotoInput').addEventListener('change', (e) => { if (e.target.files[0]) handleImportedFile(e.target.files[0]); e.target.value = ''; });
     $('fileCameraInput').addEventListener('change', (e) => { if (e.target.files[0]) handleImportedFile(e.target.files[0]); e.target.value = ''; });
 
     // Albums modal

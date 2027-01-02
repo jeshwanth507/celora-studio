@@ -1697,7 +1697,63 @@
       if (!app.sourceImg) return;
       const canvas = $('stEditorCanvas');
       const maxDim = highRes ? 1280 : 760;
-      E.renderToCanvas(app.sourceImg, canvas, app.state, { maxDim, blendOriginal: app.blendOriginal });
+      const animT = (app._textAnimPlaying || app._textAnimScrubMs != null)
+        ? (app._textAnimScrubMs != null ? app._textAnimScrubMs : (performance.now() - (app._textAnimStartMs || 0)))
+        : null;
+      E.renderToCanvas(app.sourceImg, canvas, app.state, {
+        maxDim,
+        blendOriginal: app.blendOriginal,
+        animTimeMs: animT,
+        forceAnimate: !!app._textAnimPlaying || app._textAnimScrubMs != null,
+        onAsyncReady: () => scheduleRender(false),
+      });
+      if (window.CeloraTextStudio && app.state.textOverlays && app.state.textOverlays.length) {
+        if (!app._ctsCanvasCtrl) {
+          app._ctsCanvasCtrl = window.CeloraTextStudio.attachCanvasInteraction({
+            canvas,
+            getState: () => app.state,
+            getActiveIndex: () => (app._activeTextIdx != null ? app._activeTextIdx : 0),
+            setActiveIndex: (i) => { app._activeTextIdx = i; },
+            onCommitUndo: () => pushUndo(),
+            onChange: (commit) => { scheduleRender(!!commit); if (commit && app._ctsPanelApi) app._ctsPanelApi.refresh(); },
+            onDoubleTapEdit: (idx) => {
+              const ov = app.state.textOverlays[idx];
+              if (!ov) return;
+              pushUndo();
+              window.CeloraTextStudio.openInlineEditor(ov.text, (val) => {
+                ov.text = val;
+                scheduleRender(false);
+              }, () => {
+                if (app._ctsPanelApi) app._ctsPanelApi.refresh();
+                scheduleRender(true);
+              });
+            },
+          });
+        }
+        const aIdx = app._activeTextIdx != null ? app._activeTextIdx : (app.state.textOverlays.length - 1);
+        const activeOv = app.state.textOverlays[aIdx];
+        if (activeOv && !app._textAnimPlaying) {
+          const ctx2 = canvas.getContext('2d');
+          const norm = window.CeloraTextStudio.normalizeOverlay(activeOv);
+          const fontPx = Math.max(12, Math.round((norm.size / 1000) * Math.min(canvas.width, canvas.height) * 1.45));
+          ctx2.save();
+          const fMeta = window.CeloraTextStudio.resolveFontMeta(norm.font);
+          ctx2.font = (norm.italic && fMeta.italic ? 'italic ' : '') + norm.fontWeight + ' ' + fontPx + 'px "' + fMeta.family + '", ' + fMeta.fallback;
+          const lines = (norm.uppercase ? norm.text.toUpperCase() : norm.text).split('\n');
+          let maxW = 0;
+          lines.forEach((l) => { maxW = Math.max(maxW, ctx2.measureText(l).width); });
+          ctx2.restore();
+          const padX = fontPx * norm.bgPadding;
+          const padY = fontPx * (norm.bgPadding * 0.52);
+          window.CeloraTextStudio.drawSelectionHandles(ctx2, {
+            cx: norm.x * canvas.width,
+            cy: norm.y * canvas.height,
+            rotRad: (norm.rotation * Math.PI) / 180,
+            boxW: Math.max(fontPx * 1.4, maxW) + (norm.bgStyle !== 'none' ? padX * 2 : fontPx * 0.35),
+            boxH: lines.length * fontPx * norm.lineHeight + (norm.bgStyle !== 'none' ? padY * 2 : fontPx * 0.2),
+          }, app._ctsCanvasCtrl && app._ctsCanvasCtrl.getSnapState());
+        }
+      }
       fitWebCanvasWrap();
       if (app.splitActive || app.beforeHeld) {
         renderWebBeforeCanvas(highRes);
@@ -1885,17 +1941,20 @@
       inp.dataset.spectrum = '1';
     }
 
-    inp.addEventListener('pointerdown', () => pushUndo());
+    let sliderUndoPushed = false;
     inp.addEventListener('input', () => {
+      if (!sliderUndoPushed) { sliderUndoPushed = true; pushUndo(); }
       const v = parseFloat(inp.value);
       valEl.textContent = fmt(v);
       onChange(v, false);
     });
     inp.addEventListener('change', () => {
+      sliderUndoPushed = false;
       const v = parseFloat(inp.value);
       onChange(v, true);
       completeCheck('edit');
     });
+    inp.addEventListener('blur', () => { sliderUndoPushed = false; });
     // Double-click to reset slider to default
     const resetFn = () => {
       pushUndo();
@@ -2113,56 +2172,67 @@
       }
     }));
 
-    // 3B. Batch K: TEXT OVERLAYS & DOUBLE EXPOSURE
-    root.appendChild(makeAccordion('creative_text', 'Text Overlays', () => {
+    // 3B. Celora Pro Text Studio (59 Fonts, Direct Manipulation, 15 Kinetic Animations + GIF)
+    function toggleWebTextAnim(forcePlay) {
+      const next = forcePlay !== undefined ? !!forcePlay : !app._textAnimPlaying;
+      app._textAnimPlaying = next;
+      app._textAnimScrubMs = null;
+      if (app._textAnimRaf) { cancelAnimationFrame(app._textAnimRaf); app._textAnimRaf = 0; }
+      if (next) {
+        app._textAnimStartMs = performance.now();
+        const tick = () => {
+          if (!app._textAnimPlaying || !app.editorOpen) { app._textAnimRaf = 0; return; }
+          scheduleRender(false);
+          app._textAnimRaf = requestAnimationFrame(tick);
+        };
+        app._textAnimRaf = requestAnimationFrame(tick);
+      } else {
+        scheduleRender(true);
+      }
+    }
+    async function exportWebAnimatedGif(onProgress) {
+      if (!app.sourceImg || !window.CeloraTextStudio) return;
+      const baseC = document.createElement('canvas');
+      E.renderToCanvas(app.sourceImg, baseC, app.state, { maxDim: 720, blendOriginal: app.blendOriginal, isExport: true, skipTextOverlays: true });
+      try {
+        const blob = await window.CeloraTextStudio.exportAnimatedGif({
+          baseCanvas: baseC,
+          state: app.state,
+          fps: 18,
+          maxDim: 720,
+          onProgress,
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'celora_animated_text_' + Date.now() + '.gif';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showToast('Exported Animated GIF!');
+      } catch (err) {
+        showToast('GIF export failed: ' + (err && err.message ? err.message : 'try again'));
+      } finally {
+        baseC.width = 0; baseC.height = 0;
+      }
+    }
+    root.appendChild(makeAccordion('creative_text', 'Text Studio (59 Fonts)', () => {
+      toggleWebTextAnim(false);
       app.state.textOverlays = [];
     }, (body) => {
       if (!Array.isArray(app.state.textOverlays)) app.state.textOverlays = [];
-      const addRow = document.createElement('div');
-      addRow.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
-      addRow.innerHTML = '<input type="text" id="stTxtInput" maxlength="120" placeholder="Type caption or title…" style="flex:1;background:rgba(255,255,255,0.06);border:1px solid var(--border);border-radius:8px;padding:6px 8px;color:#fff;font-size:12px;" />' +
-        '<button type="button" class="pill-btn" id="stTxtAddBtn" style="padding:6px 10px;font-size:12px;">Add</button>';
-      body.appendChild(addRow);
-      addRow.querySelector('#stTxtAddBtn').addEventListener('click', () => {
-        const val = (addRow.querySelector('#stTxtInput').value || '').trim();
-        if (!val) return showToast('Enter text first');
-        if (app.state.textOverlays.length >= 8) return showToast('Maximum 8 text layers');
-        pushUndo();
-        app.state.textOverlays.push({ id: 't_' + Date.now(), text: val, x: 0.5, y: 0.84, size: 46, color: '#FFFFFF', font: 'display', shadow: true, bgPill: false, opacity: 100 });
-        renderInspector();
-        scheduleRender(true);
-      });
-      if (app._activeTextIdx == null || app._activeTextIdx >= app.state.textOverlays.length) app._activeTextIdx = app.state.textOverlays.length - 1;
-      if (app.state.textOverlays.length > 1) { const pr=document.createElement('div'); pr.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;'; pr.setAttribute('role','group'); pr.setAttribute('aria-label','Text layers'); app.state.textOverlays.forEach((layer,li)=>{const pb=document.createElement('button');pb.type='button';pb.className='pill-btn '+(li===app._activeTextIdx?'':'ghost');pb.style.minHeight='44px';pb.textContent=(li+1)+'. '+String(layer.text||'Text').slice(0,12);pb.setAttribute('aria-pressed',li===app._activeTextIdx?'true':'false');pb.addEventListener('click',()=>{app._activeTextIdx=li;renderInspector();});pr.appendChild(pb);}); body.appendChild(pr); }
-      const active = app.state.textOverlays[app._activeTextIdx];
-      if (active) {
-        body.appendChild(makeSlider('Size', active.size, 16, 120, 1, 46, '', (v, f) => { active.size = v; scheduleRender(f); }));
-        body.appendChild(makeSlider('Position Y', Math.round(active.y * 100), 8, 94, 1, 84, '%', (v, f) => { active.y = v / 100; scheduleRender(f); }));
-        body.appendChild(makeSlider('Position X', Math.round(active.x * 100), 10, 90, 1, 50, '%', (v, f) => { active.x = v / 100; scheduleRender(f); }));
-        const cRow = document.createElement('div');
-        cRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap;';
-        ['#FFFFFF', '#F4C95D', '#111318', '#FF6B6B', '#60A5FA'].forEach((hex) => {
-          const sw = document.createElement('button');
-          sw.type = 'button';
-          sw.setAttribute('aria-label','Text colour '+hex); sw.setAttribute('aria-pressed',active.color===hex?'true':'false'); sw.style.cssText = 'width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border-radius:999px;border:2px solid ' + (active.color === hex ? '#CDF22B' : 'rgba(255,255,255,0.25)') + ';background:' + hex + ';cursor:pointer;';
-          sw.addEventListener('click', () => { pushUndo(); active.color = hex; renderInspector(); scheduleRender(true); });
-          cRow.appendChild(sw);
+      if (window.CeloraTextStudio && typeof window.CeloraTextStudio.mountPanel === 'function') {
+        app._ctsPanelApi = window.CeloraTextStudio.mountPanel(body, {
+          getState: () => app.state,
+          getActiveIndex: () => (app._activeTextIdx != null ? app._activeTextIdx : 0),
+          setActiveIndex: (i) => { app._activeTextIdx = i; },
+          onCommitUndo: () => pushUndo(),
+          onUpdate: (commit) => scheduleRender(!!commit),
+          isPlaying: () => !!app._textAnimPlaying,
+          getTimeMs: () => (app._textAnimScrubMs != null ? app._textAnimScrubMs : (app._textAnimPlaying ? (performance.now() - (app._textAnimStartMs || 0)) : 0)),
+          onPlayToggle: (forcePlay) => toggleWebTextAnim(forcePlay),
+          onScrub: (ms) => { app._textAnimPlaying = false; app._textAnimScrubMs = ms; scheduleRender(false); },
+          onExportGif: exportWebAnimatedGif,
         });
-        const pillBtn = document.createElement('button');
-        pillBtn.type = 'button';
-        pillBtn.className = 'pill-btn ' + (active.bgPill ? '' : 'ghost');
-        pillBtn.style.cssText = 'font-size:11px;padding:4px 8px;';
-        pillBtn.textContent = 'Pill BG';
-        pillBtn.addEventListener('click', () => { pushUndo(); active.bgPill = !active.bgPill; renderInspector(); scheduleRender(true); });
-        cRow.appendChild(pillBtn);
-        const rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'pill-btn ghost';
-        rmBtn.style.cssText = 'font-size:11px;padding:4px 8px;color:#F87171;';
-        rmBtn.textContent = 'Remove';
-        rmBtn.addEventListener('click', () => { pushUndo(); app.state.textOverlays.splice(app._activeTextIdx,1); app._activeTextIdx=Math.max(0,app.state.textOverlays.length-1); renderInspector(); scheduleRender(true); });
-        cRow.appendChild(rmBtn);
-        body.appendChild(cRow);
       }
     }));
 
@@ -2823,10 +2893,12 @@
     recipeBar.appendChild(mkRBtn('Export Presets', () => {
       const payload = JSON.stringify({ celora_presets_v1: app.userPresets || [] }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = 'celorapro_presets.json';
       document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
       showToast('Exported ' + (app.userPresets || []).length + ' custom preset(s)');
     }));
     recipeBar.appendChild(mkRBtn('Import .cube LUT', () => {
@@ -2946,6 +3018,7 @@
         if (!f) return;
         const url = URL.createObjectURL(f);
         const refImg = new Image();
+        refImg.onerror = () => { URL.revokeObjectURL(url); showToast('Could not load reference photo'); };
         refImg.onload = () => {
           URL.revokeObjectURL(url);
           try {
@@ -2990,12 +3063,14 @@
         }
         if (!entries.length) return showToast('No valid images processed');
         const zipBlob = E.buildZipBlob(entries);
+        const zipUrl = URL.createObjectURL(zipBlob);
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(zipBlob);
+        a.href = zipUrl;
         a.download = 'celora_batch_' + Date.now() + '.zip';
         document.body.appendChild(a);
         a.click();
         a.remove();
+        setTimeout(() => URL.revokeObjectURL(zipUrl), 4000);
         showToast('Exported ' + entries.length + ' edited photos in .zip!');
       };
       inp.click();
@@ -3091,13 +3166,16 @@
     const grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;';
     ratios.forEach((item) => {
+      const isAct = (app._cropRatioLabel || 'Original') === item.label;
       const b = document.createElement('button');
-      b.className = 'pill-btn ghost';
+      b.className = 'pill-btn' + (isAct ? '' : ' ghost');
+      b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
       b.style.justifyContent = 'center';
       b.textContent = item.label;
       b.addEventListener('click', () => {
         if (!app.sourceImg) return;
         pushUndo();
+        app._cropRatioLabel = item.label;
         if (!item.r) {
           app.state.crop = { x: 0, y: 0, w: 1, h: 1 };
           app.state.straighten = 0;
@@ -3114,6 +3192,7 @@
           const cur = app.state.crop || { x: 0, y: 0, w: 1, h: 1 };
           app.state.crop = E.cropRectForAspect(bw, bh, item.r, { x: cur.x + cur.w / 2, y: cur.y + cur.h / 2 });
         }
+        renderInspector();
         scheduleRender(true);
       });
       grid.appendChild(b);
@@ -3183,7 +3262,7 @@
     if (app.expand.mode === 'ai') {
       const ep = document.createElement('div');
       ep.style.cssText = 'margin-bottom:8px;';
-      ep.innerHTML = '<input id="stExpPrompt" type="text" placeholder="Optional: scene hint (e.g. ocean horizon)" value="' + escapeHtml(app.expand.prompt || '') + '" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:#fff;font-size:12px;" />';
+      ep.innerHTML = '<input id="stExpPrompt" type="text" placeholder="Optional: scene hint (e.g. ocean horizon)" value="' + escapeHtml(app.expand.prompt || '') + '" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2,rgba(128,128,128,0.08));color:var(--text);font-size:12px;" />';
       qs('#stExpPrompt', ep).addEventListener('input', (e) => { app.expand.prompt = e.target.value; });
       root.appendChild(ep);
     }
@@ -3532,7 +3611,7 @@
     if (app.removeMode === 'ai') {
       const pWrap = document.createElement('div');
       pWrap.style.cssText = 'margin-bottom:10px;';
-      pWrap.innerHTML = '<input id="stRemPrompt" type="text" placeholder="Optional: background hint (e.g. clean sky)" value="' + escapeHtml(app.removePrompt || '') + '" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:#fff;font-size:12px;" />' +
+      pWrap.innerHTML = '<input id="stRemPrompt" type="text" placeholder="Optional: background hint (e.g. clean sky)" value="' + escapeHtml(app.removePrompt || '') + '" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2,rgba(128,128,128,0.08));color:var(--text);font-size:12px;" />' +
         '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Uses your active ' + (getProEngineFlag() === '1' ? 'Priority Pro' : 'Standard') + ' Render Engine.</div>';
       qs('#stRemPrompt', pWrap).addEventListener('input', (e) => { app.removePrompt = e.target.value; });
       root.appendChild(pWrap);
@@ -4192,17 +4271,17 @@
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <div>
             <div style="font-size:16px;font-weight:700;">Celora Smart Export</div>
-            <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">EXIF/GPS stripped automatically · Zero default watermarks</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">EXIF/GPS stripped automatically · Zero default watermarks</div>
           </div>
-          <button id="stExpClose" type="button" style="background:none;border:none;color:rgba(255,255,255,0.65);font-size:20px;cursor:pointer;">×</button>
+          <button id="stExpClose" type="button" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">×</button>
         </div>
-        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">FORMAT</div>
+        <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px;">FORMAT</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
           <button class="pill-btn ${ex.format === 'image/jpeg' ? '' : 'ghost'}" data-exf="image/jpeg" style="justify-content:center;">JPG</button>
           <button class="pill-btn ${ex.format === 'image/png' ? '' : 'ghost'}" data-exf="image/png" style="justify-content:center;">PNG</button>
           <button class="pill-btn ${ex.format === 'image/webp' ? '' : 'ghost'}" data-exf="image/webp" style="justify-content:center;">WebP</button>
         </div>
-        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">PLATFORM CROP PRESET</div>
+        <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px;">PLATFORM CROP PRESET</div>
         <div class="celora-export-presets" role="group" aria-label="Platform crop presets" style="margin-bottom:8px;">
           ${(E.EXPORT_PRESETS || []).map((p) => { const on = (ex.preset || 'orig') === p.id; return `<button type="button" class="celora-preset-pill ${on ? 'active' : ''}" data-expreset="${escapeHtml(p.id)}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(p.label)}</button>`; }).join('')}
         </div>
@@ -4210,7 +4289,7 @@
           <span>Face-safe auto-center crop</span>
           <input id="stExpFaceSafe" type="checkbox" ${ex.faceSafe !== false ? 'checked' : ''} />
         </label>
-        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">RESOLUTION</div>
+        <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px;">RESOLUTION</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
           <button class="pill-btn ${ex.maxDim === 4096 ? '' : 'ghost'}" data-exd="4096" style="justify-content:center;">Original HD</button>
           <button class="pill-btn ${ex.maxDim === 2048 ? '' : 'ghost'}" data-exd="2048" style="justify-content:center;">2048px Web</button>
@@ -4220,23 +4299,23 @@
           <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span>Quality</span><span id="stExpQVal">${Math.round(ex.quality * 100)}%</span></div>
           <input id="stExpQ" type="range" min="70" max="100" step="1" value="${Math.round(ex.quality * 100)}" style="width:100%;" />
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2,rgba(128,128,128,0.08));border:1px solid var(--border);margin-bottom:12px;">
           <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;cursor:pointer;">
             <span>Optional Creator Signature</span>
             <input id="stExpSigOn" type="checkbox" ${ex.signatureOn ? 'checked' : ''} />
           </label>
-          <input id="stExpSigTxt" type="text" placeholder="e.g. © Your Name" value="${escapeHtml(ex.signatureText || '')}" style="display:${ex.signatureOn ? 'block' : 'none'};width:100%;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:rgba(0,0,0,0.35);color:#fff;font-size:12px;" />
+          <input id="stExpSigTxt" type="text" placeholder="e.g. © Your Name" value="${escapeHtml(ex.signatureText || '')}" style="display:${ex.signatureOn ? 'block' : 'none'};width:100%;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;" />
         </div>
-        <div style="font-size:11px;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:6px;">SHARE CARD LAYOUT</div>
+        <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px;">SHARE CARD LAYOUT</div>
         <div class="celora-ba-layouts" role="group" aria-label="Share card layout">
           <button type="button" class="celora-preset-pill ${(ex.baLayout || 'side') === 'side' ? 'active' : ''}" data-exba="side" aria-pressed="${(ex.baLayout || 'side') === 'side' ? 'true' : 'false'}">Side-by-Side</button>
           <button type="button" class="celora-preset-pill ${ex.baLayout === 'split' ? 'active' : ''}" data-exba="split" aria-pressed="${ex.baLayout === 'split' ? 'true' : 'false'}">Split Wipe</button>
           <button type="button" class="celora-preset-pill ${ex.baLayout === 'story' ? 'active' : ''}" data-exba="story" aria-pressed="${ex.baLayout === 'story' ? 'true' : 'false'}">9:16 Story</button>
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">
-          <label style="display:flex;align-items:center;justify-content:space-between;font-size:12px;cursor:pointer;color:rgba(255,255,255,0.82);">
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2,rgba(128,128,128,0.08));border:1px solid var(--border);margin-bottom:12px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;font-size:12px;cursor:pointer;color:var(--text);">
             <span>Include "Edited in Celora" footer on Share Card</span>
-            <input id="stExpBaTag" type="checkbox" checked />
+            <input id="stExpBaTag" type="checkbox" ${ex.baTag !== false ? 'checked' : ''} />
           </label>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -4253,6 +4332,7 @@
     qsa('[data-expreset]', modal).forEach((b) => b.addEventListener('click', () => { ex.preset = b.dataset.expreset || 'orig'; openSmartExportModal(); }));
     qsa('[data-exba]', modal).forEach((b) => b.addEventListener('click', () => { ex.baLayout = b.dataset.exba || 'side'; openSmartExportModal(); }));
     qs('#stExpFaceSafe', modal).addEventListener('change', (e) => { ex.faceSafe = !!e.target.checked; });
+    qs('#stExpBaTag', modal).addEventListener('change', (e) => { ex.baTag = !!e.target.checked; });
     qs('#stExpQ', modal).addEventListener('input', (e) => { ex.quality = (parseInt(e.target.value, 10) || 94) / 100; qs('#stExpQVal', modal).textContent = e.target.value + '%'; });
     qs('#stExpSigOn', modal).addEventListener('change', (e) => { ex.signatureOn = e.target.checked; qs('#stExpSigTxt', modal).style.display = ex.signatureOn ? 'block' : 'none'; });
     qs('#stExpSigTxt', modal).addEventListener('input', (e) => { ex.signatureText = e.target.value; });
@@ -5256,6 +5336,8 @@
         closeAllPopovers();
         $('stShortcutsModal').classList.remove('open');
         $('stAuthModal').classList.remove('open');
+        const sem = $('stSmartExportModal'); if (sem) sem.remove();
+        const pm = $('stProModal'); if (pm) pm.classList.remove('open');
         return;
       }
       if (!app.editorOpen) return;

@@ -34,6 +34,9 @@ SHARED_PAIRS = [
     ("assets/static/js/celora-micro.js", "mobile/www/celora-micro.js"),
     # Ivory Lime unified colour format (web + mobile, every page/tab)
     ("assets/static/css/celora-ivory-lime.css", "mobile/www/celora-ivory-lime.css"),
+    # v2.1.7: Celora Pro Text Studio (59 fonts, kinetic animations, GIF89a)
+    ("assets/static/css/celora-text-studio.css", "mobile/www/celora-text-studio.css"),
+    ("assets/static/js/celora-text-studio.js", "mobile/www/celora-text-studio.js"),
 ]
 
 

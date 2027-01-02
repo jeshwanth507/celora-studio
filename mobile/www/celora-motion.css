@@ -457,13 +457,15 @@ input[type="range"]:active {
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.3s var(--cm-spring), opacity 0.22s ease;
+  visibility: hidden;
+  transition: transform 0.24s var(--cm-spring), opacity 0.2s ease, visibility 0.2s ease;
   max-width: calc(100vw - 24px);
 }
 .cm-select-bar.open {
   transform: translate(-50%, 0);
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
 }
 .cm-select-count {
   font-size: 12.5px;
@@ -562,7 +564,7 @@ input, textarea, select { scroll-margin-bottom: 96px; }
 /* Press feedback — transform/opacity only (Batch A) */
 button, .dock-btn, .ed-chip-btn, .pill-btn, .btn-blue, .btn-primary,
 .btn-ghost, .set-row, .pop-item, .cm-sb-btn, [role="button"] {
-  transition: transform 0.16s var(--cm-spring-soft), opacity 0.16s ease;
+  transition: transform 0.16s var(--cm-spring-soft), opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 button:active, .dock-btn:active, .ed-chip-btn:active, .pill-btn:active,
 .set-row:active, .pop-item:active, .cm-sb-btn:active {

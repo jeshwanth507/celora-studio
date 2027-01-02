@@ -4,7 +4,7 @@
  *  Swipeable Dynamic-Island Toast, Star Favorite Pop, Shimmer Decode, Staggered Speed-Dial)
  */
 (function initCeloraMobileDropB() {
-  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isReduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   /* 1. Bottom-sheet drag-to-dismiss moved to shared celora-motion.js
         (Batch C+, pointer events + velocity/snap, web + mobile).
@@ -12,16 +12,20 @@
 
   /* 2. Cool Mode / Gold Confetti Burst (Magic UI-style, auto-cleans after ~1.1s) */
   window.celoraBurst = function celoraBurst(originX, originY) {
-    if (reduced) return;
+    if (isReduced()) return;
     const cvs = document.createElement('canvas');
     cvs.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;';
     document.body.appendChild(cvs);
     const ctx = cvs.getContext('2d');
-    const w = (cvs.width = window.innerWidth);
-    const h = (cvs.height = window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    cvs.width = Math.round(w * dpr);
+    cvs.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const ox = typeof originX === 'number' ? originX : w / 2;
     const oy = typeof originY === 'number' ? originY : h * 0.44;
-    const colors = ['#F5C451', '#00E5FF', '#5B6CFF', '#FFE49E', '#FFFFFF'];
+    const colors = ['#CDF22B', '#4A6400', '#FAF8F3', '#F5C451', '#FFFFFF'];
     const parts = Array.from({ length: 34 }, () => {
       const ang = Math.random() * Math.PI * 2;
       const spd = 2.6 + Math.random() * 6.4;
@@ -37,17 +41,20 @@
       };
     });
 
-    function frame() {
+    let lastT = performance.now();
+    function frame(now) {
+      const dt = Math.min(32, Math.max(4, now - lastT)) / 16.667;
+      lastT = now;
       ctx.clearRect(0, 0, w, h);
       let alive = false;
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.22;
-        p.vx *= 0.985;
-        p.rot += p.vrot;
-        p.life -= 0.016;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 0.22 * dt;
+        p.vx *= Math.pow(0.985, dt);
+        p.rot += p.vrot * dt;
+        p.life -= 0.016 * dt;
         if (p.life > 0) {
           alive = true;
           ctx.save();
@@ -117,7 +124,7 @@
       }
     }
 
-    if (isDynamicAi && lastAiModeLeft !== null && !reduced) {
+    if (isDynamicAi && lastAiModeLeft !== null && !isReduced()) {
       thumb.style.transition = 'none';
       thumb.style.opacity = '1';
       thumb.style.width = lastAiModeWidth + 'px';
@@ -155,7 +162,7 @@
   function wireFavoriteBurst() {
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('.celora-fav-btn, .fav-btn, .gal-fav-btn, [data-fav]');
-      if (!btn || reduced) return;
+      if (!btn || isReduced()) return;
       btn.classList.remove('celora-fav-pop');
       void btn.offsetWidth;
       btn.classList.add('celora-fav-pop');
@@ -209,13 +216,13 @@
     const el = document.getElementById('celoraLaunchSplash');
     if (!el || el.dataset.dismissWired || el.classList.contains('celora-launch-veil')) return;
     el.dataset.dismissWired = '1';
-    const holdMs = reduced ? 240 : 1220;
+    const holdMs = isReduced() ? 240 : 1220;
     const dismiss = () => {
       if (el.classList.contains('exiting')) return;
       el.classList.add('exiting');
       setTimeout(() => {
         if (el.parentNode) el.parentNode.removeChild(el);
-      }, reduced ? 120 : 520);
+      }, isReduced() ? 120 : 520);
     };
     setTimeout(dismiss, holdMs);
     // Hard fail-safe so splash can never stick

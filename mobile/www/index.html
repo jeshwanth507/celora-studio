@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="celora-shared-fx.css" />
   <link rel="stylesheet" href="celora-micro.css" />
   <link rel="stylesheet" href="celora-ivory-lime.css" />
+  <link rel="stylesheet" href="celora-text-studio.css" />
   <style id="celoraVu2InlineStyle">
     html, body { background: #FAF8F3; }
     html[data-theme="dark"], html[data-theme="dark"] body { background: #08090B; }
@@ -540,7 +541,7 @@
             <div class="celora-empty-title">No cloud creations yet</div>
             <div class="celora-empty-sub">Select a photo to edit or stylize — your saved edits sync here automatically.</div>
             <div class="celora-empty-actions">
-              <button type="button" class="celora-select-btn" onclick="document.getElementById('filePhotoInput').click()">+ Select photos</button>
+              <button type="button" class="celora-select-btn" id="cloudEmptySelectBtn">+ Select photos</button>
               <button type="button" class="celora-sample-btn" id="cloudTrySampleBtn">Try sample photo</button>
             </div>
           </div>
@@ -1084,6 +1085,7 @@
   <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
 
   <script src="celora-ui-kit.js" defer></script>
+  <script src="celora-text-studio.js" defer></script>
   <script src="celora-pro-engine.js" defer></script>
     <!-- Floating Multi-Select Cloud Delete Bar (Long-Press to Activate) -->
   <div class="cm-select-bar" id="mobSelectBar" style="bottom:86px;">

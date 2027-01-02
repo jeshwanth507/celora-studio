@@ -3,7 +3,7 @@
  * Optimized: rAF-debounced observers, spectrum-safe sliders, reduced-motion aware.
  */
 (function initCeloraSharedDropC() {
-  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isReduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function wireScrollProgress() {
     if (document.getElementById('celoraScrollBar')) return;
@@ -31,7 +31,7 @@
   }
 
   function wireBlurFade() {
-    if (reduced || !('IntersectionObserver' in window)) return;
+    if (isReduced() || !('IntersectionObserver' in window)) return;
     const targets = document.querySelectorAll('.bento-card, .pricing-card, .faq-item, .feature-card, .gal-card');
     if (!targets.length) return;
 
@@ -57,7 +57,7 @@
   }
 
   function wireCardSpotlight() {
-    if (reduced || (window.matchMedia && window.matchMedia('(hover: none)').matches)) return;
+    if (isReduced() || (window.matchMedia && window.matchMedia('(hover: none)').matches)) return;
     const selector = '.modal-card, .celora-card-modal, .auth-card, .progress-card, .bento-card, .pricing-card';
     document.querySelectorAll(selector).forEach((el) => el.classList.add('celora-spot-card'));
 
@@ -72,7 +72,7 @@
   }
 
   function wireRippleHalo() {
-    if (reduced) return;
+    if (isReduced()) return;
     const selector = '.btn-primary, .btn-blue, .celora-select-btn, .celora-filter-chip, .ed-chip-btn, .pop-item, .hero-cta';
     document.addEventListener('pointerdown', (e) => {
       const btn = e.target.closest(selector);
@@ -147,7 +147,7 @@
   }
 
   function wireNumberTickers() {
-    if (reduced || !('IntersectionObserver' in window)) return;
+    if (isReduced() || !('IntersectionObserver' in window)) return;
     const els = document.querySelectorAll('[data-ticker], .stat-val, .kpi-val');
     if (!els.length) return;
 

@@ -314,6 +314,12 @@
         d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = a;
       }
       g.putImageData(id, 0, 0);
+      if (_alphaMaskCache.size >= 12) {
+        const oldestKey = _alphaMaskCache.keys().next().value;
+        const oldC = _alphaMaskCache.get(oldestKey);
+        if (oldC) { oldC.width = 0; oldC.height = 0; }
+        _alphaMaskCache.delete(oldestKey);
+      }
       _alphaMaskCache.set(dataUrl, c);
       if (onReady) onReady(c);
     };
@@ -519,8 +525,13 @@
     out.crop = { x: 0, y: 0, w: 1, h: 1 };
     out.straighten = 0; out.perspV = 0; out.perspH = 0;
     out.rotate90 = 0; out.flipH = false; out.flipV = false;
-    if (opts && opts.frameChanged && Array.isArray(out.masks)) {
-      out.masks = out.masks.map((m) => (m && m.alphaData ? Object.assign({}, m, { enabled: false }) : m));
+    if (opts && opts.frameChanged) {
+      if (Array.isArray(out.masks)) {
+        out.masks = out.masks.map((m) => (m && m.alphaData ? Object.assign({}, m, { enabled: false }) : m));
+      }
+      if (out.mask && out.mask.alphaData) {
+        out.mask = Object.assign({}, out.mask, { enabled: false });
+      }
     }
     return out;
   }
@@ -561,18 +572,32 @@
     w = x2 - x1; h = y2 - y1;
     if (aspect && baseRatio) {
       // display ratio = (w*baseW)/(h*baseH) = w*baseRatio/h
-      const wantH = (w * baseRatio) / aspect;
-      if (handle === 'l' || handle === 'r') {
-        const cy = y1 + h / 2; h = clamp(wantH, MIN, 1); y1 = clamp(cy - h / 2, 0, 1 - h);
-      } else if (wantH <= 1 && wantH >= MIN) {
-        if (handle.indexOf('t') >= 0) y1 = y2 - wantH; else y2 = y1 + wantH;
-        h = wantH;
-        if (y1 < 0) { y1 = 0; h = y2; }
-        if (y1 + h > 1) h = 1 - y1;
+      if (handle === 't' || handle === 'b') {
+        const cx = x1 + w / 2;
+        let nw = (h * aspect) / baseRatio;
+        if (nw > 1) { nw = 1; h = (nw * baseRatio) / aspect; }
+        if (nw < MIN) { nw = MIN; h = (nw * baseRatio) / aspect; }
+        if (handle === 't') y1 = clamp(y2 - h, 0, 1 - h); else y1 = clamp(y1, 0, 1 - h);
+        w = nw; x1 = clamp(cx - w / 2, 0, 1 - w);
+      } else if (handle === 'l' || handle === 'r') {
+        const cy = y1 + h / 2;
+        let nh = (w * baseRatio) / aspect;
+        if (nh > 1) { nh = 1; w = (nh * aspect) / baseRatio; }
+        if (nh < MIN) { nh = MIN; w = (nh * aspect) / baseRatio; }
+        if (handle === 'l') x1 = clamp(x2 - w, 0, 1 - w); else x1 = clamp(x1, 0, 1 - w);
+        h = nh; y1 = clamp(cy - h / 2, 0, 1 - h);
       } else {
-        const wantW = (h * aspect) / baseRatio;
-        if (handle.indexOf('l') >= 0) x1 = x2 - wantW; else x2 = x1 + wantW;
-        w = clamp(wantW, MIN, 1); x1 = clamp(x1, 0, 1 - w);
+        // Corner handle: enforce aspect ratio and re-solve paired axis if clamped
+        let nh = (w * baseRatio) / aspect;
+        let ny1 = handle.indexOf('t') >= 0 ? y2 - nh : y1;
+        if (ny1 < 0) { ny1 = 0; nh = y2; }
+        if (ny1 + nh > 1) { nh = 1 - ny1; }
+        if (nh < MIN) { nh = MIN; ny1 = handle.indexOf('t') >= 0 ? Math.max(0, y2 - nh) : Math.min(1 - nh, y1); }
+        let nw = (nh * aspect) / baseRatio;
+        let nx1 = handle.indexOf('l') >= 0 ? x2 - nw : x1;
+        if (nx1 < 0) { nx1 = 0; nw = x2; nh = (nw * baseRatio) / aspect; ny1 = handle.indexOf('t') >= 0 ? y2 - nh : y1; }
+        if (nx1 + nw > 1) { nw = 1 - nx1; nh = (nw * baseRatio) / aspect; ny1 = handle.indexOf('t') >= 0 ? y2 - nh : y1; }
+        x1 = clamp(nx1, 0, 1 - nw); y1 = clamp(ny1, 0, 1 - nh); w = nw; h = nh;
       }
     }
     return { x: clamp(x1, 0, 1 - MIN), y: clamp(y1, 0, 1 - MIN), w: clamp(w, MIN, 1), h: clamp(h, MIN, 1) };
@@ -893,7 +918,8 @@
     const cNoiseDetailNorm = clamp((eff.colorNoiseDetail != null ? eff.colorNoiseDetail : 50) / 100, 0, 1);
     const cNoiseEdgeLimit = 35 + (1 - cNoiseDetailNorm) * 110;
     const cNoiseSmoothScale = 0.45 + clamp((eff.colorNoiseSmooth != null ? eff.colorNoiseSmooth : 50) / 100, 0, 1) * 0.5;
-    const step = sharpAmt >= 0.02 ? sharpRadius : 1;
+    const resScale = clamp(Math.max(w, h) / 760, 1, 4);
+    const step = sharpAmt >= 0.02 ? clamp(Math.round(sharpRadius * resScale), 1, 8) : 1;
 
     for (let y = step; y < h - step; y++) {
       const row = y * w;
@@ -1046,6 +1072,10 @@ void main() {
         if (e && e.preventDefault) e.preventDefault();
         _glState = null;
         _glDisabled = true;
+      }, false);
+      cv.addEventListener('webglcontextrestored', () => {
+        _glState = null;
+        _glDisabled = false;
       }, false);
 
       const compile = (type, src) => {
@@ -1390,12 +1420,14 @@ void main() {
           }
         }
 
-        // 11. Film Grain
+        // 11. Film Grain (2D resolution-independent hash clumps)
         if (grainAmt > 0.01) {
-          if (grainScale <= 1.2 || (x % Math.round(grainScale) === 0)) {
-            seed = (seed * 1664525 + 1013904223) >>> 0;
-          }
-          const n = ((seed / 4294967295) - 0.5) * 68 * grainAmt * grainRough;
+          const gCell = Math.max(1, grainScale * (Math.min(w, h) / 760));
+          const gx = (x / gCell) | 0;
+          const gy = (y / gCell) | 0;
+          let gh = (gx * 374761393 + gy * 668265263 + 1337) >>> 0;
+          gh = Math.imul(gh ^ (gh >>> 13), 1274126177) >>> 0;
+          const n = (((gh ^ (gh >>> 16)) >>> 0) / 4294967295 - 0.5) * 68 * grainAmt * grainRough;
           r += n; g += n; b += n;
         }
 
@@ -1426,21 +1458,24 @@ void main() {
       const rangeContrast = (1.45 - rangeNorm * 0.55).toFixed(2);
       const style = eff.glowStyle || 'Bloom';
       gctx.save();
+      const warm = (eff.glowWarmth || 0) / 100;
+      const warmFilter = warm > 0.02
+        ? ` sepia(${(warm * 0.48).toFixed(2)}) saturate(${(1 + warm * 0.35).toFixed(2)})`
+        : (warm < -0.02 ? ` sepia(${(-warm * 0.35).toFixed(2)}) hue-rotate(${(185 + warm * 20).toFixed(0)}deg) saturate(${(1 - warm * 0.4).toFixed(2)})` : '');
       if (style === 'Halation') {
-        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast}) saturate(1.8) sepia(0.55) hue-rotate(-28deg)`;
+        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast}) saturate(1.8) sepia(0.55) hue-rotate(-28deg)${warmFilter}`;
       } else if (style === 'Diffusion') {
-        gctx.filter = `blur(${(spreadPx * 1.4).toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})`;
+        gctx.filter = `blur(${(spreadPx * 1.4).toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})${warmFilter}`;
       } else if (style === 'Streak') {
+        gctx.translate(w * 0.5, h * 0.5);
         gctx.scale(1.06, 0.99);
-        gctx.filter = `blur(${(spreadPx * 1.2).toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})`;
+        gctx.translate(-w * 0.5, -h * 0.5);
+        gctx.filter = `blur(${(spreadPx * 1.2).toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})${warmFilter}`;
       } else if (style === 'Motion') {
         gctx.translate(spreadPx * 0.35, 0);
-        gctx.filter = `blur(${(spreadPx * 0.9).toFixed(1)}px) brightness(${rangeBright})`;
+        gctx.filter = `blur(${(spreadPx * 0.9).toFixed(1)}px) brightness(${rangeBright})${warmFilter}`;
       } else {
-        // Bloom
-        const warm = (eff.glowWarmth || 0) / 100;
-        const sepia = warm > 0 ? warm * 0.45 : 0;
-        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast}) sepia(${sepia.toFixed(2)})`;
+        gctx.filter = `blur(${spreadPx.toFixed(1)}px) brightness(${rangeBright}) contrast(${rangeContrast})${warmFilter}`;
       }
       gctx.drawImage(canvas, 0, 0);
       gctx.restore();
@@ -1450,6 +1485,7 @@ void main() {
       ctx.globalAlpha = clamp((eff.glow / 100) * 0.72, 0, 0.78);
       ctx.drawImage(glowCanvas, 0, 0);
       ctx.restore();
+      glowCanvas.width = 0; glowCanvas.height = 0;
     }
 
     // 13. Depth / Radial Blur
@@ -1469,7 +1505,8 @@ void main() {
       const mctx = maskCanvas.getContext('2d');
       mctx.drawImage(blurCanvas, 0, 0);
       mctx.globalCompositeOperation = 'destination-out';
-      const innerR = Math.min(w, h) * (0.18 + ((eff.blurFeather || 50) / 100) * 0.14);
+      const bf = eff.blurFeather != null ? eff.blurFeather : 50;
+      const innerR = Math.min(w, h) * (0.18 + (bf / 100) * 0.14);
       const outerR = Math.max(w, h) * 0.65;
       const grad = mctx.createRadialGradient(w * 0.5, h * 0.46, innerR, w * 0.5, h * 0.46, outerR);
       grad.addColorStop(0, 'rgba(0,0,0,1)');
@@ -1478,6 +1515,8 @@ void main() {
       mctx.fillRect(0, 0, w, h);
 
       ctx.drawImage(maskCanvas, 0, 0);
+      blurCanvas.width = 0; blurCanvas.height = 0;
+      maskCanvas.width = 0; maskCanvas.height = 0;
     }
     // 14. Phase 2 Multi-Mask & Smart Auto-Masking (Radial, Linear, Brush, AI Subject/Sky/Background)
     const maskList = (state && Array.isArray(state.masks) && state.masks.length)
@@ -1500,7 +1539,9 @@ void main() {
         if (cached) {
           mctx.drawImage(cached, 0, 0, w, h);
         } else {
-          preloadMaskAlpha(m.alphaData);
+          preloadMaskAlpha(m.alphaData, opts && opts.onAsyncReady);
+          mCanvas.width = 0; mCanvas.height = 0;
+          continue;
         }
       } else if (m.type === 'linear') {
         const gx1 = (m.x1 != null ? m.x1 : 0.5) * w;
@@ -1517,13 +1558,18 @@ void main() {
       } else if (m.type === 'radial') {
         const cx = (m.cx != null ? m.cx : 0.5) * w;
         const cy = (m.cy != null ? m.cy : 0.5) * h;
-        const rad = Math.max(12, Math.min(w, h) * (m.rx != null ? m.rx : 0.34));
-        const inner = rad * clamp(1 - featherFrac * 0.85, 0.02, 0.92);
-        const g = mctx.createRadialGradient(cx, cy, inner, cx, cy, rad);
+        const rxPx = Math.max(12, Math.min(w, h) * (m.rx != null ? m.rx : 0.34));
+        const ryPx = Math.max(12, Math.min(w, h) * (m.ry != null ? m.ry : (m.rx != null ? m.rx : 0.34)));
+        const inner = rxPx * clamp(1 - featherFrac * 0.85, 0.02, 0.92);
+        mctx.save();
+        mctx.translate(cx, cy);
+        mctx.scale(1, ryPx / rxPx);
+        const g = mctx.createRadialGradient(0, 0, inner, 0, 0, rxPx);
         g.addColorStop(0, 'rgba(255,255,255,1)');
         g.addColorStop(1, 'rgba(255,255,255,0)');
         mctx.fillStyle = g;
-        mctx.fillRect(0, 0, w, h);
+        mctx.fillRect(-w, -h, w * 2, h * 2);
+        mctx.restore();
       }
 
       // Apply brush add/erase refinement strokes (works on Brush masks AND AI Auto-Masks!)
@@ -1537,7 +1583,7 @@ void main() {
           const inner = sr * clamp(1 - featherFrac * 0.85, 0.05, 0.92);
           mctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
           const g = mctx.createRadialGradient(sx, sy, inner, sx, sy, sr);
-          g.addColorStop(0, s.erase ? 'rgba(0,0,0,0.95)' : 'rgba(255,255,255,0.88)');
+          g.addColorStop(0, s.erase ? 'rgba(0,0,0,1.0)' : 'rgba(255,255,255,0.92)');
           g.addColorStop(1, s.erase ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,0)');
           mctx.fillStyle = g;
           mctx.beginPath();
@@ -1674,8 +1720,15 @@ void main() {
     // 15b. Batch M: true element layers (never on showOriginal: early return above)
     drawLayers(ctx, state, w, h);
 
-    // 16. Batch K: Crisp Proportional Text Overlays (max 8)
-    if (state && Array.isArray(state.textOverlays) && state.textOverlays.length) {
+    // 16. Celora Pro Text Studio (v2.1.7) with legacy fallback
+    if (!(opts && opts.skipTextOverlays) && state && Array.isArray(state.textOverlays) && state.textOverlays.length) {
+      if (global.CeloraTextStudio && typeof global.CeloraTextStudio.renderTextLayers === 'function') {
+        global.CeloraTextStudio.renderTextLayers(ctx, w, h, state, opts && opts.animTimeMs != null ? opts.animTimeMs : null, {
+          isExport: !!(opts && opts.isExport),
+          forceAnimate: !!(opts && opts.forceAnimate),
+        });
+        return;
+      }
       const fontMap = {
         display: '700 {px}px Georgia, "Times New Roman", serif',
         sans: '800 {px}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -1760,9 +1813,11 @@ void main() {
   // Sample pixel at normalized (nx, ny) for White Balance Eyedropper
   function computeWhiteBalanceFromPoint(canvas, nx, ny) {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const px = clamp(Math.round(nx * canvas.width), 2, Math.max(2, canvas.width - 3));
-    const py = clamp(Math.round(ny * canvas.height), 2, Math.max(2, canvas.height - 3));
-    const d = ctx.getImageData(px - 2, py - 2, 5, 5).data;
+    const sw = Math.min(5, Math.max(1, canvas.width));
+    const sh = Math.min(5, Math.max(1, canvas.height));
+    const px = clamp(Math.round(nx * canvas.width) - (sw >> 1), 0, Math.max(0, canvas.width - sw));
+    const py = clamp(Math.round(ny * canvas.height) - (sh >> 1), 0, Math.max(0, canvas.height - sh));
+    const d = ctx.getImageData(px, py, sw, sh).data;
     let r = 0, g = 0, b = 0;
     const n = d.length / 4;
     for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
@@ -1936,8 +1991,8 @@ void main() {
 
     const beforeC = document.createElement('canvas');
     const afterC = document.createElement('canvas');
-    renderToCanvas(img, beforeC, baseState, { maxDim: maxPane, blendOriginal: o.blendOriginal || null, showOriginal: !!o.blendOriginal });
-    renderToCanvas(img, afterC, state, { maxDim: maxPane, blendOriginal: o.blendOriginal || null });
+    renderToCanvas(img, beforeC, baseState, { maxDim: maxPane, blendOriginal: o.blendOriginal || null, showOriginal: !!o.blendOriginal, isExport: true });
+    renderToCanvas(img, afterC, state, { maxDim: maxPane, blendOriginal: o.blendOriginal || null, isExport: true });
 
     const drawPill = (ctx, bx, by, label, isAfter, fontSize, alignRight) => {
       ctx.save();
@@ -2206,7 +2261,7 @@ void main() {
       tint: isBwRef ? 0 : dTint,
       vibrance: isBwRef ? 0 : dVib,
       saturation: isBwRef ? 0 : dSat,
-      grading: isBwRef ? { shadows: { h: 0, s: 0, l: 0 }, midtones: { h: 0, s: 0, l: 0 }, highlights: { h: 0, s: 0, l: 0 } } : {
+      grading: isBwRef ? { shadows: { h: 0, s: 0, l: 0 }, midtones: { h: 0, s: 0, l: 0 }, highlights: { h: 0, s: 0, l: 0 }, global: { h: 0, s: 0, l: 0 } } : {
         shadows: { h: ref.shTint.h, s: Math.round(ref.shTint.s * 0.65 * k), l: 0 },
         midtones: { h: 0, s: 0, l: 0 },
         highlights: { h: ref.hiTint.h, s: Math.round(ref.hiTint.s * 0.65 * k), l: 0 },
@@ -2957,15 +3012,15 @@ void main() {
   ];
 
   const SCALAR_LIMITS = {
-    exposure: [-5, 5],
+    exposure: [-3, 3],
     contrast: [-100, 100], highlights: [-100, 100], shadows: [-100, 100],
     whites: [-100, 100], blacks: [-100, 100],
-    temp: [-150, 100], tint: [-150, 150], vibrance: [-100, 100], saturation: [-100, 100],
+    temp: [-100, 100], tint: [-100, 100], vibrance: [-100, 100], saturation: [-100, 100],
     texture: [-100, 100], clarity: [-100, 100], dehaze: [-100, 100],
     vignette: [-100, 100], vigMidpoint: [0, 100], vigFeather: [0, 100],
     grain: [0, 100], grainSize: [0, 100], grainRoughness: [0, 100],
     glow: [0, 100], glowRange: [0, 100], glowSpread: [0, 100], glowWarmth: [-100, 100],
-    sharpening: [0, 150], sharpRadius: [0.5, 3.0], sharpDetail: [0, 100], sharpMasking: [0, 100],
+    sharpening: [0, 100], sharpRadius: [0.5, 3.0], sharpDetail: [0, 100], sharpMasking: [0, 100],
     noiseLum: [0, 100], noiseDetail: [0, 100], noiseContrast: [0, 100],
     colorNoise: [0, 100], colorNoiseDetail: [0, 100], colorNoiseSmooth: [0, 100],
     blur: [0, 100], blurFeather: [0, 100], lutIntensity: [0, 100],
@@ -2999,7 +3054,7 @@ void main() {
         out.hsl = scaledHsl;
       } else if (k === 'grading' && v && typeof v === 'object') {
         const sg = {};
-        ['shadows', 'midtones', 'highlights'].forEach((w) => {
+        ['shadows', 'midtones', 'highlights', 'global'].forEach((w) => {
           if (v[w]) {
             sg[w] = {
               h: Number(v[w].h) || 0,
@@ -3017,7 +3072,7 @@ void main() {
             sc[ck] = pts.map((pt) => {
               const x = Number(pt[0]) || 0;
               const y = Number(pt[1]) || 0;
-              const ny = Math.round(_clampNum(x + (y - x) * scale, 0, 255));
+              const ny = Math.round(_clampNum(x + (y - x) * scale, 0, 1) * 10000) / 10000;
               return [x, ny];
             });
           }
